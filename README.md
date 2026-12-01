@@ -200,7 +200,7 @@ The staff workspace is the **ABG Impact Hub**. The Impact Journal (capturing sto
 **Capture impact once. Communicate it in many ways.** The design comes from Canva. The AI only fills the content areas the design marks as fillable, using approved content. Staff review everything before a document is made, and an administrator approves it before it goes out.
 
 ### Navigation
-The sidebar is grouped: **Home**, **Impact Materials** (Materials Library, Create New Material, Manage Templates, Generated Documents), **Stories** (Capture a Story, Story Library, Interview Guide), **Impact Insights** (Impact Metrics, Program Analytics, Source Comparison), **Community** (Community Submissions, Invite Contributors, Submission Review) and **Settings** (User Management, Content Bank, Canva Integration, System Settings). Every earlier page is still there.
+The sidebar is grouped: **Home**, **Impact Materials** (Materials Library, Create New Material, Manage Templates, Generated Documents, Pilot Results), **Stories** (Capture a Story, Story Library, Interview Guide), **Impact Insights** (Impact Metrics, Program Analytics, Source Comparison), **Community** (Community Submissions, Invite Contributors, Submission Review) and **Settings** (User Management, Content Bank, Canva Integration, System Settings). Every earlier page is still there.
 
 On phones, the bottom bar has Home, Materials, Capture, Stories and Insights, and **Menu** (top right) opens the full navigation, including Settings.
 
@@ -215,6 +215,13 @@ On phones, the bottom bar has Home, Materials, Capture, Stories and Insights, an
    - the access rules
    - two private storage buckets (`templates` and `materials`)
    - the starting audiences and material types (Donor Materials › Individual Donors › Donor Impact Summary, and the rest), which administrators can rename, add to or archive in the app
+
+   Then run [`supabase/deck-alignment.sql`](supabase/deck-alignment.sql) the same way (also safe to run again). It adds:
+   - Content Bank owners, last-verified dates and review schedules
+   - the outreach results table used by Pilot Results
+   - the plan's five audiences: it renames "Community Stakeholders" to "Community Councils" and adds "Artists & Volunteers" with three material types. A new install from materials.sql already has these.
+
+   Until it runs, everything else keeps working: Content Bank items save without the owner and dates, and Pilot Results asks for the update before recording outreach.
 2. **Canva (optional; uploads of PDF and PowerPoint templates work without it):**
    1. At [canva.com/developers](https://www.canva.com/developers/integrations/connect-api), create an integration for Canva's REST API.
    2. Turn on these scopes: `design:content:read design:content:write design:meta:read asset:read asset:write`.
@@ -299,11 +306,23 @@ Nothing is ever emailed, posted or published automatically.
 
 ### Content Bank (Settings › Content Bank)
 - **Core messaging:** mission, organization description, program descriptions, audience-specific messaging, calls to action.
-- **Verified statistics:** value, source, period, verification level and approval status.
+- **Verified statistics:** value, source, period, verification level and approval status, plus an owner, the date it was last verified and how often it is re-checked. An item past its review date shows "Needs re-checking", appears in Home › Needs Your Attention, and carries a warning in any material that uses it.
+- **AI disclosure:** add Core messaging of the kind "AI disclosure" (suggested wording is filled in). Templates print it through a field whose content is "AI disclosure line"; materials made with a template that has no such field get a reminder.
 - **Approved stories:** the external-use status and permitted uses of each journal story. Stories are not copied; they stay in the Story Library.
 - **Approved media:** images, with whether people are identifiable, consent, and permitted uses.
 
 Only administrators change the Content Bank.
+
+### Pilot Results (Impact Materials › Pilot Results)
+The three measures from the pilot plan:
+- **Message consistency:** the share of generated materials whose statistics all came from approved Content Bank figures or Impact Journal counts (target 90%).
+- **Time saved:** the typical active time spent building a material in the Material Builder (counting stops after 3 minutes without activity), compared with a by-hand baseline (target 50% less).
+- **Engagement:** responses divided by people reached, recorded for each approved material after it is sent (on the material's page or here), compared with a baseline response rate (target 10% better).
+
+It also shows materials generated and approved, typical time from first draft to approval, and how often stories are reused. Administrators set the baselines and targets under **Baselines and targets**.
+
+### Full backup
+Administrators can download everything as one ZIP from **Impact Reports › Exports › Full backup**: every table they can read (stories, settings, Content Bank, templates, materials, community submissions, activity) and the template, image and generated files. Audio recordings are not included. The free Supabase plan keeps no backups, so download it regularly and keep it where only ABG staff can open it.
 
 ### Who can do what (enforced by `supabase/materials.sql`)
 - **Staff:** browse templates, create and edit their own drafts, generate and download documents, and send them for review.
@@ -339,4 +358,5 @@ npm run dev
   - `engine.js`: generation and previews in the browser
   - `model.js`: the template library tree
 - `supabase/materials.sql`: Impact Materials tables, access rules, triggers and storage buckets
+- `supabase/deck-alignment.sql`: Content Bank owners and review dates, outreach results, the five audiences
 - `scripts/build-canva.mjs`: bundles the `canva` function into one file for the Supabase editor

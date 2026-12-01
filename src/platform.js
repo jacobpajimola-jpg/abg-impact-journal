@@ -332,7 +332,7 @@ export function makeCommunityAdmin(sb){
 /* Impact Materials: templates, generated materials, Content Bank and the Canva connection. Row-level security and the
    triggers in supabase/materials.sql decide what each person may do; this is only the client side of it. */
 export function makeMaterials(sb, url, anonKey){
-  const err = e => { const m = (e && e.message) || ''; throw {message: /permission|row-level|policy/i.test(m) ? "You don't have permission to do that." : /relation .* does not exist|schema cache|Bucket not found/i.test(m) ? 'Impact Materials is not set up on the server yet.' : m && !/fetch|network/i.test(m) ? m : "That didn't work. Check your connection and try again.", code: e && e.code, missing: /relation .* does not exist|schema cache/i.test(m)}; };
+  const err = e => { const m = (e && e.message) || ''; throw {message: /permission|row-level|policy/i.test(m) ? "You don't have permission to do that." : /relation .* does not exist|schema cache|Bucket not found/i.test(m) ? 'Impact Materials is not set up on the server yet.' : m && !/fetch|network/i.test(m) ? m : "That didn't work. Check your connection and try again.", code: e && e.code, missing: /relation .* does not exist/i.test(m) || /schema cache/i.test(m) && !/column/i.test(m), raw: m}; };
   const all = async (table, order, desc, limit) => { let q = sb.from(table).select('*'); if (order) q = q.order(order, {ascending: !desc}); if (limit) q = q.limit(limit); const {data, error} = await q; if (error) err(error); return data || []; };
   const put = async (table, row) => { const {error} = await sb.from(table).upsert(row); if (error) err(error); return row; };
   const patch = async (table, id, p) => { const {error} = await sb.from(table).update(p).eq('id', id); if (error) err(error); };
@@ -349,6 +349,9 @@ export function makeMaterials(sb, url, anonKey){
     activity: () => all('mat_activity', 'at', true, 60),
     activityFor: async id => { const {data, error} = await sb.from('mat_activity').select('*').eq('material_id', id).order('at', {ascending: false}); if (error) err(error); return data || []; },
     content: () => all('mat_content', 'created_at'),
+    /* outreach results (supabase/deck-alignment.sql); null when that update hasn't been run yet */
+    async outreach(){ const {data, error} = await sb.from('mat_outreach').select('*'); if (error) { if (/relation .* does not exist|schema cache|mat_outreach/i.test(error.message || '')) return null; err(error); } return data || []; },
+    saveOutreach: async row => { const {error} = await sb.from('mat_outreach').upsert(row); if (error) err(error); return row; },
     save: put, update: patch, remove: del,
     log: async (action, materialId, details) => { const {error} = await sb.from('mat_activity').insert({action, material_id: materialId || null, details: details || {}}); if (error) err(error); },
     uploadTemplate: (path, data, type) => upload('templates', path, data, type),
@@ -369,4 +372,62 @@ export function makeMaterials(sb, url, anonKey){
       return data;
     },
   });
+}
+
+/* Full backup for administrators: every table the signed-in person can read, plus template, image and generated
+   files, as one ZIP. Row-level security still applies, so it only ever contains what this person may see.
+   Audio recordings are left out (they are large and are transcribed into the stories). */
+export function makeBackup(sb){
+  const TABLES = ['docs', 'mat_audiences', 'mat_types', 'mat_template_families', 'mat_template_versions', 'mat_materials', 'mat_activity', 'mat_content', 'mat_outreach',
+    'community_submissions', 'submission_events', 'user_roles', 'audit_log'];
+  const INVITE_COLS = 'id,label,relationship,minor_consent,note,created_by,created_at,expires_at,max_uses,uses,revoked_at';
+  async function readAll(table, cols){
+    const out = []; const page = 1000;
+    for (let from = 0; from < 200000; from += page) {
+      let q = sb.from(table).select(cols || '*');
+      if (typeof q.range === 'function') q = q.range(from, from + page - 1);
+      const {data, error} = await q;
+      if (error) throw error;
+      out.push(...(data || []));
+      if (!data || data.length < page || typeof q.range !== 'function') break;
+    }
+    return out;
+  }
+  return async function backup(onStep){
+    const step = t => { if (onStep) onStep(t); };
+    const JSZip = (await import('jszip')).default;
+    const zip = new JSZip();
+    const manifest = {made: new Date().toISOString(), by: '', tables: {}, files: {templates: 0, materials: 0}, skipped: []};
+    try { const {data} = await sb.auth.getUser(); manifest.by = (data && data.user && data.user.email) || ''; } catch (e) {}
+    const rows = {};
+    for (const t of TABLES) {
+      step('Reading ' + t.replace(/_/g, ' ') + '…');
+      try { rows[t] = await readAll(t); zip.file('data/' + t + '.json', JSON.stringify(rows[t], null, 1)); manifest.tables[t] = rows[t].length; }
+      catch (e) { manifest.skipped.push(t + ': ' + ((e && e.message) || 'not readable')); }
+    }
+    try { const inv = await readAll('community_invites', INVITE_COLS); zip.file('data/community_invites.json', JSON.stringify(inv, null, 1)); manifest.tables.community_invites = inv.length; }
+    catch (e) { manifest.skipped.push('community_invites: ' + ((e && e.message) || 'not readable')); }
+    /* files the tables point to */
+    const want = {templates: new Set(), materials: new Set()};
+    (rows.mat_template_versions || []).forEach(v => { if (v.source_path) want.templates.add(v.source_path); if (v.preview_path) want.templates.add(v.preview_path); ((v.options || {}).fonts || []).forEach(f => f && f.path && want.templates.add(f.path)); });
+    (rows.mat_content || []).forEach(c => { if (c.media_path) want.materials.add(c.media_path); });
+    (rows.mat_materials || []).forEach(m => { const o = m.output || {}; (o.files || []).forEach(f => f && f.path && want.materials.add(f.path)); if (o.thumb) want.materials.add(o.thumb); });
+    for (const bucket of ['templates', 'materials']) {
+      const list = [...want[bucket]]; let i = 0;
+      for (const path of list) {
+        i++; step('Copying ' + bucket + ' files (' + i + ' of ' + list.length + ')…');
+        try { const {data, error} = await sb.storage.from(bucket).download(path); if (error) throw error; zip.file('files/' + bucket + '/' + path, await data.arrayBuffer()); manifest.files[bucket]++; }
+        catch (e) { manifest.skipped.push(bucket + '/' + path + ': ' + ((e && e.message) || 'not downloadable')); }
+      }
+    }
+    zip.file('README.txt', 'ABG Impact Hub backup, made ' + manifest.made + (manifest.by ? ' by ' + manifest.by : '') + '.\n\n' +
+      'data/   one JSON file per table (docs holds stories, students, settings and the rest of the Impact Journal)\n' +
+      'files/  master templates and their previews (templates) and Content Bank images and generated documents (materials)\n\n' +
+      'This file contains student stories and contact details. Keep it inside ABG, somewhere only staff can open.\n' +
+      'Audio recordings are not included. manifest.json lists what was copied and anything that was skipped.\n');
+    zip.file('manifest.json', JSON.stringify(manifest, null, 1));
+    step('Compressing…');
+    const blob = await zip.generateAsync({type: 'blob', compression: 'DEFLATE', compressionOptions: {level: 6}});
+    return {blob, manifest};
+  };
 }

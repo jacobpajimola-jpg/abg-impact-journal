@@ -23,8 +23,30 @@ export const MESSAGING_CATEGORIES = [
   {id: 'program', label: 'Program description'},
   {id: 'audience', label: 'Audience-specific messaging'},
   {id: 'cta', label: 'Call to action'},
+  {id: 'disclosure', label: 'AI disclosure'},
   {id: 'other', label: 'Other approved text'},
 ];
+/* suggested wording for the AI disclosure line (the deck: 93% of donors want transparency on AI use) */
+export const DISCLOSURE_TEXT = "Drafted with AI from ABG's approved stories and figures, and reviewed by ABG staff.";
+/* how often a Content Bank item is re-checked */
+export const REVIEW_SCHEDULES = [
+  {months: 1, label: 'Monthly'},
+  {months: 3, label: 'Every 3 months'},
+  {months: 6, label: 'Every 6 months'},
+  {months: 12, label: 'Every year'},
+  {months: 24, label: 'Every 2 years'},
+];
+/* when an item is next due for re-checking. due: true once that date has passed (or it was never verified but has a schedule) */
+export function reviewStatus(c){
+  const months = +((c && (c.review_months != null ? c.review_months : c.reviewMonths)) || 0);
+  const last = c && (c.last_verified || c.lastVerified);
+  if (!months) return {due: false, dueDate: null, schedule: null};
+  const schedule = (REVIEW_SCHEDULES.find(r => r.months === months) || {}).label || 'Every ' + months + ' months';
+  if (!last) return {due: true, dueDate: null, schedule, never: true};
+  const d = new Date(String(last).slice(0, 10) + 'T12:00:00'); if (isNaN(d)) return {due: false, dueDate: null, schedule};
+  d.setMonth(d.getMonth() + months);
+  return {due: d.getTime() < Date.now(), dueDate: d.toISOString().slice(0, 10), schedule};
+}
 export const FIELD_TYPES = [
   {id: 'text', label: 'Short text'},
   {id: 'paragraph', label: 'Paragraph'},
@@ -54,6 +76,7 @@ export const SOURCES = [
   {id: 'bank:program', group: 'Content Bank (word for word)', label: 'Program description'},
   {id: 'bank:audience', group: 'Content Bank (word for word)', label: 'Audience messaging'},
   {id: 'bank:cta', group: 'Content Bank (word for word)', label: 'Call to action'},
+  {id: 'bank:disclosure', group: 'Content Bank (word for word)', label: 'AI disclosure line'},
   {id: 'image', group: 'Images', label: 'Approved image', n: true},
   {id: 'period', group: 'Other', label: 'Reporting period'},
   {id: 'date', group: 'Other', label: "Today's date"},
@@ -112,6 +135,8 @@ export function statInfo(st){
   if (st.status && st.status !== 'approved') warnings.push('Not approved in the Content Bank');
   if (st.verification === 'self_reported') warnings.push('Self-reported: present it as reported, not verified');
   if (!st.verification) warnings.push('Verification level not recorded');
+  const rv = reviewStatus(st);
+  if (rv.due) warnings.push(rv.never ? 'Never verified in the Content Bank: confirm it is still current' : 'Past its review date (' + longDate(rv.dueDate + 'T12:00:00') + '): confirm it is still current');
   return {ver, warnings};
 }
 
@@ -132,7 +157,8 @@ export function storySnapshot(h, s, i, channel){
 }
 export function statSnapshot(st, i){
   return {ref: 'T' + (i + 1), id: st.id || '', title: str(st.title), label: str(st.body || st.title), value: str(st.stat_value != null ? st.stat_value : st.value), unit: str(st.stat_unit || st.unit),
-    source: str(st.stat_source || st.source), period: str(st.stat_period || st.period), verification: st.verification || '', status: st.status || 'approved', origin: st.origin || 'bank'};
+    source: str(st.stat_source || st.source), period: str(st.stat_period || st.period), verification: st.verification || '', status: st.status || 'approved', origin: st.origin || 'bank',
+    owner: str(st.owner), lastVerified: st.last_verified || st.lastVerified || null, reviewMonths: st.review_months != null ? st.review_months : (st.reviewMonths || null)};
 }
 export function bankSnapshot(m, i){ return {ref: 'M' + (i + 1), id: m.id, category: m.category || 'other', title: str(m.title), text: str(m.body), program: m.program || ''}; }
 export function mediaSnapshot(m, i){ return {ref: 'I' + (i + 1), id: m.id, title: str(m.title), path: m.media_path, alt: str(m.media_alt)}; }
@@ -171,7 +197,7 @@ export function materialPrompt({fields, sel, context, emphasis}){
   const stories = (sel.stories || []).map(s => ({ref: s.ref, title: s.title, person: s.name ? s.name : 'not named (do not use any name)', who: s.who, program: s.program || null, when: s.when || null, source: s.source, summary: s.summary, takeaways: s.takeaways,
     evidence: s.evidence, sensitiveDetailsAllowed: s.sensitiveAllowed}));
   const stats = (sel.stats || []).map(t => ({ref: t.ref, statistic: statText(t, 'full'), verification: (VERIFICATION.find(v => v.id === t.verification) || {}).label || 'not stated', source: t.source, period: t.period || null}));
-  const messaging = (sel.messaging || []).map(m => ({ref: m.ref, kind: (MESSAGING_CATEGORIES.find(c => c.id === m.category) || {}).label || m.category, program: m.program || undefined, text: m.text}));
+  const messaging = (sel.messaging || []).filter(m => m.category !== 'disclosure').map(m => ({ref: m.ref, kind: (MESSAGING_CATEGORIES.find(c => c.id === m.category) || {}).label || m.category, program: m.program || undefined, text: m.text}));
   return `Write content for a ${context.materialType} for ${context.audience} from Arts Bridging the Gap (ABG), a Los Angeles nonprofit that empowers youth through healing arts programs.${sel.period ? ' Reporting period: ' + sel.period + '.' : ''}${emphasis ? ' For this audience, emphasize: ' + emphasis + '.' : ''}
 
 Write these template fields:
@@ -273,6 +299,7 @@ export function checkContent(fields, content, sel, opts){
     statInfo(t).warnings.forEach(w => problems.push({field: '', level: 'warning', text: 'Statistic "' + statText(t, 'full') + '": ' + w + '.'}));
   });
   (sel.blocked || []).forEach(b => problems.push({field: '', level: 'error', text: b}));
+  if ((sel.messaging || []).some(m => m.category === 'disclosure') && !fields.some(f => f.source === 'bank:disclosure')) problems.push({field: '', level: 'warning', text: "This template has no place for ABG's AI disclosure line. An administrator can add a field for it in Manage Templates (content: AI disclosure line)."});
   if (o.unverifiedOnly && !(sel.stats || []).some(t => t.verification === 'independently_verified')) problems.push({field: '', level: 'warning', text: 'None of the selected statistics is independently verified.'});
   return problems;
 }

@@ -1,6 +1,7 @@
 -- ABG Impact Hub: Impact Materials (templates, generated materials, Content Bank, Canva connection).
 -- Run once in Supabase: SQL Editor > New query > paste all of this > Run. Safe to run again.
 -- Requires admin-roles.sql (it uses public.is_admin() and public.is_active_user()).
+-- Then run deck-alignment.sql (Content Bank owners and review dates, outreach results, the five audiences).
 --
 -- Nothing here copies story, student or outcome records: materials point at stories by their journal id and keep
 -- a snapshot of exactly what was used, so a finished document can always be traced back to its sources.
@@ -382,7 +383,7 @@ create policy "Admins delete materials files" on storage.objects for delete to a
 
 -- 10. Starting categories (only on a fresh install; administrators rename, add or archive them in the app)
 do $$
-declare donor uuid; ind uuid; maj uuid; fnd uuid; corp uuid; sch uuid; com uuid; gen uuid;
+declare donor uuid; ind uuid; maj uuid; fnd uuid; corp uuid; sch uuid; com uuid; art uuid; gen uuid;
 begin
   if exists (select 1 from public.mat_audiences) then return; end if;
   insert into public.mat_audiences (name, description, sort) values ('Donor Materials', 'Individual donors, major donors and grant funders', 1) returning id into donor;
@@ -391,8 +392,9 @@ begin
   insert into public.mat_audiences (parent_id, name, sort) values (donor, 'Foundations & Grant Funders', 3) returning id into fnd;
   insert into public.mat_audiences (name, sort) values ('Corporate Partners', 2) returning id into corp;
   insert into public.mat_audiences (name, sort) values ('Schools & Teachers', 3) returning id into sch;
-  insert into public.mat_audiences (name, sort) values ('Community Stakeholders', 4) returning id into com;
-  insert into public.mat_audiences (name, sort) values ('General ABG Materials', 5) returning id into gen;
+  insert into public.mat_audiences (name, sort) values ('Community Councils', 4) returning id into com;
+  insert into public.mat_audiences (name, description, sort) values ('Artists & Volunteers', 'Teaching artists, volunteers and creative partners', 5) returning id into art;
+  insert into public.mat_audiences (name, sort) values ('General ABG Materials', 6) returning id into gen;
   insert into public.mat_types (audience_id, name, channel, sort) values
     (ind, 'Donor Impact Summary', 'print', 1), (ind, 'Donation Appeal', 'print', 2), (ind, 'Donor Thank-You Material', 'print', 3),
     (maj, 'Personalized Impact Report', 'print', 1), (maj, 'Major Gift Proposal', 'print', 2), (maj, 'Annual Giving Summary', 'print', 3),
@@ -400,5 +402,6 @@ begin
     (corp, 'Corporate Partnership Proposal', 'print', 1), (corp, 'Sponsorship Packet', 'print', 2), (corp, 'Partnership Impact Report', 'print', 3),
     (sch, 'Program Overview', 'print', 1), (sch, 'School Partnership Packet', 'print', 2), (sch, 'Student Impact Summary', 'print', 3),
     (com, 'Community Impact Report', 'print', 1), (com, 'Neighborhood Council Presentation', 'presentation', 2), (com, 'Community Project One-Pager', 'print', 3),
+    (art, 'Volunteer Recruitment Flyer', 'print', 1), (art, 'Artist Partnership Overview', 'print', 2), (art, 'Volunteer Thank-You Note', 'print', 3),
     (gen, 'Organization Overview', 'print', 1), (gen, 'Annual Impact Report', 'print', 2), (gen, 'Presentation Deck', 'presentation', 3), (gen, 'Program One-Pager', 'print', 4);
 end $$;

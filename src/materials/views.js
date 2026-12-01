@@ -1,7 +1,7 @@
 /* Impact Materials workspace: Materials Library, the AI Material Builder, a material's detail page (preview, edit,
  * download, duplicate, regenerate, approve, Update Template), Generated Documents, the Content Bank and Canva settings.
  * createMaterialsUI(ui) is called by the journal with its own components and helpers. */
-import { CHANNELS, VERIFICATION, MESSAGING_CATEGORIES, sourceById, sourceLabel, storyUse, mediaUse, statInfo, storySnapshot, statSnapshot, bankSnapshot, mediaSnapshot, statText, materialPrompt, resolveContent, checkContent, aiFields, longDate } from './content.js';
+import { CHANNELS, VERIFICATION, MESSAGING_CATEGORIES, REVIEW_SCHEDULES, DISCLOSURE_TEXT, reviewStatus, sourceById, sourceLabel, storyUse, mediaUse, statInfo, storySnapshot, statSnapshot, bankSnapshot, mediaSnapshot, statText, materialPrompt, resolveContent, checkContent, aiFields, longDate } from './content.js';
 import { buildModel, SOURCE_TYPES, MAT_STATUS, slugify, carryContent } from './model.js';
 import { createTemplateUI } from './templates.js';
 import { renderFile, renderCanva, pdfThumb, pptxThumb, pptxEngine, materialBytes, download } from './engine.js';
@@ -44,18 +44,19 @@ export function createMaterialsUI(ui){
     const set = t => nav('materials', {tab: t});
     return html`<div className="view mt-view">
       <div className="mt-head">
-        <header><p className="eyebrow mt-eyebrow">Impact Materials</p><h1>${tab === 'templates' ? 'Manage Templates' : tab === 'create' ? 'AI Material Builder' : tab === 'generated' ? 'Generated Documents' : 'Impact Materials'}</h1>
-          <p className="muted">${tab === 'templates' ? "Upload, connect, and organize reusable templates for ABG's impact communications." : tab === 'create' ? "Create materials from ABG's approved stories, data, and your branded templates." : "Create, customize, and reuse materials that communicate ABG's impact."}</p></header>
+        <header><p className="eyebrow mt-eyebrow">Impact Materials</p><h1>${tab === 'templates' ? 'Manage Templates' : tab === 'create' ? 'AI Material Builder' : tab === 'generated' ? 'Generated Documents' : tab === 'results' ? 'Pilot Results' : 'Impact Materials'}</h1>
+          <p className="muted">${tab === 'results' ? 'How the pilot is going against its three goals: message consistency, time saved, and engagement.' : tab === 'templates' ? "Upload, connect, and organize reusable templates for ABG's impact communications." : tab === 'create' ? "Create materials from ABG's approved stories, data, and your branded templates." : "Create, customize, and reuse materials that communicate ABG's impact."}</p></header>
         ${isAdmin && mat.state === 'ready' ? html`<div className="mt-head-btns"><button className="btn btn-ghost mt-canva-btn" id="mt-connect-canva" onClick=${() => nav('template-edit', {mode: 'new', kind: 'canva'})}><span className="mt-canva-dot">C</span> Connect Canva Design</button><button className="btn btn-primary" id="mt-upload" onClick=${() => nav('template-edit', {mode: 'new', kind: 'file'})}><${Icon} name="upload" size=${18} /> Upload Template</button></div>` : null}
       </div>
       <div className="mt-tabs" role="tablist" aria-label="Impact Materials">
-        ${[['library', 'Materials Library', 'layers'], ['create', 'Create New Material', 'plus'], ['templates', 'Manage Templates', 'grid'], ['generated', 'Generated Documents', 'file']].map(([id, label, icon]) => html`<button key=${id} type="button" role="tab" aria-selected=${tab === id} className="mt-tab" onClick=${() => set(id)}><${Icon} name=${icon} size=${20} /><span>${label}</span></button>`)}
+        ${[['library', 'Materials Library', 'layers'], ['create', 'Create New Material', 'plus'], ['templates', 'Manage Templates', 'grid'], ['generated', 'Generated Documents', 'file'], ['results', 'Pilot Results', 'chart']].map(([id, label, icon]) => html`<button key=${id} type="button" role="tab" aria-selected=${tab === id} className="mt-tab" onClick=${() => set(id)}><${Icon} name=${icon} size=${20} /><span>${label}</span></button>`)}
       </div>
       ${mat.state === 'missing' ? html`<${SetupNotice} />` : mat.state === 'error' ? html`<p className="error">Couldn't load Impact Materials. Check your connection. <button className="btn btn-quiet btn-sm" onClick=${mat.reload}>Try again</button></p>`
         : mat.state !== 'ready' ? html`<div className="skeleton mt-skel"></div>`
         : tab === 'templates' ? html`<${ManageTemplates} initialFamily=${p.family} />`
         : tab === 'create' ? html`<${BuilderView} params=${p} embedded=${true} />`
         : tab === 'generated' ? html`<${GeneratedDocs} />`
+        : tab === 'results' ? html`<${PilotResults} />`
         : html`<${Library} />`}
     </div>`;
   }
@@ -219,6 +220,15 @@ export function createMaterialsUI(ui){
     const [snap, setSnap] = useState(resume ? (resume.sources || null) : null);
     const [busy, setBusy] = useState(''); const [err, setErr] = useState('');
     const [genReport, setGenReport] = useState(null);
+    /* time spent building (for Pilot Results): counted while the page is open and someone used it in the last 3 minutes */
+    const activeSec = useRef(0); const lastAct = useRef(Date.now());
+    useEffect(() => {
+      const bump = () => { lastAct.current = Date.now(); };
+      const evs = ['pointerdown', 'keydown', 'input', 'scroll'];
+      evs.forEach(e => window.addEventListener(e, bump, {passive: true}));
+      const t = setInterval(() => { if (!document.hidden && Date.now() - lastAct.current < 180000) activeSec.current += 5; }, 5000);
+      return () => { clearInterval(t); evs.forEach(e => window.removeEventListener(e, bump)); };
+    }, []);
     const type = m.typ.get(typeId); const aud = m.aud.get(audienceId);
     const version = m.ver.get(versionId);
     const fam = version ? m.fam.get(version.family_id) : null;
@@ -256,7 +266,7 @@ export function createMaterialsUI(ui){
 
     async function saveDraft(patch, quiet){
       const row = Object.assign({title: asStr(title) || (type ? type.name : 'Material'), audience_id: audienceId, material_type_id: typeId, family_id: fam.id, template_version_id: version.id,
-        settings: {period, programs, storyIds, statKeys, imageIds, instructions: asStr(instructions), channel}, sources: snap || buildSel(), content, warnings: problems}, patch || {});
+        settings: {period, programs, storyIds, statKeys, imageIds, instructions: asStr(instructions), channel, buildSeconds: (+S0.buildSeconds || 0) + activeSec.current}, sources: snap || buildSel(), content, warnings: problems}, patch || {});
       if (!materialId) { const id = uuid(); await mat.api.save('mat_materials', Object.assign({id, status: 'draft', output: {}, created_by: me}, row)); setMaterialId(id); await mat.reload(); if (!quiet) showToast('Draft saved.'); return id; }
       await mat.api.update('mat_materials', materialId, row); await mat.reload(); if (!quiet) showToast('Draft saved.'); return materialId;
     }
@@ -491,10 +501,133 @@ export function createMaterialsUI(ui){
               ${(sources.images || []).map(s => html`<li key=${s.ref}>${s.ref}: image "${s.title}"</li>`)}
               ${sources.period ? html`<li>Reporting period: ${sources.period}</li>` : null}</ul></details>
           </section>
+          ${x.status === 'approved' ? html`<${OutreachCard} x=${x} />` : null}
           <section className="card mt-panel"><h2>History</h2><ul className="mt-hist small">${acts.map(e => html`<li key=${e.id}><strong>${who(e.actor)}</strong> ${ACT[e.action] || e.action} <span className="muted">· ${when(e.at)}</span></li>`)}${!acts.length ? html`<li className="muted">No history yet.</li>` : null}</ul></section>
         </aside>
       </div>
     </div>`;
+  }
+
+  /* ---------- Pilot Results: the deck's three measures (consistency, time saved, engagement) ---------- */
+  const PILOT_DEFAULTS = {baselineMinutes: null, baselineResponseRate: null, targetBank: 90, targetTimeCut: 50, targetResponseLift: 10};
+  const median = a => { const v = a.filter(n => n != null && isFinite(n)).sort((x, y) => x - y); if (!v.length) return null; const i = Math.floor(v.length / 2); return v.length % 2 ? v[i] : (v[i - 1] + v[i]) / 2; };
+  const isGenerated = x => ((x.output || {}).files || []).length > 0 || !!(x.output || {}).canva;
+  const fmtMins = n => n == null ? '–' : n < 1 ? 'under 1 min' : n < 90 ? Math.round(n) + ' min' : (Math.round(n / 6) / 10) + ' hr';
+  const fmtSpan = hrs => hrs == null ? '–' : hrs < 1 ? 'under an hour' : hrs < 48 ? Math.round(hrs) + ' hr' : Math.round(hrs / 24) + ' days';
+  function pilotNumbers(mats, outreach, cfg, sinceIso){
+    const gen = mats.filter(x => x.status !== 'archived' && isGenerated(x) && (!sinceIso || x.created_at >= sinceIso));
+    const approved = gen.filter(x => x.status === 'approved' && x.approved_at);
+    const buildMins = gen.map(x => +((x.settings || {}).buildSeconds) || 0).filter(n => n > 0).map(n => n / 60);
+    const medBuild = median(buildMins);
+    const cut = cfg.baselineMinutes && medBuild != null ? Math.round((1 - medBuild / cfg.baselineMinutes) * 100) : null;
+    const medApproval = median(approved.map(x => (Date.parse(x.approved_at) - Date.parse(x.created_at)) / 36e5));
+    const eligible = gen.filter(x => ((x.sources || {}).stats || []).length || Object.values(x.content || {}).some(c => c && (c.origin === 'bank' || c.origin === 'statistic')));
+    const okStat = t => ['bank', 'journal'].includes(t.origin || 'bank') && (t.status || 'approved') === 'approved';
+    const compliant = eligible.filter(x => ((x.sources || {}).stats || []).every(okStat));
+    const bankPct = eligible.length ? Math.round(compliant.length / eligible.length * 100) : null;
+    const uses = new Map();
+    gen.forEach(x => { const ids = ((x.settings || {}).storyIds && (x.settings || {}).storyIds.length ? x.settings.storyIds : ((x.sources || {}).stories || []).map(s => s.id)); new Set(ids).forEach(id => uses.set(id, (uses.get(id) || 0) + 1)); });
+    const storiesUsed = uses.size; const reused = [...uses.values()].filter(n => n > 1).length;
+    const perStory = storiesUsed ? Math.round([...uses.values()].reduce((a, b) => a + b, 0) / storiesUsed * 10) / 10 : null;
+    const out = (outreach || []).filter(o => gen.some(x => x.id === o.material_id));
+    const sent = out.reduce((a, o) => a + (+o.sent || 0), 0), responses = out.reduce((a, o) => a + (+o.responses || 0), 0);
+    const rate = sent ? Math.round(responses / sent * 1000) / 10 : null;
+    const lift = cfg.baselineResponseRate && rate != null ? Math.round((rate / cfg.baselineResponseRate - 1) * 100) : null;
+    return {gen, approved, buildMins, medBuild, cut, medApproval, eligible, compliant, bankPct, storiesUsed, reused, perStory, out, sent, responses, rate, lift};
+  }
+  function PilotResults(){
+    const {isAdmin, openSheet, settings, nav} = useApp();
+    const mat = useMat(); const m = mat.model;
+    const cfg = Object.assign({}, PILOT_DEFAULTS, (settings && settings.materials) || {});
+    const [range, setRange] = useState('');
+    const since = range ? new Date(Date.now() - (+range) * 864e5).toISOString() : '';
+    const n = pilotNumbers(mat.materials || [], mat.outreach || [], cfg, since);
+    const target = (val, goal, unit, noData) => val == null ? html`<${Pill} tone="neutral">${noData}<//>` : val >= goal ? html`<${Pill} tone="good"><${Icon} name="check" size=${12} /> Target met (${goal}${unit})<//>` : html`<${Pill} tone="warn">Below target (${goal}${unit})<//>`;
+    const outBy = new Map((mat.outreach || []).map(o => [o.material_id, o]));
+    const approvedList = (mat.materials || []).filter(x => x.status === 'approved' && (!since || x.created_at >= since));
+    return html`<div className="pr-wrap">
+      <div className="row-between pr-top"><label className="range-pick"><${Icon} name="calendar" size=${18} /><select id="pr-range" aria-label="Period" value=${range} onChange=${e => setRange(e.target.value)}><option value="">All time</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 12 months</option></select></label>
+        ${isAdmin ? html`<button className="btn btn-ghost btn-sm" id="pr-settings" onClick=${() => openSheet(close => html`<${PilotSettingsSheet} close=${close} cfg=${cfg} />`)}><${Icon} name="gear" size=${16} /> Baselines and targets</button>` : null}</div>
+      ${mat.outreach === null ? html`<p className="notice small">Outreach results need the latest database update. ${isAdmin ? 'Run supabase/deck-alignment.sql in the Supabase SQL Editor, then reload.' : 'Ask an administrator to run it.'}</p>` : null}
+      <div className="pr-grid">
+        <section className="card mt-panel pr-card"><h2>Message consistency</h2>
+          <p className="pr-big">${n.bankPct == null ? '–' : n.bankPct + '%'}</p>
+          <p className="small muted">of generated materials used only approved figures (${n.compliant.length} of ${n.eligible.length}).</p>
+          ${target(n.bankPct, cfg.targetBank, '%', 'No materials yet')}</section>
+        <section className="card mt-panel pr-card"><h2>Time saved</h2>
+          <p className="pr-big">${fmtMins(n.medBuild)}</p>
+          <p className="small muted">typical time to build a material here${cfg.baselineMinutes ? ', against ' + fmtMins(cfg.baselineMinutes) + ' by hand' : ''}${n.cut != null ? ': ' + (n.cut >= 0 ? n.cut + '% less time' : Math.abs(n.cut) + '% more time') : ''}.</p>
+          ${cfg.baselineMinutes ? target(n.cut, cfg.targetTimeCut, '% less time', 'No timed materials yet') : html`<${Pill} tone="neutral">Add a by-hand baseline to compare<//>`}</section>
+        <section className="card mt-panel pr-card"><h2>Engagement</h2>
+          <p className="pr-big">${n.rate == null ? '–' : n.rate + '%'}</p>
+          <p className="small muted">response rate (${n.responses} responses from ${n.sent} people reached)${cfg.baselineResponseRate ? ', against ' + cfg.baselineResponseRate + '% before' : ''}${n.lift != null ? ': ' + (n.lift >= 0 ? n.lift + '% better' : Math.abs(n.lift) + '% lower') : ''}.</p>
+          ${cfg.baselineResponseRate ? target(n.lift, cfg.targetResponseLift, '% better', 'No results recorded yet') : html`<${Pill} tone="neutral">Add a baseline response rate to compare<//>`}</section>
+      </div>
+      <div className="pr-grid pr-small">
+        <div className="card mt-panel"><strong>${n.gen.length}</strong><span className="small muted">materials generated</span></div>
+        <div className="card mt-panel"><strong>${n.approved.length}</strong><span className="small muted">approved for external use</span></div>
+        <div className="card mt-panel"><strong>${fmtSpan(n.medApproval)}</strong><span className="small muted">typical time from first draft to approval</span></div>
+        <div className="card mt-panel"><strong>${n.storiesUsed}</strong><span className="small muted">stories used${n.storiesUsed ? ', ' + n.reused + ' in more than one material (' + n.perStory + ' each on average)' : ''}</span></div>
+      </div>
+      <section className="card mt-panel"><h2>Outreach results</h2>
+        <p className="small muted">After sending an approved material, record how many people it reached and how many responded (a reply, a gift, a meeting request, a sign-up). This is the engagement measure above.</p>
+        ${!approvedList.length ? html`<p className="small muted">No approved materials${range ? ' in this period' : ''} yet.</p>` : html`<div className="mt-docs">${approvedList.map(x => { const o = outBy.get(x.id); return html`<div className="mt-doc pr-row" key=${x.id}>
+          <span className="mt-doc-ic pdf"><${Icon} name="doc" size=${18} /></span>
+          <span className="mt-doc-main"><strong>${x.title}</strong><small className="muted">${m.audPath(x.audience_id)} · approved ${fmtDate(x.approved_at)}</small></span>
+          <span className="small">${o ? o.responses + ' of ' + o.sent + ' responded' : html`<span className="muted">No results yet</span>`}</span>
+          <span className="row-btns">${mat.outreach !== null ? html`<button className="btn btn-ghost btn-sm" onClick=${() => openSheet(close => html`<${OutreachSheet} close=${close} x=${x} row=${o} />`)}>${o ? 'Update' : 'Record results'}</button>` : null}<button className="btn btn-quiet btn-sm" onClick=${() => nav('material', {id: x.id})}>Details</button></span></div>`; })}</div>`}
+      </section>
+      <details className="card mt-panel small"><summary><strong>How these are measured</strong></summary><ul>
+        <li><strong>Message consistency:</strong> generated materials whose statistics all came from approved Content Bank figures or Impact Journal counts. Target from the pilot plan: ${cfg.targetBank}%.</li>
+        <li><strong>Time saved:</strong> the time someone actively worked in the Material Builder on each material (paused after 3 minutes without activity), compared with how long a comparable material took by hand. Target: ${cfg.targetTimeCut}% less time.</li>
+        <li><strong>Engagement:</strong> responses divided by people reached, for approved materials with recorded results, compared with the response rate before the pilot. Target: ${cfg.targetResponseLift}% relative improvement, once enough outreach has been sent to compare.</li>
+        <li>Archived materials and materials never generated are left out. Targets are the pilot plan's proposals; an administrator can change them under Baselines and targets.</li></ul></details>
+    </div>`;
+  }
+  function PilotSettingsSheet({close, cfg}){
+    const {caps, settings, safeWrite, showToast} = useApp();
+    const [f, setF] = useState({baselineMinutes: cfg.baselineMinutes || '', baselineResponseRate: cfg.baselineResponseRate || '', targetBank: cfg.targetBank, targetTimeCut: cfg.targetTimeCut, targetResponseLift: cfg.targetResponseLift});
+    const set = (k, v) => setF(x => Object.assign({}, x, {[k]: v}));
+    const num = v => { const x = parseFloat(String(v).replace(',', '.')); return isFinite(x) && x > 0 ? Math.round(x * 10) / 10 : null; };
+    const save = async () => {
+      const next = {baselineMinutes: num(f.baselineMinutes), baselineResponseRate: num(f.baselineResponseRate), targetBank: num(f.targetBank) || PILOT_DEFAULTS.targetBank, targetTimeCut: num(f.targetTimeCut) || PILOT_DEFAULTS.targetTimeCut, targetResponseLift: num(f.targetResponseLift) || PILOT_DEFAULTS.targetResponseLift};
+      const ok = await safeWrite(() => caps.db.doc('config/settings').set(Object.assign({}, settings, {materials: next, updatedAt: new Date().toISOString()})));
+      if (ok !== false) { showToast('Saved.'); close(); }
+    };
+    return html`<div className="view" style=${{gap: '12px'}}><${SheetHead} title="Baselines and targets" close=${close} />
+      <p className="small muted">Baselines come from before the pilot (the plan: establish them in the first 30 days). Leave a baseline empty until you have it.</p>
+      <div className="row"><${Field} label="Minutes to make a comparable material by hand"><input id="pr-base-min" className="input" inputMode="decimal" value=${f.baselineMinutes} onChange=${e => set('baselineMinutes', e.target.value)} placeholder="e.g. 120" /><//>
+        <${Field} label="Response rate before the pilot (%)"><input id="pr-base-rate" className="input" inputMode="decimal" value=${f.baselineResponseRate} onChange=${e => set('baselineResponseRate', e.target.value)} placeholder="e.g. 8" /><//></div>
+      <div className="row"><${Field} label="Consistency target (%)"><input className="input" inputMode="decimal" value=${f.targetBank} onChange=${e => set('targetBank', e.target.value)} /><//>
+        <${Field} label="Time saved target (% less)"><input className="input" inputMode="decimal" value=${f.targetTimeCut} onChange=${e => set('targetTimeCut', e.target.value)} /><//>
+        <${Field} label="Engagement target (% better)"><input className="input" inputMode="decimal" value=${f.targetResponseLift} onChange=${e => set('targetResponseLift', e.target.value)} /><//></div>
+      <div className="row-btns end"><button className="btn btn-ghost" onClick=${close}>Cancel</button><button className="btn btn-primary" id="pr-save" onClick=${save}>Save</button></div></div>`;
+  }
+  function OutreachSheet({close, x, row}){
+    const {showToast} = useApp();
+    const mat = useMat();
+    const r = row || {};
+    const [sent, setSent] = useState(r.sent != null ? String(r.sent) : ''); const [responses, setResponses] = useState(r.responses != null ? String(r.responses) : ''); const [note, setNote] = useState(r.note || '');
+    const [busy, setBusy] = useState(false);
+    const s = parseInt(sent, 10), rs = parseInt(responses || '0', 10);
+    const valid = s > 0 && rs >= 0 && rs <= s;
+    const save = async () => { setBusy(true); try { await mat.api.saveOutreach({material_id: x.id, sent: s, responses: rs, note: asStr(note) || null, recorded_by: String((window.__platform && window.__platform.email) || '').toLowerCase(), recorded_at: new Date().toISOString()}); await mat.reload(); showToast('Results saved.'); close(); } catch (e) { showToast(e.message || "Couldn't save."); } setBusy(false); };
+    return html`<div className="view" style=${{gap: '12px'}}><${SheetHead} title="Outreach results" close=${close} />
+      <p className="small"><strong>${x.title}</strong></p>
+      <div className="row"><${Field} label="People reached"><input id="or-sent" className="input" inputMode="numeric" value=${sent} onChange=${e => setSent(e.target.value.replace(/[^0-9]/g, ''))} placeholder="e.g. 40" /><//>
+        <${Field} label="Responses"><input id="or-resp" className="input" inputMode="numeric" value=${responses} onChange=${e => setResponses(e.target.value.replace(/[^0-9]/g, ''))} placeholder="e.g. 6" /><//></div>
+      ${s > 0 && rs > s ? html`<p className="error small">Responses can't be more than the people reached.</p>` : null}
+      <${Field} label="Note (optional)"><input className="input" maxLength="500" value=${note} onChange=${e => setNote(e.target.value)} placeholder="e.g. Fall donor email, 3 gifts and 3 replies" /><//>
+      <div className="row-btns end"><button className="btn btn-ghost" onClick=${close}>Cancel</button><button className="btn btn-primary" id="or-save" disabled=${!valid || busy} onClick=${save}>${busy ? 'Saving…' : 'Save'}</button></div></div>`;
+  }
+  function OutreachCard({x}){
+    const {openSheet} = useApp();
+    const mat = useMat();
+    if (mat.outreach === null) return null;
+    const o = (mat.outreach || []).find(r => r.material_id === x.id);
+    return html`<section className="card mt-panel"><h2>Outreach results</h2>
+      ${o ? html`<p className="small"><strong>${o.responses} of ${o.sent}</strong> people responded (${Math.round(o.responses / Math.max(1, o.sent) * 1000) / 10}%).${o.note ? ' ' + o.note : ''}</p><p className="small muted">Recorded ${fmtDate(o.recorded_at)} by ${who(o.recorded_by)}.</p>` : html`<p className="small muted">After sending it, record how many people it reached and how many responded. It counts toward Pilot Results.</p>`}
+      <button className="btn btn-ghost btn-sm" id="m-outreach" onClick=${() => openSheet(close => html`<${OutreachSheet} close=${close} x=${x} row=${o} />`)}>${o ? 'Update results' : 'Record results'}</button></section>`;
   }
 
   /* ---------- Content Bank ---------- */
@@ -507,9 +640,12 @@ export function createMaterialsUI(ui){
     const list = k => items.filter(c => c.kind === k).sort((a, b) => (a.status === 'archived') - (b.status === 'archived') || String(a.category || '').localeCompare(String(b.category || '')));
     const statusPill = c => html`<${Pill} tone=${c.status === 'approved' ? 'good' : c.status === 'pending' ? 'warn' : 'outline'}>${c.status === 'approved' ? 'Approved' : c.status === 'pending' ? 'Awaiting approval' : 'Archived'}<//>`;
     const usable = stories.filter(s => !s.demo);
+    const due = items.filter(c => c.kind !== 'media' && c.status !== 'archived' && reviewStatus(c).due);
+    const reviewLine = c => { const rv = reviewStatus(c); const bits = [c.owner ? 'Owner: ' + c.owner : 'No owner recorded', c.last_verified ? 'Verified ' + fmtDate(c.last_verified + 'T12:00:00') : 'Not yet verified', rv.schedule ? 'Re-checked ' + rv.schedule.toLowerCase() + (rv.dueDate ? ' (next by ' + fmtDate(rv.dueDate + 'T12:00:00') + ')' : '') : 'No review schedule']; return html`<small className=${rv.due ? 'mt-block' : 'muted'}>${bits.join(' · ')}</small>`; };
     if (mat.state === 'missing') return html`<div className="view"><header className="page-head"><h1>Content Bank</h1></header><${SetupNotice} /></div>`;
     return html`<div className="view mt-bank">
       <header className="page-head"><p className="eyebrow mt-eyebrow">Settings</p><h1>Content Bank</h1><p className="muted">Approved content the Material Builder draws from, so nobody types it again. ${isAdmin ? '' : 'Only administrators can change it.'}</p></header>
+      ${due.length ? html`<p className="notice small">${due.length} Content Bank ${due.length === 1 ? 'item is' : 'items are'} due for re-checking: ${due.slice(0, 4).map(c => c.title).join(', ')}${due.length > 4 ? '…' : ''}. Confirm ${due.length === 1 ? 'it is' : 'they are'} still current, then update the verified date.</p>` : null}
       <${PageTabs} label="Content Bank" value=${tab} onChange=${setTab} tabs=${[{id: 'messaging', label: 'Core Messaging'}, {id: 'statistic', label: 'Verified Statistics'}, {id: 'stories', label: 'Approved Stories'}, {id: 'media', label: 'Approved Media'}]} />
       ${tab === 'stories' ? html`<section className="card mt-panel"><h2>Approved stories</h2>
         <p className="small muted">Stories stay in the Story Library; this shows whether each one may appear in external materials. "Approved for external use" (in the story) and the permitted uses recorded here must both be in place. Community approvals count for internal reporting only, until the contributor's sharing choice is confirmed.</p>
@@ -518,13 +654,14 @@ export function createMaterialsUI(ui){
           ${isAdmin && !s.demo && s.status === 'approved' ? html`<button className="btn btn-quiet btn-sm" onClick=${() => openSheet(close => html`<${UsesSheet} close=${close} story=${s} />`)}>Permitted uses</button>` : null}</div>`; })}${!usable.length ? html`<p className="small muted">No stories yet.</p>` : null}</div></section>`
       : html`<section className="card mt-panel">
         <div className="row-between"><h2>${tab === 'messaging' ? 'Core messaging' : tab === 'statistic' ? 'Verified statistics' : 'Approved media'}</h2>${isAdmin ? html`<button className="btn btn-primary btn-sm" id="cb-add" onClick=${() => edit(tab)}><${Icon} name="plus" size=${16} /> Add</button>` : null}</div>
-        <p className="small muted">${tab === 'messaging' ? 'Mission, organization description, program descriptions, audience messaging and calls to action. Used word for word, or as the only basis for AI-written introductions and calls to action.' : tab === 'statistic' ? 'Each figure keeps its source, reporting period and verification level: self-reported, staff-observed or independently verified. Only approved statistics are presented without a warning.' : 'Photos, artwork and graphics with their usage permissions. Images of identifiable people need documented consent.'}</p>
+        <p className="small muted">${tab === 'messaging' ? 'Mission, organization description, program descriptions, audience messaging and calls to action. Used word for word, or as the only basis for AI-written introductions and calls to action.' : tab === 'statistic' ? 'Each figure keeps its source, reporting period, verification level (self-reported, staff-observed or independently verified), owner, the date it was last verified and how often it is re-checked. Only approved, current statistics are presented without a warning.' : 'Photos, artwork and graphics with their usage permissions. Images of identifiable people need documented consent.'}</p>
         <div className="mt-banklist">${list(tab).map(c => html`<div key=${c.id} className=${'mt-bankrow' + (c.status === 'archived' ? ' off' : '')} data-id=${c.id}>
           ${tab === 'media' ? html`<${Thumb} bucket="materials" path=${c.media_path} alt=${c.media_alt || ''} fallback="image" />` : null}
           <span className="mt-bankmain"><strong>${tab === 'statistic' ? c.stat_value + (c.stat_unit === '%' ? '%' : c.stat_unit ? ' ' + c.stat_unit : '') + ' · ' : ''}${c.title}</strong>
             <small className="muted">${tab === 'messaging' ? (MESSAGING_CATEGORIES.find(x => x.id === c.category) || {}).label + (c.program ? ' · ' + c.program : '') + ((c.audience_ids || []).length ? ' · ' + c.audience_ids.map(id => (mat.model.aud.get(id) || {}).name).filter(Boolean).join(', ') : ' · All audiences') : tab === 'statistic' ? c.stat_source + (c.stat_period ? ' · ' + c.stat_period : '') : (c.permitted_uses || []).map(u => (CHANNELS.find(x => x.id === u) || {}).label).join(', ') || 'No uses recorded'}</small>
-            ${tab === 'messaging' ? html`<span className="small clamp">${c.body}</span>` : tab === 'statistic' ? html`<${Pill} tone=${(VERIFICATION.find(v => v.id === c.verification) || {}).tone || 'neutral'}>${(VERIFICATION.find(v => v.id === c.verification) || {}).label}<//>` : (() => { const u = mediaUse(c, 'print'); return c.identifiable ? html`<small className=${c.consent === 'documented' ? 'muted' : 'mt-block'}>${c.consent === 'documented' ? 'Identifiable people · consent documented' : 'Identifiable people · consent missing'}</small>` : null; })()}</span>
-          ${statusPill(c)}${isAdmin ? html`<button className="btn btn-quiet btn-sm" onClick=${() => edit(tab, c)}>Edit</button>` : null}
+            ${tab === 'messaging' ? html`<span className="small clamp">${c.body}</span>` : tab === 'statistic' ? html`<${Pill} tone=${(VERIFICATION.find(v => v.id === c.verification) || {}).tone || 'neutral'}>${(VERIFICATION.find(v => v.id === c.verification) || {}).label}<//>` : (() => { const u = mediaUse(c, 'print'); return c.identifiable ? html`<small className=${c.consent === 'documented' ? 'muted' : 'mt-block'}>${c.consent === 'documented' ? 'Identifiable people · consent documented' : 'Identifiable people · consent missing'}</small>` : null; })()}
+            ${tab !== 'media' ? reviewLine(c) : null}</span>
+          ${c.status !== 'archived' && reviewStatus(c).due ? html`<${Pill} tone="warn">Needs re-checking<//>` : null}${statusPill(c)}${isAdmin ? html`<button className="btn btn-quiet btn-sm" onClick=${() => edit(tab, c)}>Edit</button>` : null}
         </div>`)}${!list(tab).length ? html`<p className="small muted">Nothing here yet.</p>` : null}</div></section>`}
     </div>`;
   }
@@ -532,7 +669,7 @@ export function createMaterialsUI(ui){
     const {showToast, settings} = useApp();
     const mat = useMat(); const m = mat.model;
     const r = row || {};
-    const [f, setF] = useState({category: r.category || (kind === 'messaging' ? 'mission' : null), title: r.title || '', body: r.body || '', program: r.program || '', audience_ids: r.audience_ids || [], stat_value: r.stat_value || '', stat_unit: r.stat_unit || '', stat_source: r.stat_source || '', stat_period: r.stat_period || '', verification: r.verification || '', media_alt: r.media_alt || '', identifiable: r.identifiable == null ? null : r.identifiable, minors: !!r.minors, consent: r.consent || '', permitted_uses: r.permitted_uses || [], status: r.status || 'approved'});
+    const [f, setF] = useState({category: r.category || (kind === 'messaging' ? 'mission' : null), title: r.title || '', body: r.body || '', program: r.program || '', audience_ids: r.audience_ids || [], stat_value: r.stat_value || '', stat_unit: r.stat_unit || '', stat_source: r.stat_source || '', stat_period: r.stat_period || '', verification: r.verification || '', media_alt: r.media_alt || '', identifiable: r.identifiable == null ? null : r.identifiable, minors: !!r.minors, consent: r.consent || '', permitted_uses: r.permitted_uses || [], status: r.status || 'approved', owner: r.owner || '', last_verified: r.last_verified || (row ? '' : new Date().toISOString().slice(0, 10)), review_months: r.review_months != null ? String(r.review_months) : (kind === 'statistic' ? '12' : '')});
     const [file, setFile] = useState(null); const [busy, setBusy] = useState(false);
     const set = (k, v) => setF(x => Object.assign({}, x, {[k]: v}));
     const progs = (settings.programs || []).map(x => typeof x === 'string' ? x : x.name).filter(Boolean);
@@ -547,12 +684,20 @@ export function createMaterialsUI(ui){
         if (kind === 'messaging') Object.assign(out, {category: f.category, body: asStr(f.body), program: f.category === 'program' ? asStr(f.program) || null : null, audience_ids: f.category === 'audience' || f.category === 'cta' ? f.audience_ids : []});
         if (kind === 'statistic') Object.assign(out, {body: asStr(f.body) || asStr(f.title).toLowerCase(), stat_value: asStr(f.stat_value), stat_unit: asStr(f.stat_unit) || null, stat_source: asStr(f.stat_source), stat_period: asStr(f.stat_period) || null, verification: f.verification, program: asStr(f.program) || null});
         if (kind === 'media') Object.assign(out, {media_path, media_alt: asStr(f.media_alt) || null, identifiable: f.identifiable, minors: f.identifiable ? !!f.minors : false, consent: f.identifiable ? f.consent : 'not_needed', permitted_uses: f.permitted_uses});
-        await mat.api.save('mat_content', out); await mat.reload(); showToast('Saved.'); close();
+        if (kind !== 'media') Object.assign(out, {owner: asStr(f.owner) || null, last_verified: f.last_verified || null, review_months: f.review_months ? +f.review_months : null});
+        try { await mat.api.save('mat_content', out); }
+        catch (e) {
+          /* the database update for owners and review dates (deck-alignment.sql) hasn't been run yet: save the rest */
+          if (!/owner|last_verified|review_months/i.test((e.raw || '') + ' ' + (e.message || ''))) throw e;
+          delete out.owner; delete out.last_verified; delete out.review_months;
+          await mat.api.save('mat_content', out); await mat.reload(); showToast('Saved, without the owner and review dates: run supabase/deck-alignment.sql to keep those.'); close(); return;
+        }
+        await mat.reload(); showToast('Saved.'); close();
       } catch (e) { showToast(e.message || "Couldn't save."); }
       setBusy(false);
     }
     return html`<div className="view" style=${{gap: '12px'}}><${SheetHead} title=${(row ? 'Edit ' : 'Add ') + (kind === 'messaging' ? 'messaging' : kind === 'statistic' ? 'statistic' : 'image')} close=${close} />
-      ${kind === 'messaging' ? html`<${Field} label="Kind"><select id="cb-cat" className="select" value=${f.category} onChange=${e => set('category', e.target.value)}>${MESSAGING_CATEGORIES.map(c => html`<option key=${c.id} value=${c.id}>${c.label}</option>`)}</select><//>` : null}
+      ${kind === 'messaging' ? html`<${Field} label="Kind"><select id="cb-cat" className="select" value=${f.category} onChange=${e => { const v = e.target.value; setF(x => Object.assign({}, x, {category: v}, v === 'disclosure' && !asStr(x.body) ? {body: DISCLOSURE_TEXT, title: asStr(x.title) || 'AI disclosure line'} : {})); }}>${MESSAGING_CATEGORIES.map(c => html`<option key=${c.id} value=${c.id}>${c.label}</option>`)}</select><//>` : null}
       <${Field} label=${kind === 'statistic' ? 'Statistic name' : 'Title'}><input id="cb-title" className="input" value=${f.title} onChange=${e => set('title', e.target.value)} placeholder=${kind === 'statistic' ? 'e.g. Students served' : kind === 'media' ? 'e.g. Roosevelt mural, spring 2026' : 'e.g. ABG mission statement'} /><//>
       ${kind === 'messaging' ? html`<${Field} label="Approved text"><textarea id="cb-body" className="textarea" rows="5" value=${f.body} onChange=${e => set('body', e.target.value)}></textarea><//>
         ${f.category === 'program' ? html`<${Field} label="Program"><input className="input" list="dl-progs" value=${f.program} onChange=${e => set('program', e.target.value)} /><datalist id="dl-progs">${progs.map(p => html`<option key=${p} value=${p}></option>`)}</datalist><//>` : null}
@@ -567,6 +712,9 @@ export function createMaterialsUI(ui){
         ${f.identifiable ? html`<label className="check"><input type="checkbox" checked=${f.minors} onChange=${e => set('minors', e.target.checked)} /> Shows a minor</label>
           <${Field} label="Consent"><select id="cb-consent" className="select" value=${f.consent} onChange=${e => set('consent', e.target.value)}><option value="">Choose…</option><option value="documented">Documented (photo release on file${f.minors ? ', signed by a guardian' : ''})</option><option value="missing">Not documented</option></select><//>` : null}
         <div className="field"><span className="field-label">Permitted uses</span>${CHANNELS.map(c => html`<label key=${c.id} className="check small"><input type="checkbox" checked=${f.permitted_uses.includes(c.id)} onChange=${e => set('permitted_uses', e.target.checked ? f.permitted_uses.concat([c.id]) : f.permitted_uses.filter(x => x !== c.id))} /> ${c.label}</label>`)}</div>` : null}
+      ${kind === 'messaging' && f.category === 'disclosure' ? html`<p className="small muted">Printed word for word wherever a template has a field for the AI disclosure line. Materials made with a template that has no such field get a reminder.</p>` : null}
+      ${kind !== 'media' ? html`<div className="row"><${Field} label="Owner"><input id="cb-owner" className="input" value=${f.owner} onChange=${e => set('owner', e.target.value)} placeholder="Who keeps it up to date" /><//><${Field} label="Last verified"><input id="cb-verified" type="date" className="input" value=${f.last_verified} onChange=${e => set('last_verified', e.target.value)} /><//></div>
+        <${Field} label="Re-check it"><select id="cb-review" className="select" value=${f.review_months} onChange=${e => set('review_months', e.target.value)}><option value="">No schedule</option>${REVIEW_SCHEDULES.map(r => html`<option key=${r.months} value=${String(r.months)}>${r.label}</option>`)}</select><//>` : null}
       <${Field} label="Status"><select id="cb-status" className="select" value=${f.status} onChange=${e => set('status', e.target.value)}><option value="approved">Approved</option><option value="pending">Awaiting approval</option><option value="archived">Archived</option></select><//>
       <div className="row-btns end"><button className="btn btn-ghost" onClick=${close}>Cancel</button><button className="btn btn-primary" id="cb-save" disabled=${!valid || busy} onClick=${save}>${busy ? 'Saving…' : 'Save'}</button></div></div>`;
   }
@@ -622,6 +770,8 @@ export function createMaterialsUI(ui){
     if (pendingSubs) items.push({id: 'subs', icon: 'inbox', tone: 'purple', text: 'Community stories awaiting review', n: pendingSubs, to: ['submissions', {}]});
     if (awaiting) items.push({id: 'approvals', icon: 'openbook', tone: 'teal', text: 'Stories awaiting approval for external use', n: awaiting, to: ['library', {}]});
     if (consent) items.push({id: 'consent', icon: 'shield', tone: 'orange', text: 'Approved stories missing consent for external materials', n: consent, to: ['content-bank', {tab: 'stories'}]});
+    const dueBank = (mat.content || []).filter(c => c.kind !== 'media' && c.status === 'approved' && reviewStatus(c).due).length;
+    if (dueBank) items.push({id: 'bankdue', icon: 'clock', tone: 'orange', text: 'Content Bank figures due for re-checking', n: dueBank, to: ['content-bank', {tab: 'statistic'}]});
     if (review) items.push({id: 'review', icon: 'doc', tone: 'purple', text: 'Materials awaiting review', n: review, to: ['materials', {}]});
     if (myDrafts) items.push({id: 'mdrafts', icon: 'edit', tone: 'teal', text: 'Your incomplete material drafts', n: myDrafts, to: ['materials', {}]});
     if (ivDrafts) items.push({id: 'idrafts', icon: 'mic', tone: 'orange', text: 'Unfinished story interviews on this device', n: ivDrafts, to: ['interview', {}]});

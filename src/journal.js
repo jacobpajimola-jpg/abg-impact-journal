@@ -1826,7 +1826,8 @@ const NAV_GROUPS = [
     {id: 'mat-library', label: 'Materials Library', to: ['materials', {tab: 'library'}]},
     {id: 'mat-create', label: 'Create New Material', to: ['materials', {tab: 'create'}]},
     {id: 'mat-templates', label: 'Manage Templates', to: ['materials', {tab: 'templates'}]},
-    {id: 'mat-generated', label: 'Generated Documents', to: ['materials', {tab: 'generated'}]}]},
+    {id: 'mat-generated', label: 'Generated Documents', to: ['materials', {tab: 'generated'}]},
+    {id: 'mat-results', label: 'Pilot Results', to: ['materials', {tab: 'results'}]}]},
   {id: 'stories', label: 'Stories', icon: 'openbook', items: [
     {id: 'interview', label: 'Capture a Story', to: ['interview'], write: true},
     {id: 'library', label: 'Story Library', to: ['library'], badge: 'due'},
@@ -5639,6 +5640,17 @@ function ReportsView({embedded}){
   const [err, setErr] = useState('');
   const [aud, setAud] = useState('');
   const [busyExport, setBusyExport] = useState('');
+  const [backupStep, setBackupStep] = useState('');
+  const backup = async () => {
+    setBusyExport('backup'); setBackupStep('');
+    try {
+      const {blob, manifest} = await window.__platform.backup(setBackupStep);
+      const day = new Date().toISOString().slice(0, 10);
+      await saveFile(caps, showToast, 'abg-impact-hub-backup-' + day + '.zip', blob);
+      if (manifest.skipped.length) showToast('Backup saved. ' + manifest.skipped.length + ' item' + (manifest.skipped.length === 1 ? ' was' : 's were') + ' skipped; see manifest.json inside it.');
+    } catch (e) { showToast("The backup couldn't be made. Check your connection and try again."); }
+    setBusyExport(''); setBackupStep('');
+  };
   const ctlRef = useRef(null);
   useEffect(() => { const t = setTimeout(() => lsSet('abg-report', report), 400); return () => clearTimeout(t); }, [report]);
   useEffect(() => () => { if (ctlRef.current) ctlRef.current.abort(); }, []);
@@ -5701,6 +5713,7 @@ function ReportsView({embedded}){
         ${row('Approved quotes (CSV)', 'Quotes marked approved, from approved stories only.', dlBtn(() => dl('abg-approved-quotes.csv', quotesCSV(stories))))}
         ${row('Student impact timelines (CSV)', 'Every milestone by stage, from initial circumstances to long-term outcomes, with pending items marked.', dlBtn(() => dl('abg-timelines.csv', timelineCSV(stories))))}
         ${row('Follow-ups (CSV)', 'Questions and check-back reminders with their status and answers.', dlBtn(() => dl('abg-followups.csv', followupsCSV(stories))))}
+        ${role === 'admin' && window.__platform && window.__platform.backup ? row('Full backup (ZIP, administrators only)', 'Everything in one file: every story, student and setting, the Content Bank, templates, generated materials, community submissions and the activity history, plus template, image and document files. Audio recordings are not included. The free Supabase plan keeps no backups, so download this regularly (for example monthly) and keep it somewhere only ABG staff can open.', html`<button className="btn btn-ghost btn-sm" id="exp-backup" disabled=${!caps.downloads || !!busyExport} onClick=${backup}><${Icon} name="download" size=${16} /> ${busyExport === 'backup' ? (backupStep || 'Preparing…') : 'Download'}</button>`) : null}
         ${row('Full interview transcripts (internal only)', 'Every original transcript, with corrections. Keep this file inside ABG.', html`<button className="btn btn-ghost btn-sm" disabled=${!caps.downloads || busyExport === 'tr'} onClick=${transcripts}><${Icon} name="download" size=${16} /> ${busyExport === 'tr' ? 'Preparing…' : 'Download'}</button>`)}
       </div>
     </section>
@@ -6216,7 +6229,7 @@ function App(){
   const [subsState, setSubsState] = useState('loading');
   const [backlog, setBacklog] = useState([]);
   const [backlogLoaded, setBacklogLoaded] = useState(false);
-  const [settings, setSettings] = useState({programs: [], communities: [], programInfo: {}, outcomes: [], demo: {}});
+  const [settings, setSettings] = useState({programs: [], communities: [], programInfo: {}, outcomes: [], demo: {}, materials: {}});
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [role, setRole] = useState(null);
   const demoSeeded = useRef(false);
@@ -6253,7 +6266,7 @@ function App(){
     const u2 = db.collection('metrics').onSnapshot(snap => setMetrics(snap.docs.map(d => Object.assign({id: d.id}, d.data()))), () => {});
     const u4 = db.collection('students').onSnapshot(snap => setStudents(snap.docs.map(d => Object.assign({id: d.id}, d.data()))), () => {});
     const u7 = db.collection('staff').onSnapshot(snap => setStaffPeople(snap.docs.map(d => Object.assign({id: d.id}, d.data()))), () => {});
-    const u3 = db.doc('config/settings').onSnapshot(snap => { const d = snap.exists ? (snap.data() || {}) : {}; ACTIVE_OUTCOMES = mergeOutcomes(d.outcomes); setSettings({programs: asArr(d.programs), communities: asArr(d.communities), programInfo: d.programInfo && typeof d.programInfo === 'object' ? d.programInfo : {}, outcomes: asArr(d.outcomes), demo: d.demo && typeof d.demo === 'object' ? d.demo : {}}); setSettingsLoaded(true); }, () => setSettingsLoaded(true));
+    const u3 = db.doc('config/settings').onSnapshot(snap => { const d = snap.exists ? (snap.data() || {}) : {}; ACTIVE_OUTCOMES = mergeOutcomes(d.outcomes); setSettings({programs: asArr(d.programs), communities: asArr(d.communities), programInfo: d.programInfo && typeof d.programInfo === 'object' ? d.programInfo : {}, outcomes: asArr(d.outcomes), demo: d.demo && typeof d.demo === 'object' ? d.demo : {}, materials: d.materials && typeof d.materials === 'object' ? d.materials : {}}); setSettingsLoaded(true); }, () => setSettingsLoaded(true));
     let alive = true;
     const loadRole = () => (window.__platform && window.__platform.getRole ? window.__platform.getRole() : Promise.resolve('user')).then(r => { if (alive) setRole(r || 'user'); }, () => { if (alive) setRole('user'); });
     loadRole();
@@ -6297,8 +6310,8 @@ function App(){
     const api = window.__platform && window.__platform.materials;
     if (!api) { setMatRaw({state: 'missing'}); return; }
     try {
-      const [base, materials, activity, content] = await Promise.all([api.load(), api.materials(), api.activity(), api.content()]);
-      setMatRaw(Object.assign({state: 'ready'}, base, {materials, activity, content})); setMatRev(r => r + 1);
+      const [base, materials, activity, content, outreach] = await Promise.all([api.load(), api.materials(), api.activity(), api.content(), api.outreach ? api.outreach().catch(() => null) : null]);
+      setMatRaw(Object.assign({state: 'ready'}, base, {materials, activity, content, outreach})); setMatRev(r => r + 1);
     } catch (e) { setMatRaw(x => Object.assign({}, x, {state: e && e.missing ? 'missing' : x.state === 'ready' ? 'ready' : 'error'})); }
   }, []);
   useEffect(() => {
