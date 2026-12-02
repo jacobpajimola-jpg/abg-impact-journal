@@ -90,7 +90,7 @@ export function createCreativeUI(ui){
     const adaptFrom = p.adapt ? (lib.creative || []).find(x => x.id === p.adapt) : null;
     const [request, setRequest] = useState(p.request || '');
     const [stage, setStage] = useState(adaptFrom ? 'brief' : p.category ? 'brief' : 'pick');
-    const [briefInit, setBriefInit] = useState(() => adaptFrom ? Object.assign({}, adaptFrom.brief, {audience: '', audienceText: '', category: categoryOfCreative(adaptFrom) || 'impact_report'}) : p.category ? {category: p.category} : null);
+    const [briefInit, setBriefInit] = useState(() => adaptFrom ? Object.assign({}, adaptFrom.brief, {audience: '', audienceText: '', category: categoryOfCreative(adaptFrom) || 'impact_report'}) : p.category ? Object.assign({category: p.category}, p.brief || {}) : null);
     const [state, setState] = useState({stage: 'idle'});
     const [busy, setBusy] = useState(''); const [err, setErr] = useState('');
     const urls = useBlobUrls(state.result && state.result.pngs);

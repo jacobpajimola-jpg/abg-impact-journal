@@ -73,11 +73,11 @@ const EVIDENCE_LABELS = [
 /* four evidence types used in reporting. Derived from status and observer, so older records classify too.
    Kyle's confident account never makes something "verified": only a staff member checking documentation does. */
 const EVIDENCE_CLASSES = [
-  {id:'verified', label:'Independently verified', short:'Verified', tone:'good', color:'#2F8F5B', desc:'Supported by checked records or independent documentation'},
-  {id:'observed', label:'Staff-observed', short:'Staff-observed', tone:'blue', color:'#3D7FC1', desc:'An authorized ABG staff member saw it personally'},
-  {id:'self', label:'Self-reported', short:'Self-reported', tone:'teal', color:'#2EB8A0', desc:'The person describing their own experience'},
-  {id:'community', label:'Community-observed', short:'Community-observed', tone:'purple', color:'#A653C9', desc:'A parent, teacher, volunteer or supporter describing what they witnessed or were told'},
-  {id:'unconfirmed', label:'Unconfirmed or inferred', short:'Unconfirmed', tone:'warn', color:'#E3A33B', desc:'Secondhand, uncertain or inferred'},
+  {id:'verified', label:'Independently verified', short:'Verified', tone:'good', color:'#1E6B4A', desc:'Supported by checked records or independent documentation'},
+  {id:'observed', label:'Staff-observed', short:'Staff-observed', tone:'blue', color:'#2F5D8C', desc:'An authorized ABG staff member saw it personally'},
+  {id:'self', label:'Self-reported', short:'Self-reported', tone:'teal', color:'#6F94BA', desc:'The person describing their own experience'},
+  {id:'community', label:'Community-observed', short:'Community-observed', tone:'purple', color:'#A9BBCF', desc:'A parent, teacher, volunteer or supporter describing what they witnessed or were told'},
+  {id:'unconfirmed', label:'Unconfirmed or inferred', short:'Unconfirmed', tone:'warn', color:'#D8CBB3', desc:'Secondhand, uncertain or inferred'},
 ];
 const CLASS_RANK = {verified: 5, observed: 4, self: 3, community: 2, unconfirmed: 1};
 const SELF_OBSERVERS = ['student', 'self'];
@@ -1844,9 +1844,9 @@ const NAV_GROUPS = [
     {id: 'library', label: 'Story Library', to: ['library'], badge: 'due'},
     {id: 'guide', label: 'Interview Guide', to: ['guide']}]},
   {id: 'insights', land: 'insights', label: 'Impact Insights', icon: 'chart', items: [
-    {id: 'insights', label: 'Impact Metrics', to: ['insights']},
+    {id: 'insights', label: 'Impact Overview', to: ['insights']},
     {id: 'analytics', label: 'Program Analytics', to: ['analytics']},
-    {id: 'compare', label: 'Source Comparison', to: ['compare']}]},
+    {id: 'compare', label: 'Evidence & Verification', to: ['compare']}]},
   {id: 'community', land: 'submissions', label: 'Community', icon: 'users', items: [
     {id: 'submissions', label: 'Community Submissions', to: ['submissions'], badge: 'subs'},
     {id: 'invite', label: 'Invite Contributors', to: ['invite']},
@@ -2083,20 +2083,6 @@ function gradeBucket(s){
   return g <= 5 ? 'elem' : g <= 8 ? 'middle' : g <= 12 ? 'high' : 'post';
 }
 /* outcomes a story mentions: positive or unclear evidence in a matching area, plus metrics-card answers */
-function storyArt(id){
-  let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const pal = ['#2ED3B4', '#A653C9', '#F26B6B', '#2B9FE0', '#F59A3C', '#F4C542', '#EC6FB5', '#5C6BC0'];
-  const pick = k => pal[(h >>> (k * 3)) % pal.length];
-  const r = k => 20 + ((h >>> k) % 60);
-  return html`<svg className="fs-art" viewBox="0 0 100 120" aria-hidden="true" focusable="false">
-    <defs><linearGradient id=${'g' + h} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color=${pick(0)} /><stop offset="1" stop-color=${pick(1)} /></linearGradient></defs>
-    <rect width="100" height="120" fill=${'url(#g' + h + ')'} />
-    <circle cx=${r(2)} cy=${r(5) + 20} r="26" fill=${pick(2)} opacity=".75" />
-    <circle cx=${r(7) + 20} cy=${r(9)} r="20" fill=${pick(3)} opacity=".7" />
-    <path d=${'M0 ' + (70 + (h % 30)) + ' C30 ' + (40 + (h % 40)) + ' 60 ' + (110 - (h % 30)) + ' 100 ' + (60 + (h % 20)) + ' L100 120 L0 120z'} fill=${pick(4)} opacity=".8" />
-    <path d=${'M10 ' + (30 + (h % 50)) + ' q30 -20 80 10'} stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".7" />
-  </svg>`;
-}
 function Donut({rows, total}){
   const R = 52, C = 2 * Math.PI * R; let off = 0;
   const sum = rows.reduce((t, r) => t + r.n, 0) || 1;
@@ -2183,130 +2169,445 @@ function groupRows(items){
 }
 const insLine = e => ({text: e.statement + (hasComparison(e) ? ' (' + e.before + ' → ' + e.after + ')' : ''), e});
 
-function InsightsOverview({list, filterBar, period}){
-  const {nav, storiesLoaded, settings, openSheet} = useApp();
+/* ================= Impact section: Impact Overview, Program Analytics, Evidence & Verification =================
+   All three pages share one filter model (saved on this device) and the same counting rules above. */
+const INS_RANGES = [{id: '12m', label: 'Last 12 months', days: 366}, {id: 'py', label: 'This program year'}, {id: 'lpy', label: 'Last program year'}, {id: '3m', label: 'Last 3 months', days: 92}, {id: '30d', label: 'Last 30 days', days: 30}, {id: 'all', label: 'All time'}];
+const INS_BLANK = {type: '', program: '', school: '', source: '', contributor: '', evidence: '', verified: '', grade: '', outcome: ''};
+const INS_DEFAULT_RANGE = '12m';
+const isoDay = d => new Date(d).toISOString().slice(0, 10);
+function insPeriod(id){
+  const r = byId(INS_RANGES, id) || INS_RANGES[0];
+  if (r.id === 'all') return {id: r.id, label: r.label, since: '', until: '', text: 'at any time', studio: null};
+  if (r.id === 'py' || r.id === 'lpy') {
+    const p = programYearRange(r.id === 'py' ? 0 : -1); const y = Number(p.label.match(/\d{4}/)[0]);
+    const end = r.id === 'py' ? isoDay(Date.now()) : isoDay(new Date(p.to).getTime() - 864e5);
+    return {id: r.id, label: r.label, since: p.from, until: p.to, text: 'in the ' + y + '–' + String(y + 1).slice(2) + ' program year', studio: {from: p.from.slice(0, 10), to: end, label: 'the ' + y + '–' + String(y + 1).slice(2) + ' program year'}};
+  }
+  const since = new Date(Date.now() - r.days * 864e5).toISOString();
+  return {id: r.id, label: r.label, since, until: '', text: 'from ' + fmtDate(since) + ' to today', studio: {from: since.slice(0, 10), to: isoDay(Date.now()), label: r.id === '12m' ? 'the past year' : r.id === '3m' ? 'the past three months' : 'the past 30 days'}};
+}
+/* only eligible records: internal interviews, and community stories an administrator approved (never tests) */
+function insFilter(stories, f, P){
+  const hasClass = (s, c) => (s.evidence || []).some(e => e.status !== 'future' && evidenceClass(e) === c);
+  return stories.filter(reportable).filter(s => (!P.since || (s.createdAt || '') >= P.since) && (!P.until || (s.createdAt || '') < P.until))
+    .filter(s => (!f.type || storyTypeOf(s) === f.type) && (!f.source || (f.source === 'community') === isCommunity(s)) && (!f.contributor || relationshipOf(s) === f.contributor)
+      && (!f.evidence || hasClass(s, f.evidence)) && (!f.verified || (f.verified === 'yes') === hasClass(s, 'verified')) && (!f.program || s.program === f.program) && (!f.school || s.community === f.school)
+      && (!f.grade || gradeBucket(s) === f.grade) && (!f.outcome || storyOutcomes(s).has(f.outcome)));
+}
+function useImpactFilters(){
+  const {stories, settings} = useApp();
+  const [range, setRange] = useState(() => byId(INS_RANGES, lsGet('abg-ins-range')) ? lsGet('abg-ins-range') : INS_DEFAULT_RANGE);
+  const [f, setF] = useState(() => { try { return Object.assign({}, INS_BLANK, JSON.parse(lsGet('abg-ins-f') || '{}')); } catch (e) { return Object.assign({}, INS_BLANK); } });
+  useEffect(() => { lsSet('abg-ins-range', range); }, [range]);
+  useEffect(() => { lsSet('abg-ins-f', JSON.stringify(f)); }, [f]);
+  const P = useMemo(() => insPeriod(range), [range]);
+  const list = useMemo(() => insFilter(stories, f, P), [stories, f, P, settings.outcomes]);
+  const allTime = useMemo(() => insFilter(stories, f, insPeriod('all')), [stories, f, settings.outcomes]);
+  const programs = uniq(stories.filter(reportable).map(s => asStr(s.program))).filter(Boolean).sort();
+  const schools = uniq(stories.filter(reportable).map(s => asStr(s.community))).filter(Boolean).sort();
+  return {f, setF, range, setRange, P, list, allTime, programs, schools, demoN: stories.filter(s => s.demo).length};
+}
+const INS_MORE = () => [
+  ['source', 'Source', [['internal', 'Internal interviews'], ['community', 'Approved community stories']]],
+  ['contributor', 'Contributor', CONTRIBUTOR_TYPES.map(c => [c.id, c.label])],
+  ['evidence', 'Evidence type', EVIDENCE_CLASSES.map(c => [c.id, c.label])],
+  ['verified', 'Verification', [['yes', 'Has independently verified outcomes'], ['no', 'No verified outcomes yet']]],
+  ['grade', 'Grade level', GRADE_BUCKETS.map(g => [g.id, g.label])],
+  ['outcome', 'Outcome area', ACTIVE_OUTCOMES.map(o => [o.id, o.label])],
+];
+function ImpactToolbar({F}){
+  const {f, setF, range, setRange, programs, schools} = F;
+  const [more, setMore] = useState(false);
+  const set = (k, v) => setF(x => Object.assign({}, x, {[k]: v}));
+  const MORE = INS_MORE();
+  const primary = [['type', 'All story types', [['student', 'Student impact'], ['staff', 'Staff impact']]], ['program', 'All programs', programs.map(p => [p, p])], ['school', 'All schools', schools.map(p => [p, p])]];
+  const chips = primary.concat(MORE).filter(([k]) => f[k]).map(([k, label, opts]) => ({k, text: (MORE.some(m => m[0] === k) ? label + ': ' : '') + ((opts.find(o => o[0] === f[k]) || [])[1] || f[k])}));
+  const nMore = MORE.filter(([k]) => f[k]).length;
+  const changed = chips.length > 0 || range !== INS_DEFAULT_RANGE;
+  const reset = () => { setF(Object.assign({}, INS_BLANK)); setRange(INS_DEFAULT_RANGE); setMore(false); };
+  return html`<div className="ix-filters">
+    <div className="ix-toolbar">
+      <div className="ix-tools">
+        ${primary.map(([k, label, opts]) => html`<select key=${k} id=${'ix-' + k} className=${'select select-sm lib-dd' + (f[k] ? ' on' : '')} aria-label=${label.replace('All ', '').replace(/^./, c => c.toUpperCase())} value=${f[k]} onChange=${e => set(k, e.target.value)}><option value="">${label}</option>${opts.map(o => html`<option key=${o[0]} value=${o[0]}>${o[1]}</option>`)}</select>`)}
+        <button type="button" id="ix-more-btn" className=${'btn btn-ghost btn-sm lib-morebtn' + (nMore ? ' on' : '')} aria-expanded=${more} aria-controls="ix-more" aria-label="More filters" onClick=${() => setMore(m => !m)}><${Icon} name="filter" size=${16} /> <span className="lib-more-t">More filters</span>${nMore ? html` <span className="lib-n">${nMore}</span>` : null}</button>
+      </div>
+      <label className=${'ix-period' + (range !== INS_DEFAULT_RANGE ? ' on' : '')}><${Icon} name="calendar" size=${17} /><select id="ix-range" aria-label="Reporting period" value=${range} onChange=${e => setRange(e.target.value)}>${INS_RANGES.map(r => html`<option key=${r.id} value=${r.id}>${r.label}</option>`)}</select></label>
+    </div>
+    ${more ? html`<section className="lib-more" id="ix-more" aria-label="More filters">
+      <div className="lib-more-grid">${MORE.map(([k, label, opts]) => html`<label className="lib-more-field" key=${k}><span>${label}</span><select id=${'ixf-' + k} className="select select-sm" value=${f[k]} onChange=${e => set(k, e.target.value)}><option value="">Any</option>${opts.map(o => html`<option key=${o[0]} value=${o[0]}>${o[1]}</option>`)}</select></label>`)}</div>
+      <div className="lib-more-foot"><button type="button" className="btn btn-quiet btn-sm" disabled=${!nMore} onClick=${() => setF(x => Object.assign({}, x, {source: '', contributor: '', evidence: '', verified: '', grade: '', outcome: ''}))}>Clear these filters</button><button type="button" className="btn btn-ghost btn-sm" id="ix-more-done" onClick=${() => setMore(false)}>Done</button></div>
+    </section>` : null}
+    ${changed ? html`<div className="lib-active ix-active">${chips.map(c => html`<span className="chip static small removable" key=${c.k}>${c.text}<button type="button" aria-label=${'Remove ' + c.text} onClick=${() => set(c.k, '')}><${Icon} name="close" size=${14} /></button></span>`)}<button type="button" id="ix-reset" className="link-btn small" onClick=${reset}>Reset filters</button></div>` : null}
+  </div>`;
+}
+/* page frame: header, mobile page switcher (the sidebar lists the three pages on larger screens), demo note, toolbar */
+const INS_PAGES = [['insights', 'Overview'], ['analytics', 'Program Analytics'], ['compare', 'Evidence & Verification']];
+function ImpactFrame({page, title, sub, actions, F, children}){
+  const {nav} = useApp();
+  return html`<div className="view ix-page">
+    <div className="mt-head ix-head"><header><h1>${title}</h1><p className="muted">${sub}</p></header>${actions ? html`<div className="mt-head-btns">${actions}</div>` : null}</div>
+    <nav className="ix-switch" aria-label="Impact pages">${INS_PAGES.map(([id, label]) => html`<button key=${id} type="button" className="lib-tab" aria-current=${page === id ? 'page' : undefined} aria-selected=${page === id} onClick=${() => page !== id && nav(id)}>${label}</button>`)}</nav>
+    ${F.demoN > 0 ? html`<p className="notice small demo-note"><${DemoPill} /> <span>Includes ${F.demoN} fictional demo stor${F.demoN === 1 ? 'y' : 'ies'}. They're left out of reports and exports. <button className="link-btn" onClick=${() => nav('settings')}>Manage demo stories</button></span></p>` : null}
+    <${ImpactToolbar} F=${F} />
+    ${children}
+  </div>`;
+}
+/* ---------- chart pieces ---------- */
+function InfoTip({text, label}){
+  return html`<span className="ix-tip"><button type="button" className="ix-tip-btn" aria-label=${'About ' + (label || 'this figure')}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v6M12 7.5v.01" strokeLinecap="round" /></svg></button><span role="tooltip" className="ix-tip-box">${text}</span></span>`;
+}
+function IxCard({title, sub, info, action, id, className, children}){
+  return html`<section className=${'ix-card' + (className ? ' ' + className : '')} id=${id} aria-label=${title}>
+    <div className="ix-card-head"><div><h2>${title}${info ? html` <${InfoTip} text=${info} label=${title} />` : null}</h2>${sub ? html`<p>${sub}</p>` : null}</div>${action || null}</div>
+    ${children}
+  </section>`;
+}
+function Kpi({tone, icon, value, label, sub, info, onClick, id}){
+  const {storiesLoaded} = useApp();
+  return html`<div className=${'ix-kpi tone-' + tone}>
+    <button type="button" className="ix-kpi-btn" id=${id} onClick=${onClick}><span className="ix-kpi-ic"><${Icon} name=${icon} size=${20} /></span><b className="ix-kpi-n tnum">${storiesLoaded ? value : '–'}</b><span className="ix-kpi-l">${label}</span>${sub ? html`<small>${sub}</small>` : null}</button>
+    ${info ? html`<${InfoTip} text=${info} label=${label} />` : null}
+  </div>`;
+}
+/* horizontal bars: n of d, with a clear difference between zero recorded and no data */
+function HBars({rows, d, unit, empty}){
+  if (!d) return html`<p className="ix-empty">${empty || 'Not enough data in this view yet.'}</p>`;
+  return html`<ul className="ix-bars">${rows.map(r => html`<li key=${r.id}><button type="button" className=${'ix-bar' + (r.n ? '' : ' is-zero')} onClick=${r.onClick} title=${r.label + ': ' + r.n + ' of ' + d + ' ' + unit}>
+    <span className="ix-bar-l">${r.label}</span>
+    <span className="ix-bar-n tnum"><b>${r.n}</b> of ${d}${r.note ? html`<small>${r.note}</small>` : null}</span>
+    <span className="ix-bar-t" aria-hidden="true"><span style=${{width: (100 * r.n / d) + '%', background: r.color}}></span></span>
+  </button></li>`)}</ul>`;
+}
+function IxDonut({segments, center, centerLabel, label, size}){
+  const R = 52, C = 2 * Math.PI * R; let off = 0;
+  const sum = segments.reduce((t, r) => t + r.n, 0);
+  return html`<svg className="ix-donut" viewBox="0 0 140 140" width=${size || 150} height=${size || 150} role="img" aria-label=${label}>
+    <circle cx="70" cy="70" r=${R} fill="none" stroke="var(--surface-2)" strokeWidth="20" />
+    ${sum ? segments.filter(r => r.n).map(r => { const len = C * r.n / sum; const gap = segments.filter(x => x.n).length > 1 ? Math.min(2.5, len / 3) : 0; const el = html`<circle key=${r.id} cx="70" cy="70" r=${R} fill="none" stroke=${r.color} strokeWidth="20" strokeDasharray=${Math.max(0, len - gap) + ' ' + (C - Math.max(0, len - gap))} strokeDashoffset=${-off} transform="rotate(-90 70 70)" />`; off += len; return el; }) : null}
+    <text x="70" y="72" textAnchor="middle" className="ix-donut-n">${center}</text>
+    <text x="70" y="92" textAnchor="middle" className="ix-donut-l">${centerLabel}</text>
+  </svg>`;
+}
+function IxRing({n, d, color}){
+  const R = 44, C = 2 * Math.PI * R, p = d ? n / d : 0;
+  return html`<svg className="ix-ring" viewBox="0 0 110 110" width="112" height="112" role="img" aria-label=${d ? n + ' of ' + d : 'No records'}>
+    <circle cx="55" cy="55" r=${R} fill="none" stroke="var(--surface-2)" strokeWidth="11" />
+    ${p ? html`<circle cx="55" cy="55" r=${R} fill="none" stroke=${color} strokeWidth="11" strokeLinecap="round" strokeDasharray=${C * p + ' ' + C} transform="rotate(-90 55 55)" />` : null}
+    <text x="55" y="62" textAnchor="middle" className="ix-ring-n">${d ? Math.round(100 * p) + '%' : '–'}</text>
+  </svg>`;
+}
+function SampleNote({n, unit}){
+  if (!n || n >= 30) return null;
+  return html`<p className="ix-sample"><${Icon} name="users" size=${15} /><span>Based on ${n} documented ${unit || 'students'}. These figures describe the people ABG chose to record, not all ABG participants.</span></p>`;
+}
+/* featured story: name, short title, summary, up to two outcome tags */
+function IxStory({story}){
+  const {nav} = useApp();
+  const name = storyPerson(story); const tags = ACTIVE_OUTCOMES.filter(o => storyOutcomes(story).has(o.id)).slice(0, 2);
+  return html`<button type="button" className=${'ix-story acc-' + cardTone(story)} onClick=${() => nav('story', {id: story.id})}>
+    <span className="ix-story-who"><${Avatar} name=${name} photo=${storyPhoto(story)} /><span><strong>${name}</strong>${story.demo ? html` <span className="sc-mark">Demo</span>` : null}</span></span>
+    <span className="ix-story-t">${story.title || 'Untitled story'}</span>
+    <span className="ix-story-s">${story.summary || ''}</span>
+    ${tags.length ? html`<span className="ix-story-tags">${tags.map(o => html`<span key=${o.id} className="ix-otag" style=${{'--oc': o.color}}>${o.short}</span>`)}</span>` : null}
+    <span className="ix-story-go">Read story <span aria-hidden="true">→</span></span>
+  </button>`;
+}
+/* compact empty state: one line and a next step */
+function IxEmpty({icon, title, text, action}){
+  return html`<div className="ix-empty-row"><span className="ix-empty-ic"><${Icon} name=${icon || 'inbox'} size=${18} /></span><span><strong>${title}</strong>${text ? html`<small>${text}</small>` : null}</span>${action || null}</div>`;
+}
+function useBehind(){ const {openSheet} = useApp(); return (title, rule, rows) => openSheet(close => html`<${BehindSheet} title=${title} rule=${rule} rows=${rows} close=${close} />`); }
+/* the Create Impact Report action carries the period and filters into the Creative Studio */
+function reportFromInsights(nav, F){
+  const {f, P} = F; const MORE = INS_MORE();
+  const lab = (k, opts) => (opts.find(o => o[0] === f[k]) || [])[1] || f[k];
+  const notes = [f.type ? 'Feature ' + (f.type === 'staff' ? 'Staff Impact' : 'Student Impact') + ' stories' : '', f.school ? 'Focus on ' + f.school : ''].concat(MORE.filter(([k]) => f[k]).map(([k, label, opts]) => label + ': ' + lab(k, opts))).filter(Boolean);
+  nav('materials', {tab: 'studio', category: 'impact_report', k: 'ins-' + Date.now(), brief: {period: P.studio || undefined, focus: {programs: f.program ? [f.program] : [], keywords: [], projects: []}, instructions: notes.length ? 'Match the Impact Insights view: ' + notes.join('; ') + '.' : ''}});
+}
+
+/* ---------- Impact Overview: the executive dashboard ---------- */
+function ImpactOverview(){
+  const {nav, settings, readOnly} = useApp();
+  const F = useImpactFilters(); const {list, P} = F;
+  const show = useBehind();
   const ix = useMemo(() => insightIndex(list), [list, settings.outcomes]);
-  const N = ix.N;
-  const show = (title, rule, rows) => openSheet(close => html`<${BehindSheet} title=${title} rule=${rule} rows=${rows} close=${close} />`);
-  const of = (n, d) => d ? n + ' of ' + d : '0';
-  const pct = (n, d) => d ? Math.round(100 * n / d) + '%' : '–';
-  const studentStories = st => st.p.stories;
-  /* overview */
+  const N = ix.N, R = ix.records.length;
   const withOutcomes = ix.students.filter(st => st.any);
   const complete = ix.records.filter(r => isComplete(r.e));
-  const byProgram = {};
-  ix.profiles.forEach(p => { const k = asStr(p.latest.program) || 'Other / Not specified'; (byProgram[k] = byProgram[k] || []).push(p); });
-  const progRows = Object.entries(byProgram).filter(([k]) => k !== 'Other / Not specified').sort((a, b) => b[1].length - a[1].length);
-  const donut = progRows.slice(0, 4).map(([label, ps], i) => ({label, n: ps.length, ps, color: programColor(settings, label, i)}));
-  const otherPs = [].concat.apply([], progRows.slice(4).map(r => r[1])).concat(byProgram['Other / Not specified'] || []);
-  if (otherPs.length) donut.push({label: 'Other / Not specified', n: otherPs.length, ps: otherPs, color: '#B9B2A6'});
-  const EDU = [
-    {id: 'graduated', label: 'Graduated high school'}, {id: 'higher_ed', label: 'Went on to college or further education'}, {id: 'first_gen', label: 'First in their family to attend college'},
-    {id: 'school_engagement', label: 'Improved attendance, grades or engagement'}, {id: 'career', label: 'Career, job or internship'},
-  ];
-  const stillInSchool = ix.students.filter(st => (st.p.metrics.graduated || {}).value === 'Not yet (still in school)');
-  /* outcome analysis */
+  const verified = ix.records.filter(r => evidenceClass(r.e) === 'verified');
+  const staffN = useMemo(() => staffImpactStats(list).N, [list]);
+  const com = list.filter(isCommunity);
+  const matches = useMemo(() => possibleMatches(list), [list]);
+  const conflicts = useMemo(() => sourceStats(list).conflicts, [list]);
+  const missing = list.filter(s => (s.evidence || []).some(e => e.status !== 'future' && !isComplete(e)) || (s.missingMetrics || []).length);
+  const follow = list.filter(s => s.status === 'needs_verification' || (s.followUps || []).some(f => f.status === 'open') || (s.evidence || []).some(e => asStr(e.openQuestion)));
+  const awaiting = list.filter(s => s.status === 'draft' || s.status === 'needs_verification');
   const outcomeRows = ACTIVE_OUTCOMES.map(o => {
     const hit = ix.students.filter(st => st.cats[o.id] && st.cats[o.id].counted);
     const neg = ix.students.filter(st => st.cats[o.id] && !st.cats[o.id].counted && st.cats[o.id].neg.length);
-    const byCls = {}; hit.forEach(st => { const c = st.cats[o.id].cls; byCls[c] = (byCls[c] || 0) + 1; });
-    return {o, hit, neg, byCls};
-  });
-  const openOutcome = r => show(r.o.label, 'Students counted: ' + of(r.hit.length, N) + ' documented in this view. A student counts once, using their strongest evidence. ' + (r.neg.length ? r.neg.length + ' more had no change or a decline in this area (listed last).' : ''),
-    groupRows([].concat.apply([], r.hit.map(st => st.cats[r.o.id].pos.map(x => ({s: x.s, line: insLine(x.e)})).concat(st.cats[r.o.id].card.map(x => ({s: x.s, line: {text: (byId(METRIC_FIELDS, x.c.field) || {}).short + ': ' + x.c.val, tag: 'Metrics card'}})))))
-      .concat([].concat.apply([], r.neg.map(st => st.cats[r.o.id].neg.map(x => ({s: x.s, line: insLine(x.e)})))))));
-  /* evidence quality */
-  const clsCount = {}; ix.records.forEach(r => { const c = evidenceClass(r.e); clsCount[c] = (clsCount[c] || 0) + 1; });
-  const R = ix.records.length;
-  const missing = list.filter(s => (s.evidence || []).some(e => e.status !== 'future' && !isComplete(e)) || (s.missingMetrics || []).length);
-  const follow = list.filter(s => s.status === 'needs_verification' || (s.followUps || []).some(f => f.status === 'open') || (s.evidence || []).some(e => asStr(e.openQuestion)));
-  const stat = (icon, tone, value, label, sub, onClick) => html`<button className="stat-card ins-stat" onClick=${onClick}><span className=${'stat-ic tone-' + tone}><${Icon} name=${icon} size=${26} /></span><span className="stat-text"><b className="tnum">${storiesLoaded ? value : '–'}</b><span className="stat-label">${label}</span><small className="muted">${sub}</small></span></button>`;
-  const featured = list.slice().sort((a, b) => ((b.status === 'approved') - (a.status === 'approved')) || (outcomeCount(b) - outcomeCount(a)) || (b.createdAt || '').localeCompare(a.createdAt || '')).filter(isStudentStory).slice(0, 3);
+    return {id: o.id, label: o.label, n: hit.length, color: o.color, note: neg.length ? neg.length + ' no change' : '',
+      onClick: () => show(o.label, hit.length + ' of ' + N + ' students documented in this view. A student counts once per area, using their strongest evidence.' + (neg.length ? ' ' + neg.length + ' more had no change or a decline (listed last).' : ''),
+        groupRows([].concat.apply([], hit.map(st => st.cats[o.id].pos.map(x => ({s: x.s, line: insLine(x.e)})).concat(st.cats[o.id].card.map(x => ({s: x.s, line: {text: (byId(METRIC_FIELDS, x.c.field) || {}).short + ': ' + x.c.val, tag: 'Metrics card'}}))))).concat([].concat.apply([], neg.map(st => st.cats[o.id].neg.map(x => ({s: x.s, line: insLine(x.e)})))))))};
+  }).sort((a, b) => b.n - a.n);
+  const featured = list.filter(isStudentStory).slice().sort((a, b) => ((b.status === 'approved') - (a.status === 'approved')) || (outcomeCount(b) - outcomeCount(a)) || (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 3);
+  const pct = (n, d) => d ? Math.round(100 * n / d) + '%' : '–';
+  const attention = [
+    {id: 'missing', icon: 'doc', label: 'Stories with missing evidence', n: missing.length, go: () => show('Stories with missing evidence', 'An outcome is missing its initial condition, current condition or source, or the story lists data gaps.', missing.map(s => ({story: s, lines: (s.evidence || []).filter(e => e.status !== 'future' && !isComplete(e)).map(e => ({text: e.statement, e})).concat((s.missingMetrics || []).map(m => ({text: 'Data gap: ' + m.metric})))})))},
+    {id: 'follow', icon: 'clock', label: 'Stories requiring follow-up', n: follow.length, go: () => show('Stories requiring follow-up', 'Marked needs verification, with open questions or reminders, or with an outcome that has an open question.', follow.map(s => ({story: s, lines: (s.followUps || []).filter(f => f.status === 'open').map(f => ({text: f.question + (f.due ? ' (due ' + fmtDay(f.due) + ')' : ''), tag: f.kind === 'task' ? 'Reminder' : 'Question'})).concat((s.evidence || []).filter(e => asStr(e.openQuestion)).map(e => ({text: e.openQuestion, tag: 'Still unknown'})))})))},
+    {id: 'approval', icon: 'check', label: 'Stories awaiting approval', n: awaiting.length, go: () => show('Stories awaiting approval', 'Draft or needs-verification stories. Only approved stories are used in external materials.', awaiting.map(s => ({story: s, lines: []})))},
+    {id: 'matches', icon: 'scale', label: 'Possible matches to review', n: matches.length, go: () => nav('compare')},
+    {id: 'conflicts', icon: 'flag', label: 'Conflicting accounts', n: conflicts.length, go: () => nav('compare')},
+  ];
+  const open = attention.filter(a => a.n);
+  return html`<${ImpactFrame} page="insights" title="Impact Overview" sub="Stories that show what's possible." F=${F}
+    actions=${html`${!readOnly ? html`<button className="btn btn-primary" id="ix-report" onClick=${() => reportFromInsights(nav, F)}><${Icon} name="file" size=${18} /> Create Impact Report</button>` : null}<button className="btn btn-ghost btn-sm ix-exports" onClick=${() => nav('reports')}><${Icon} name="download" size=${16} /> Reports and exports</button>`}>
+    <div className="ix-kpis">
+      <${Kpi} id="kpi-students" tone="teal" icon="users" value=${N} label="Students documented" info=${'Unique students in this view (' + P.text + '). Each student counts once, however many stories they have. Staff Impact stories are counted separately, never as students.'} onClick=${() => show('Students documented', N + ' unique students in this view, one per student record.', ix.profiles.map(p => ({story: p.latest, lines: p.stories.length > 1 ? [{text: p.stories.length + ' stories about this student'}] : []})))} />
+      <${Kpi} id="kpi-outcomes" tone="purple" icon="check" value=${N ? withOutcomes.length + '/' + N : '0'} label="Students with outcomes" sub=${N ? pct(withOutcomes.length, N) + ' of documented students' : ''} info="Students with at least one counted outcome in any area. No-change, declines and planned outcomes are not counted." onClick=${() => show('Students with documented outcomes', withOutcomes.length + ' of ' + N + ' students. At least one counted outcome in any area.', withOutcomes.map(st => ({story: st.p.latest, lines: Object.keys(st.cats).filter(k => st.cats[k].counted).map(k => ({text: labelOf(ACTIVE_OUTCOMES, k), tag: (byId(EVIDENCE_CLASSES, st.cats[k].cls) || {}).short}))})))} />
+      <${Kpi} id="kpi-records" tone="orange" icon="bars" value=${R} label="Outcome records" sub=${ix.planned.length ? ix.planned.length + ' planned, not counted' : ''} info="Individual outcomes recorded across these stories, as told. Planned or hoped-for outcomes are tracked separately and never counted." onClick=${() => show('Outcome records', R + ' outcome records in this view.', groupRows(ix.records.map(r => ({s: r.s, line: insLine(r.e)}))))} />
+      <${Kpi} id="kpi-stories" tone="blue" icon="openbook" value=${list.length} label="Stories captured" sub=${staffN || com.length ? [staffN ? staffN + ' staff' : '', com.length ? com.length + ' community' : ''].filter(Boolean).join(' · ') : ''} info=${'Stories first recorded ' + P.text + ': internal interviews and approved community stories. Test stories and pending submissions are never counted.'} onClick=${() => show('Stories captured', list.length + ' stories recorded ' + P.text + '.', list.map(s => ({story: s, lines: []})))} />
+    </div>
 
-  return html`<div className="view ins-body">
-    ${filterBar}
-    <p className="tiny muted ins-hint">Every number below is counted from the stories in this view. Select any number to see the stories behind it.</p>
+    <${IxCard} id="ix-outcomes" title="Student outcomes" sub=${N ? 'Students with documented outcomes in each area, out of ' + N + ' student' + (N === 1 ? '' : 's') + '. A student can count in several areas.' : 'Students with documented outcomes in each area.'}
+      info="A student counts once per area when an outcome record shows achievement or improvement, or their metrics card says so. Colors identify outcome areas only; how each outcome is supported is on Evidence & Verification."
+      action=${html`<button className="link-btn small" onClick=${() => nav('compare')}>How these are supported →</button>`}>
+      <${HBars} rows=${outcomeRows} d=${N} unit="students" empty="No students in this view yet. Outcomes appear once student stories are recorded." />
+      <${SampleNote} n=${N} />
+    <//>
 
-    <section className="ins-section" aria-labelledby="h-overview">
-      <h2 id="h-overview" className="ins-h">Impact overview</h2>
-      <div className="ins-stats">
-        ${stat('users', 'teal', N, 'Students documented', 'Unique students, ' + period, () => show('Students documented', N + ' unique students in this view, one per student record.', ix.profiles.map(p => ({story: p.latest, lines: p.stories.length > 1 ? [{text: p.stories.length + ' stories about this student'}] : []}))))}
-        ${stat('check', 'purple', of(withOutcomes.length, N), 'Students with documented outcomes', pct(withOutcomes.length, N) + ' of students documented', () => show('Students with documented outcomes', 'At least one counted outcome in any area (no-change, declines and planned outcomes are not counted).', withOutcomes.map(st => ({story: st.p.latest, lines: Object.keys(st.cats).filter(k => st.cats[k].counted).map(k => ({text: labelOf(ACTIVE_OUTCOMES, k), tag: (byId(EVIDENCE_CLASSES, st.cats[k].cls) || {}).short}))}))))}
-        ${stat('openbook', 'orange', list.length, 'Stories captured', R + ' outcome records', () => show('Stories captured', list.length + ' stories recorded ' + period + '.', list.map(s => ({story: s, lines: []}))))}
-        ${stat('bars', 'blue', pct(complete.length, R), 'Evidence completeness', of(complete.length, R) + ' outcome records complete', () => show('Evidence completeness', 'An outcome record is complete when it has an initial condition, a current condition, and a known source (staff-observed, reported or verified).', groupRows(ix.records.filter(r => !isComplete(r.e)).map(r => ({s: r.s, line: {text: 'Missing ' + [!asStr(r.e.before) ? 'initial condition' : '', !asStr(r.e.after) ? 'current condition' : '', evidenceClass(r.e) === 'unconfirmed' ? 'source' : ''].filter(Boolean).join(', ') + ': ' + r.e.statement}})))))}
-      </div>
-      <div className="ins-charts">
-        <section className="card ins-card">
-          <div><h3>Student participation by program</h3><p className="small muted">Unique students, by the program in their latest story</p></div>
-          ${N === 0 ? html`<p className="empty-note">No students in this view yet.</p>` : html`<div className="donut-wrap">
-            <${Donut} rows=${donut} total=${N} />
-            <ul className="donut-legend">${donut.map(r => html`<li key=${r.label}><button className="legend-btn" onClick=${() => show(r.label, r.n + ' of ' + N + ' students, by the program in their latest story.', r.ps.map(p => ({story: p.latest, lines: []})))}><span className="dot-sw" style=${{background: r.color}}></span><span className="dl-label">${r.label}</span><span className="dl-n tnum">${r.n} <span className="muted">(${pct(r.n, N)})</span></span></button></li>`)}</ul>
-          </div>`}
-        </section>
-        <section className="card ins-card">
-          <div><h3>Educational milestones</h3><p className="small muted">Students who reached each milestone, of ${N} documented</p></div>
-          <ul className="ms-list">${EDU.map(m => { const hit = ix.students.filter(st => st.ms[m.id]); return html`<li key=${m.id}><button className="ms-btn" onClick=${() => show(m.label, of(hit.length, N) + ' students documented.', hit.map(st => ({story: st.p.latest, lines: []})))}><span>${m.label}</span><b className="tnum">${hit.length}</b></button></li>`; })}
-            <li><button className="ms-btn" onClick=${() => show('Still in school', 'Metrics card: graduated high school "Not yet (still in school)".', stillInSchool.map(st => ({story: st.p.latest, lines: []})))}><span>Still in school</span><b className="tnum">${stillInSchool.length}</b></button></li>
-          </ul>
-        </section>
-      </div>
-    </section>
+    <div className="ix-two">
+      <${IxCard} id="ix-evidence" title="Evidence completeness" className="ix-card-split" info="An outcome record is complete when it has an initial condition, a current condition and a known source. Complete is not the same as independently verified.">
+        ${R ? html`<div className="ix-ringrow"><${IxRing} n=${complete.length} d=${R} color="#2471B5" /><div><p className="ix-big tnum">${complete.length} of ${R}</p><p className="muted small">outcome records complete</p><p className="small ix-verif"><span className="ix-dot" style=${{background: byId(EVIDENCE_CLASSES, 'verified').color}}></span>${verified.length ? verified.length + ' independently verified' : 'None independently verified yet'}</p></div></div>`
+          : html`<p className="ix-empty">No outcome records in this view yet.</p>`}
+        <button className="link-btn small ix-more-link" onClick=${() => nav('compare')}>View evidence details →</button>
+      <//>
+      <${IxCard} id="ix-attention" title="Needs attention" sub=${open.length ? 'Records in this view' : ''}>
+        ${open.length ? html`<ul className="ix-att">${open.map(a => html`<li key=${a.id}><button type="button" onClick=${a.go}><${Icon} name=${a.icon} size=${18} /><span>${a.label}</span><b className="tnum">${a.n}</b><${Icon} name="chev" size=${16} /></button></li>`)}</ul>`
+          : html`<${IxEmpty} icon="check" title="Nothing needs attention" text="No missing evidence, open follow-ups, matches or conflicts in this view." />`}
+      <//>
+    </div>
 
-    <section className="ins-section" aria-labelledby="h-outcomes">
-      <h2 id="h-outcomes" className="ins-h">Outcome analysis</h2>
-      <section className="card ins-card">
-        <div><h3>Students with documented outcomes, by area</h3><p className="small muted">Each bar is students, out of ${N} documented. Colors show the strongest evidence for each student.</p></div>
-        ${N === 0 ? html`<p className="empty-note">No students in this view yet.</p>` : html`<div className="oa-list">${outcomeRows.map(r => html`<button className="oa-row" key=${r.o.id} onClick=${() => openOutcome(r)}>
-          <span className="oa-label"><span className="dot-sw" style=${{background: r.o.color}}></span>${r.o.label}</span>
-          <span className="oa-track" aria-hidden="true">${EVIDENCE_CLASSES.map(c => r.byCls[c.id] ? html`<span key=${c.id} className="oa-seg" style=${{width: (100 * r.byCls[c.id] / N) + '%', background: c.color}}></span>` : null)}</span>
-          <span className="oa-n tnum"><span><b>${r.hit.length}</b> of ${N}</span>${r.neg.length ? html`<small className="muted">${r.neg.length} no change</small>` : null}</span>
-        </button>`)}</div>
-        <div className="cls-legend small">${EVIDENCE_CLASSES.map(c => html`<span key=${c.id}><span className="dot-sw" style=${{background: c.color}}></span>${c.label}</span>`)}</div>`}
-      </section>
-    </section>
+    <div className="ix-links">
+      <button type="button" className="ix-link" onClick=${() => nav('analytics')}><span className="ix-link-ic tone-teal"><${Icon} name="chart" size=${18} /></span><span><strong>Program Analytics</strong><small>${staffN ? staffN + ' staff member' + (staffN === 1 ? '' : 's') + ' documented · ' : 'No Staff Impact stories in this view · '}participation, milestones and comparisons</small></span><${Icon} name="chev" size=${16} /></button>
+      <button type="button" className="ix-link" onClick=${() => nav('compare')}><span className="ix-link-ic tone-purple"><${Icon} name="shield" size=${18} /></span><span><strong>Evidence & Verification</strong><small>${com.length ? com.length + ' approved community stor' + (com.length === 1 ? 'y' : 'ies') + ' · ' : 'No community perspectives in this view · '}sources, linked accounts and methods</small></span><${Icon} name="chev" size=${16} /></button>
+    </div>
 
-    <section className="ins-section" aria-labelledby="h-quality">
-      <h2 id="h-quality" className="ins-h">Evidence quality</h2>
-      <div className="ins-charts">
-        <section className="card ins-card">
-          <div><h3>Outcome records by evidence type</h3><p className="small muted">${R} outcome records. ${ix.planned.length ? ix.planned.length + ' planned outcomes are tracked separately and never counted.' : ''}</p></div>
-          ${R ? html`<div className="cls-bar" aria-hidden="true">${EVIDENCE_CLASSES.map(c => clsCount[c.id] ? html`<span key=${c.id} style=${{width: (100 * clsCount[c.id] / R) + '%', background: c.color}}></span>` : null)}</div>` : null}
-          <ul className="cls-list">${EVIDENCE_CLASSES.map(c => html`<li key=${c.id}><button className="ms-btn" onClick=${() => show(c.label, (clsCount[c.id] || 0) + ' of ' + R + ' outcome records.', groupRows(ix.records.filter(r => evidenceClass(r.e) === c.id).map(r => ({s: r.s, line: insLine(r.e)}))))}><span><span className="dot-sw" style=${{background: c.color}}></span>${c.label}</span><b className="tnum">${clsCount[c.id] || 0}<small className="muted"> ${pct(clsCount[c.id] || 0, R)}</small></b></button></li>`)}</ul>
-        </section>
-        <section className="card ins-card">
-          <div><h3>Records needing attention</h3><p className="small muted">Stories in this view</p></div>
-          <ul className="cls-list">
-            <li><button className="ms-btn" onClick=${() => show('Records with missing evidence', 'Stories with an outcome missing its initial condition, current condition or source, or with data gaps listed.', missing.map(s => ({story: s, lines: (s.evidence || []).filter(e => e.status !== 'future' && !isComplete(e)).map(e => ({text: e.statement, e})).concat((s.missingMetrics || []).map(m => ({text: 'Data gap: ' + m.metric})))})))}><span>Records with missing evidence</span><b className="tnum">${of(missing.length, list.length)}</b></button></li>
-            <li><button className="ms-btn" onClick=${() => show('Records requiring follow-up', 'Stories marked needs verification, with open questions or reminders, or with an outcome that has an open question.', follow.map(s => ({story: s, lines: (s.followUps || []).filter(f => f.status === 'open').map(f => ({text: f.question + (f.due ? ' (due ' + fmtDay(f.due) + ')' : ''), tag: f.kind === 'task' ? 'Reminder' : 'Question'})).concat((s.evidence || []).filter(e => asStr(e.openQuestion)).map(e => ({text: e.openQuestion, tag: 'Still unknown'})))})))}><span>Records requiring follow-up</span><b className="tnum">${of(follow.length, list.length)}</b></button></li>
-          </ul>
-        </section>
-      </div>
-    </section>
-
-    <section className="card ins-card">
-      <div className="sec-head"><div><h2>Stories behind the numbers</h2><p className="small muted">Featured student stories from this view. Approved stories come first.</p></div><button className="btn btn-quiet btn-sm view-all" onClick=${() => nav('library')}>View all stories <span aria-hidden="true">→</span></button></div>
-      ${featured.length === 0 ? html`<p className="empty-note">No student stories in this view yet.</p>` : html`<div className="fs-grid">${featured.map(st => { const ov = st.overview || {}; const tags = ACTIVE_OUTCOMES.filter(o => storyOutcomes(st).has(o.id)).slice(0, 2); return html`<button className="fs-card" key=${st.id} onClick=${() => nav('story', {id: st.id})}>
-        ${storyArt(st.id)}
-        <span className="fs-main"><strong>${st.alias || st.title}${st.demo ? html` <${DemoPill} />` : null}</strong><small className="muted">${[st.program, ov.ageOrGrade || ov.demographics].filter(Boolean).join(' · ')}</small><span className="fs-sum">${st.summary || st.title}</span></span>
-        ${tags.length ? html`<span className="fs-tags">${tags.map(o => { const pp = outcomePill(o); return html`<span className=${pp.className} style=${pp.style} key=${o.id}>${o.short}</span>`; })}</span>` : null}
-      </button>`; })}</div>`}
-    </section>
-
-    <${StaffImpactSection} list=${list} period=${period} />
-    <${CommunityPerspectivesSection} list=${list} period=${period} />
-    <${SourceComparisonSection} list=${list} />
-
-    <details className="sec ins-rules"><summary><span>How these numbers are counted</span><${Icon} name="chev" size=${18} /></summary><div className="sec-body small">
-      <p><strong>Reporting period:</strong> stories first recorded ${period} (community stories by the date they were submitted). Filters narrow it further.</p>
-      <p><strong>Eligible records:</strong> internal interviews, and community stories only after an administrator approves them. Pending, rejected and withdrawn community submissions are never counted.</p>
-      <p><strong>Students:</strong> each student is counted once, by student record. A story without a student record counts once under its first name. General stories (not about one student) count as stories but not students. Staff Impact stories are counted in their own section, never as students.</p>
-      <p><strong>Denominators:</strong> student figures are out of the ${N} students documented in this view; evidence figures are out of the ${R} outcome records in this view.</p>
-      <p><strong>Outcomes:</strong> a student counts once per area when at least one outcome record shows achievement, improvement, or a mixed or unspecified positive change, or when their metrics card says so (source not recorded, so it counts as unconfirmed). No-change and declines are shown separately. Planned or hoped-for outcomes are never counted.</p>
-      <p><strong>Evidence types:</strong> independently verified (only when staff checked a record or independent document), staff-observed (an authorized ABG staff member saw it), self-reported (the person describing their own experience), community-observed (a parent, teacher, volunteer or supporter describing what they witnessed or were told), or unconfirmed or inferred. A confident account from staff is never treated as verified on its own, and agreement between several accounts is not verification either.</p>
-      <p><strong>Not a representative sample:</strong> these are the students ABG staff chose to record. The figures describe them, not all ABG students, and are not rates for ABG as a whole.</p>
-    </div></details>
-  </div>`;
+    <${IxCard} id="ix-stories" title="Stories behind the numbers" className="ix-card-plain" action=${html`<button className="link-btn small" onClick=${() => nav('library')}>View all →</button>`}>
+      ${featured.length ? html`<div className="ix-stories">${featured.map(s => html`<${IxStory} key=${s.id} story=${s} />`)}</div>` : html`<${IxEmpty} icon="openbook" title="No student stories in this view" text="Try a longer reporting period or fewer filters." />`}
+    <//>
+  <//>`;
 }
+
+/* ---------- Program Analytics ---------- */
+function programYearOf(iso){ const d = new Date(iso); if (isNaN(d)) return null; return d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1; }
+function ProgramAnalytics(){
+  const {nav, settings, readOnly} = useApp();
+  const F = useImpactFilters(); const {list, allTime, P, setF} = F;
+  const show = useBehind();
+  const ix = useMemo(() => insightIndex(list), [list, settings.outcomes]);
+  const N = ix.N;
+  const pct = (n, d) => d ? Math.round(100 * n / d) + '%' : '–';
+  /* participation and comparison, by the program in each student's latest story */
+  const byProgram = {};
+  ix.students.forEach(st => { const k = asStr(st.p.latest.program) || 'Not specified'; (byProgram[k] = byProgram[k] || []).push(st); });
+  const progs = Object.entries(byProgram).sort((a, b) => (a[0] === 'Not specified') - (b[0] === 'Not specified') || b[1].length - a[1].length);
+  const colorOf = (label, i) => label === 'Not specified' ? '#B9B2A6' : programColor(settings, label, i);
+  const segs = progs.map(([label, sts], i) => ({id: label, label, n: sts.length, sts, color: colorOf(label, i)}));
+  const rec = sts => [].concat.apply([], sts.map(st => [].concat.apply([], st.p.stories.map(s => (s.evidence || []).filter(e => e.status !== 'future')))));
+  const compRows = progs.map(([label, sts], i) => { const r = rec(sts); return {label, color: colorOf(label, i), students: sts.length, withOut: sts.filter(st => st.any).length, records: r.length, complete: r.filter(isComplete).length, stories: uniq([].concat.apply([], sts.map(st => st.p.stories.map(s => s.id)))).length}; });
+  const matrixProgs = progs.filter(([l]) => l !== 'Not specified').slice(0, 5);
+  /* milestones (each student once) */
+  const ms = useMemo(() => milestoneStats(list), [list]);
+  const stillInSchool = ix.students.filter(st => (st.p.metrics.graduated || {}).value === 'Not yet (still in school)');
+  const msRows = ms.rows.map(r => ({id: r.mi.id, label: r.mi.label, n: r.n, color: '#2471B5', note: r.n ? [r.observed ? r.observed + ' observed' : '', r.reported ? r.reported + ' reported' : '', r.card ? r.card + ' metrics card' : ''].filter(Boolean).join(' · ') : '',
+    onClick: () => { const hits = ix.students.filter(st => st.ms[r.mi.id]); show(r.mi.label, r.n + ' of ' + N + ' students documented.', hits.map(st => ({story: st.p.latest, lines: []}))); }}))
+    .concat([{id: 'still', label: 'Still in school', n: stillInSchool.length, color: '#2471B5', onClick: () => show('Still in school', 'Metrics card: graduated high school "Not yet (still in school)".', stillInSchool.map(st => ({story: st.p.latest, lines: []})))}]);
+  /* trend: stories and students by program year, only when there are at least two years (period filter not applied) */
+  const years = {};
+  allTime.forEach(s => { const y = programYearOf(s.createdAt); if (y == null) return; (years[y] = years[y] || []).push(s); });
+  const yKeys = Object.keys(years).map(Number).sort();
+  const trend = yKeys.map(y => ({y, stories: years[y].length, students: studentProfiles(years[y]).length}));
+  const tMax = Math.max(1, ...trend.map(t => t.stories));
+  /* student development by category */
+  const cats = useMemo(() => categoryStats(list), [list]);
+  /* themes and impact categories */
+  const pickLib = f => { lsSet('abg-lib-f', JSON.stringify(f)); nav('library'); };
+  const themeRows = THEMES.map(t => ({id: t.id, label: t.label, n: list.filter(s => (s.themes || []).includes(t.id)).length})).filter(r => r.n > 0).sort((a, b) => b.n - a.n);
+  const catRows = CATEGORIES.map(c => ({id: c.id, label: c.label, n: list.filter(s => (s.categories || []).includes(c.id)).length})).filter(r => r.n > 0).sort((a, b) => b.n - a.n);
+  /* long-term and documentation */
+  const longStories = list.filter(s => yearSpan(s) >= 1 || (s.themes || []).includes('alumni_return') || (s.categories || []).includes('longterm')).sort((a, b) => yearSpan(b) - yearSpan(a));
+  const facts = [
+    ['Spanning more than a year', list.filter(s => yearSpan(s) >= 1)], ['Alumni engagement', list.filter(s => (s.themes || []).includes('alumni_return'))],
+    ['Continued participation', list.filter(s => (s.themes || []).includes('continued_engagement'))], ['With documented follow-up', list.filter(s => isOngoing(s) || (s.followUps || []).some(f => f.status === 'answered' || f.status === 'done'))],
+    ['Historical stories', list.filter(s => s.period === 'past')], ['Approved for communications', list.filter(s => s.status === 'approved')],
+  ];
+  return html`<${ImpactFrame} page="analytics" title="Program Analytics" sub="Participation, milestones and outcomes across ABG's programs." F=${F}
+    actions=${html`<button className="btn btn-ghost btn-sm ix-exports" onClick=${() => nav('reports')}><${Icon} name="download" size=${16} /> Reports and exports</button>`}>
+    <div className="ix-two ix-two-wide">
+      <${IxCard} id="pa-participation" title="Participation by program" sub=${N ? N + ' unique students, by the program in their latest story' : ''} info="Each student counts once, under the program named in their most recent story.">
+        ${N ? html`<div className="ix-donutrow"><${IxDonut} segments=${segs} center=${N} centerLabel=${N === 1 ? 'student' : 'students'} label=${'Students by program, ' + N + ' students'} />
+          <ul className="ix-legend">${segs.map(r => html`<li key=${r.id}><button type="button" onClick=${() => show(r.label, r.n + ' of ' + N + ' students, by the program in their latest story.', r.sts.map(st => ({story: st.p.latest, lines: []})))}><span className="ix-dot" style=${{background: r.color}}></span><span className="ix-legend-l">${r.label}</span><span className="tnum"><b>${r.n}</b> <small className="muted">${pct(r.n, N)}</small></span></button></li>`)}</ul></div>` : html`<p className="ix-empty">No students in this view yet.</p>`}
+      <//>
+      <${IxCard} id="pa-compare" title="Program comparison" sub="Select a program to filter the whole Impact section" info="Students and outcome records come from the stories in this view. Complete means an outcome record has its initial condition, current condition and source.">
+        ${compRows.length ? html`<div className="ix-tablewrap"><table className="ix-table"><thead><tr><th scope="col" className="ix-th-name">Program</th><th scope="col">Students</th><th scope="col">With outcomes</th><th scope="col">Records</th><th scope="col">Complete</th></tr></thead>
+          <tbody>${compRows.map(r => html`<tr key=${r.label}><th scope="row">${r.label === 'Not specified' ? html`<span className="muted">Not specified</span>` : html`<button type="button" className="ix-rowbtn" onClick=${() => setF(x => Object.assign({}, x, {program: r.label}))}><span className="ix-dot" style=${{background: r.color}}></span>${r.label}</button>`}</th><td className="tnum">${r.students}</td><td className="tnum">${r.withOut} <small className="muted">of ${r.students}</small></td><td className="tnum">${r.records}</td><td className="tnum">${r.records ? html`<span className="ix-minibar"><span style=${{width: pct(r.complete, r.records)}}></span></span> ${pct(r.complete, r.records)}` : html`<span className="muted">No records</span>`}</td></tr>`)}</tbody></table></div>` : html`<p className="ix-empty">No programs in this view yet.</p>`}
+      <//>
+    </div>
+
+    ${matrixProgs.length > 1 ? html`<${IxCard} id="pa-matrix" title="Outcomes by program" sub="Students with a documented outcome in each area, out of the students in each program" info="Shading shows the share of each program's documented students. With only a few students per program, small differences are not meaningful.">
+      <div className="ix-tablewrap"><table className="ix-table ix-matrix"><thead><tr><th scope="col">Outcome area</th>${matrixProgs.map(([l, sts]) => html`<th scope="col" key=${l}>${l}<small>${sts.length} student${sts.length === 1 ? '' : 's'}</small></th>`)}</tr></thead>
+        <tbody>${ACTIVE_OUTCOMES.map(o => html`<tr key=${o.id}><th scope="row"><span className="ix-dot" style=${{background: o.color}}></span>${o.label}</th>${matrixProgs.map(([l, sts]) => { const hit = sts.filter(st => st.cats[o.id] && st.cats[o.id].counted); const share = sts.length ? hit.length / sts.length : 0; return html`<td key=${l} className="tnum"><button type="button" className="ix-cell" style=${{'--oc': o.color, '--share': share}} onClick=${() => show(o.label + ' · ' + l, hit.length + ' of ' + sts.length + ' students in ' + l + '.', hit.map(st => ({story: st.p.latest, lines: st.cats[o.id].pos.map(x => insLine(x.e))})))}>${hit.length}<small> / ${sts.length}</small></button></td>`; })}</tr>`)}</tbody></table></div>
+      <${SampleNote} n=${N} />
+    <//>` : null}
+
+    <div className="ix-two">
+      <${IxCard} id="pa-milestones" title="Educational milestones" sub=${N ? 'Students who reached each milestone, out of ' + N : ''} info="Each student counts once per milestone, from their outcome records or metrics card. A milestone that isn't documented is never counted as not reached.">
+        <${HBars} rows=${msRows.filter(r => r.n)} d=${N} unit="students" empty="No students in this view yet." />
+        ${N && msRows.some(r => !r.n) ? html`<p className="ix-zero"><b className="tnum">0 of ${N}</b> <span>${msRows.filter(r => !r.n).map(r => r.label).join(' · ')}</span></p>` : null}
+      <//>
+      <${IxCard} id="pa-trend" title="Documentation over time" sub="Stories and students recorded each program year (all years, other filters applied)" info="Counts what was recorded each program year, by the date a story was first saved. It shows documentation activity, not program growth.">
+        ${trend.length >= 2 ? html`<div className="ix-cols" role="img" aria-label=${trend.map(t => t.y + '–' + String(t.y + 1).slice(2) + ': ' + t.stories + ' stories').join(', ')}>${trend.map(t => html`<div className="ix-col" key=${t.y}><span className="ix-col-n tnum">${t.stories}</span><span className="ix-col-bar"><span style=${{height: (100 * t.stories / tMax) + '%'}}></span></span><span className="ix-col-l">${t.y}–${String(t.y + 1).slice(2)}</span><small className="muted tnum">${t.students} student${t.students === 1 ? '' : 's'}</small></div>`)}</div>`
+          : html`<${IxEmpty} icon="calendar" title="Not enough history for a trend" text=${trend.length ? 'All stories in this view were recorded in the ' + trend[0].y + '–' + String(trend[0].y + 1).slice(2) + ' program year. A trend appears once there are at least two years.' : 'No stories recorded yet.'} />`}
+      <//>
+    </div>
+
+    <${IxCard} id="pa-development" title="Student development" sub="Each student once. Percentages use only students with relevant data." info="Missing data never counts as no improvement, and a change during participation doesn't prove ABG caused it.">
+      ${N ? html`<div className="ix-tablewrap"><table className="ix-table"><thead><tr><th scope="col">Area</th><th scope="col">Students with data</th><th scope="col">Reported improvement</th><th scope="col">Measured before and after</th><th scope="col">Stories with verified evidence</th></tr></thead>
+        <tbody>${cats.map(c => html`<tr key=${c.d.id} className=${c.n ? '' : 'is-nodata'}><th scope="row">${c.d.label}</th><td className="tnum">${c.n || html`<span className="muted">No data</span>`}</td>
+          ${c.n === 0 ? html`<td colSpan="3" className="muted small">Not documented for any student in this view</td>` : c.d.id === 'participation' ? html`<td className="tnum" colSpan="2">${c.retained} of ${c.n} <small className="muted">still participating or returned</small></td><td className="tnum">${c.verifiedStories}</td>`
+          : html`<td className="tnum">${c.improved} of ${c.n} <small className="muted">${pct(c.improved, c.n)}</small></td><td className="tnum">${c.measurable} of ${c.n}</td><td className="tnum">${c.verifiedStories}</td>`}</tr>`)}</tbody></table></div>
+        <details className="sec ix-details"><summary><span>Averages and the student metrics card</span><${Icon} name="chev" size=${18} /></summary><div className="sec-body"><${ImpactByCategory} list=${list} /><${OutcomesSection} list=${list} /></div></details>`
+        : html`<p className="ix-empty">No students in this view yet.</p>`}
+    <//>
+
+    <${StaffImpactSection} list=${list} period=${P.text} />
+
+    <div className="ix-two">
+      <${IxCard} id="pa-themes" title="Impact themes" sub="Stories with evidence for each theme. Select one to open those stories." info="Counts of stories, not the share of students. A story can have several themes.">
+        ${themeRows.length ? html`<${BarList} rows=${themeRows.slice(0, 8)} onPick=${id => pickLib({theme: id})} />` : html`<p className="ix-empty">No themes recorded in this view.</p>`}
+      <//>
+      <${IxCard} id="pa-categories" title="Impact categories" sub="Stories can fall in more than one category.">
+        ${catRows.length ? html`<${BarList} rows=${catRows} onPick=${id => pickLib({category: id})} />` : html`<p className="ix-empty">No categories recorded in this view.</p>`}
+      <//>
+    </div>
+
+    <${IxCard} id="pa-longterm" title="Long-term outcomes and documentation" sub=${'Stories in this view, ' + P.text}>
+      <dl className="ix-facts">${facts.map(([label, rows]) => html`<div key=${label}><dt>${label}</dt><dd><button type="button" className="tnum" onClick=${() => show(label, rows.length + ' stories in this view.', rows.map(s => ({story: s, lines: yearRange(s) ? [{text: yearRange(s)}] : []})))}>${rows.length}</button></dd></div>`)}</dl>
+      ${longStories.length ? html`<ul className="ix-longlist">${longStories.slice(0, 5).map(s => html`<li key=${s.id}><button type="button" className="link-btn" onClick=${() => nav('story', {id: s.id})}>${s.title}</button><span className="small muted tnum">${yearRange(s) || fmtEventDate(s.eventDate)}</span></li>`)}</ul>` : null}
+    <//>
+  <//>`;
+}
+
+/* ---------- Evidence & Verification ---------- */
+const CLASS_PHRASE = {verified: 'Independently verified outcomes', observed: 'Staff observations', self: 'Self-reports', community: 'Community observations', unconfirmed: 'Unconfirmed or inferred accounts'};
+function EvidenceVerification(){
+  const {nav, settings, isAdmin, readOnly, metrics, openSheet} = useApp();
+  const F = useImpactFilters(); const {list, P} = F;
+  const show = useBehind();
+  const ix = useMemo(() => insightIndex(list), [list, settings.outcomes]);
+  const st = useMemo(() => sourceStats(list), [list]);
+  const matches = useMemo(() => possibleMatches(list), [list]);
+  const groups = useMemo(() => participantGroups(list).filter(g => g.length > 1), [list]);
+  const N = ix.N, R = ix.records.length;
+  const pct = (n, d) => d ? (Math.round(1000 * n / d) / 10) + '%' : '–';
+  const clsRecs = id => ix.records.filter(r => evidenceClass(r.e) === id);
+  const segs = EVIDENCE_CLASSES.map(c => ({id: c.id, label: c.label, color: c.color, n: clsRecs(c.id).length}));
+  const top = segs.slice().sort((a, b) => b.n - a.n)[0];
+  const vN = segs.find(s => s.id === 'verified').n;
+  const summary = R ? (top.n ? CLASS_PHRASE[top.id] + ' account for ' + Math.round(100 * top.n / R) + '% (' + top.n + ' of ' + R + ') of outcome records. ' : '') + (vN ? vN + ' of ' + R + ' are independently verified.' : 'No outcomes are independently verified in this view.') : '';
+  const complete = ix.records.filter(r => isComplete(r.e));
+  const gap = (k, test) => ({k, rows: ix.records.filter(test)});
+  const gaps = [gap('Missing initial condition', r => !asStr(r.e.before)), gap('Missing current condition', r => !asStr(r.e.after)), gap('Source not known', r => evidenceClass(r.e) === 'unconfirmed')];
+  const dataGaps = list.filter(s => (s.missingMetrics || []).length);
+  /* outcome areas, split by the strongest evidence for each student */
+  const areaRows = ACTIVE_OUTCOMES.map(o => { const hit = ix.students.filter(st2 => st2.cats[o.id] && st2.cats[o.id].counted); const by = {}; hit.forEach(s2 => { const c = s2.cats[o.id].cls; by[c] = (by[c] || 0) + 1; }); return {o, hit, by}; });
+  const com = list.filter(isCommunity);
+  const verifyRows = list.filter(s => s.status === 'needs_verification' || (s.evidence || []).some(e => e.kind === 'numeric' && ['reported', 'estimate', 'unverified'].includes(e.status)));
+  const questionRows = list.filter(s => openQuestions(s).length || (s.evidence || []).some(e => asStr(e.openQuestion)));
+  const evAll = []; list.forEach(s => (s.evidence || []).forEach(e => evAll.push(e)));
+  const byCat = id => st.pairs.filter(p => p.link.comparison === id);
+  return html`<${ImpactFrame} page="compare" title="Evidence & Verification" sub="How well each outcome is supported, and where accounts agree or differ." F=${F}>
+    <dl className="ix-strip">
+      <div><dt>Outcome records <${InfoTip} text="Individual outcomes recorded across the stories in this view, as told. Planned outcomes are excluded." label="Outcome records" /></dt><dd className="tnum">${R}</dd></div>
+      <div><dt>Complete</dt><dd className="tnum">${complete.length}<small> ${R ? Math.round(100 * complete.length / R) + '%' : ''}</small></dd></div>
+      <div><dt>Independently verified <${InfoTip} text="Checked against a record or independent document by staff. Agreement between several accounts is not verification." label="Independently verified" /></dt><dd className="tnum">${vN}</dd></div>
+      <div><dt>Unique individuals</dt><dd className="tnum">${st.individuals}</dd></div>
+      <div><dt>Supporting perspectives <${InfoTip} text="Extra perspectives on the same person, from linked accounts (for example a parent's story about a student Kyle interviewed)." label="Supporting perspectives" /></dt><dd className="tnum">${st.perspectives}</dd></div>
+    </dl>
+
+    <div className="ix-two ix-two-wide">
+      <${IxCard} id="ev-support" title="How outcomes are supported" sub=${R ? R + ' outcome records' : ''} info="Each outcome record is classified by its strongest source. Colors here show evidence strength only, from independently verified (darkest) to unconfirmed (lightest).">
+        ${R ? html`<div className="ix-donutrow"><${IxDonut} segments=${segs} center=${R} centerLabel="records" label=${'Outcome records by evidence type: ' + segs.map(s => s.label + ' ' + s.n).join(', ')} />
+          <ul className="ix-legend ix-legend-table">${segs.map(s => html`<li key=${s.id}><button type="button" onClick=${() => show(s.label, s.n + ' of ' + R + ' outcome records. ' + (byId(EVIDENCE_CLASSES, s.id).desc || ''), groupRows(clsRecs(s.id).map(r => ({s: r.s, line: insLine(r.e)}))))}><span className="ix-dot" style=${{background: s.color}}></span><span className="ix-legend-l">${s.label}</span><span className="tnum"><b>${s.n}</b> <small className="muted">${pct(s.n, R)}</small></span></button></li>`)}</ul></div>
+          <p className="ix-summary">${summary}</p>` : html`<p className="ix-empty">No outcome records in this view yet.</p>`}
+      <//>
+      <${IxCard} id="ev-complete" title="Evidence completeness" info="Complete: the outcome record has an initial condition, a current condition and a known source. A record can be missing more than one part.">
+        ${R ? html`<div className="ix-progress"><div className="ix-progress-top"><b className="tnum">${complete.length} of ${R}</b><span className="muted small">records complete · ${Math.round(100 * complete.length / R)}%</span></div><span className="ix-progress-bar"><span style=${{width: (100 * complete.length / R) + '%'}}></span></span></div>
+          <ul className="ix-att ix-att-flat">${gaps.map(g => html`<li key=${g.k}><button type="button" disabled=${!g.rows.length} onClick=${() => show(g.k, g.rows.length + ' of ' + R + ' outcome records.', groupRows(g.rows.map(r => ({s: r.s, line: insLine(r.e)}))))}><span>${g.k}</span><b className="tnum">${g.rows.length}</b></button></li>`)}
+            <li><button type="button" disabled=${!dataGaps.length} onClick=${() => show('Data gaps listed', 'Stories where a useful measurement was identified as missing.', dataGaps.map(s => ({story: s, lines: s.missingMetrics.map(m => ({text: m.metric}))})))}><span>Stories with data gaps listed</span><b className="tnum">${dataGaps.length}</b></button></li>
+            ${ix.planned.length ? html`<li><button type="button" onClick=${() => show('Planned outcomes', 'Hoped-for or planned outcomes. Tracked, never counted.', groupRows(ix.planned.map(r => ({s: r.s, line: insLine(r.e)}))))}><span>Planned outcomes (not counted)</span><b className="tnum">${ix.planned.length}</b></button></li>` : null}
+          </ul>` : html`<p className="ix-empty">No outcome records in this view yet.</p>`}
+      <//>
+    </div>
+
+    <${IxCard} id="ev-areas" title="Evidence by outcome area" sub=${N ? 'Students with each outcome, split by their strongest evidence, out of ' + N : ''} info="This is where outcome areas and evidence strength meet. Each student counts once per area, using the strongest evidence on file.">
+      ${N ? html`<ul className="ix-stack">${areaRows.map(r => html`<li key=${r.o.id}><button type="button" className=${r.hit.length ? '' : 'is-zero'} onClick=${() => show(r.o.label, r.hit.length + ' of ' + N + ' students. ' + EVIDENCE_CLASSES.filter(c => r.by[c.id]).map(c => r.by[c.id] + ' ' + c.short.toLowerCase()).join(', ') + '.', groupRows([].concat.apply([], r.hit.map(s2 => s2.cats[r.o.id].pos.map(x => ({s: x.s, line: insLine(x.e)}))))))}>
+        <span className="ix-stack-l">${r.o.label}</span><span className="ix-stack-t" aria-hidden="true">${EVIDENCE_CLASSES.map(c => r.by[c.id] ? html`<span key=${c.id} style=${{width: (100 * r.by[c.id] / N) + '%', background: c.color}}></span>` : null)}</span><span className="ix-stack-n tnum"><b>${r.hit.length}</b> of ${N}</span>
+      </button></li>`)}</ul>
+      <div className="ix-legend-inline">${EVIDENCE_CLASSES.map(c => html`<span key=${c.id}><span className="ix-dot" style=${{background: c.color}}></span>${c.label}</span>`)}</div>` : html`<p className="ix-empty">No students in this view yet.</p>`}
+    <//>
+
+    ${groups.length ? html`<div className="ix-two">
+      <${IxCard} id="ev-linked" title="Linked accounts" sub="How confirmed accounts of the same person compare" info="Linked accounts count as one person. Conflicting accounts stay visible as told.">
+        <ul className="ix-att ix-att-flat">${COMPARISON.map(c => { const rows = byCat(c.id); return html`<li key=${c.id}><button type="button" disabled=${!rows.length} onClick=${() => show(c.label, c.desc, rows.map(p => ({story: p.a, lines: [{text: sourceLabel(p.a) + ' and ' + sourceLabel(p.b) + (p.link.note ? ': ' + p.link.note : ''), tag: c.label}]})))}><span>${c.label}</span><b className="tnum">${rows.length}</b></button></li>`; })}</ul>
+      <//>
+      <${IxCard} id="ev-cross" title="Cross-perspective findings" sub="From people with more than one account">
+        <ul className="ix-att ix-att-flat">
+          <li><button type="button" disabled=${!st.supported.length} onClick=${() => show('Outcomes supported by multiple perspectives', 'An outcome area with a positive account from two or more different perspectives about the same person.', st.supported.map(x => ({story: x.group[0], lines: x.items.map(i => ({text: sourceLabel(i.s) + ': ' + i.e.statement, e: i.e}))})))}><span>Supported by more than one perspective</span><b className="tnum">${st.supported.length}</b></button></li>
+          <li><button type="button" disabled=${!st.conflicts.length} onClick=${() => show('Conflicting accounts', 'Linked accounts an administrator marked as conflicting. Both accounts are kept as told.', st.conflicts.map(p => ({story: p.a, lines: [{text: sourceLabel(p.a) + ' vs ' + sourceLabel(p.b) + (p.link.note ? ': ' + p.link.note : '')}]})))}><span>Conflicting accounts to review</span><b className="tnum">${st.conflicts.length}</b></button></li>
+          <li><button type="button" disabled=${!st.unverifiedLinked.length} onClick=${() => show('Outcomes in linked accounts not yet verified', 'No one has checked these against a record yet.', groupRows(st.unverifiedLinked.map(x => ({s: x.s, line: insLine(x.e)}))))}><span>Linked outcomes not yet verified</span><b className="tnum">${st.unverifiedLinked.length}</b></button></li>
+        </ul>
+      <//>
+    </div>` : html`<${IxCard} id="ev-linked" title="Linked accounts" className="ix-card-compact"><${IxEmpty} icon="link" title="No linked accounts yet" text=${matches.length ? 'Review the possible match below. Link accounts only when you know they describe the same person, so the person counts once.' : 'When an interview and a community story describe the same person, compare and link them so the person counts once. Possible matches appear here automatically.'} /><//>`}
+    ${matches.length ? html`<${IxCard} id="ev-matches" title=${'Possible matches to review (' + matches.length + ')'} sub="Found only by a shared first name, plus program or school when they match. Link them only if you know it's the same person.">
+      <ul className="ix-pairs">${matches.map(m => html`<li key=${m.a.id + m.b.id}><span><strong>${m.a.alias}</strong> <small className="muted">· ${m.why}</small><small>${sourceLabel(m.a)}: ${trunc(m.a.title, 60)} · ${sourceLabel(m.b)}: ${trunc(m.b.title, 60)}</small></span><button className="btn btn-ghost btn-sm" onClick=${() => nav('compare', {a: m.a.id, b: m.b.id})}><${Icon} name="scale" size=${16} /> Compare</button></li>`)}</ul>
+    <//>` : null}
+    ${groups.length ? html`<${IxCard} id="ev-groups" title=${'Linked individuals (' + groups.length + ')'} sub="People with more than one account. Each counts once; every account stays as it was told.">
+      <ul className="ix-pairs">${groups.map((g, k) => { const cmps = groupComparisons(g); return html`<li key=${k}><span><strong>${g.map(s => s.alias).filter(Boolean)[0] || 'Unnamed'}</strong> <small className="muted">· ${g.length} accounts: ${uniq(g.map(sourceLabel)).join(', ')}</small></span>
+        <span className="chips">${cmps.map((c, j) => { const cc = byId(COMPARISON, c.link.comparison); return html`<button key=${j} className="chip" onClick=${() => nav('compare', {a: c.a.id, b: c.b.id})}>${cc ? cc.label : 'Not categorized'} · ${sourceLabel(c.a)} / ${sourceLabel(c.b)}</button>`; })}${cmps.length === 0 ? html`<span className="small muted">Linked by a shared participant record.</span>` : null}</span></li>`; })}</ul>
+    <//>` : null}
+
+    <${CommunityPerspectivesSection} list=${list} period=${P.text} />
+
+    <div className="ix-two">
+      <${IxCard} id="ev-followup" title="Verification follow-up" sub="Stories in this view">
+        ${verifyRows.length || questionRows.length ? html`<ul className="ix-att">
+          <li><button type="button" disabled=${!verifyRows.length} onClick=${() => show('Stories needing verification', 'Marked needs verification, or with numbers that are reported, estimated or unverified.', verifyRows.map(s => ({story: s, lines: (s.evidence || []).filter(e => e.kind === 'numeric' && ['reported', 'estimate', 'unverified'].includes(e.status)).map(e => ({text: e.statement, e}))})))}><${Icon} name="shield" size=${18} /><span>Numbers or stories to verify</span><b className="tnum">${verifyRows.length}</b><${Icon} name="chev" size=${16} /></button></li>
+          <li><button type="button" disabled=${!questionRows.length} onClick=${() => show('Open questions', 'Questions still to ask, from follow-ups and outcome records.', questionRows.map(s => ({story: s, lines: openQuestions(s).map(f => ({text: f.question, tag: 'Question'})).concat((s.evidence || []).filter(e => asStr(e.openQuestion)).map(e => ({text: e.openQuestion, tag: 'Still unknown'})))})))}><${Icon} name="clock" size=${18} /><span>Stories with open questions</span><b className="tnum">${questionRows.length}</b><${Icon} name="chev" size=${16} /></button></li>
+        </ul>` : html`<${IxEmpty} icon="check" title="Nothing waiting on verification" text="No stories in this view are marked for verification or have open questions." />`}
+        ${evAll.length ? html`<div className="ix-evstatus"><span className="small muted">Evidence items by status</span><div className="dq">${EVIDENCE_STATUS.map(s => { const n = evAll.filter(e => e.status === s.id).length; return n ? html`<${Pill} key=${s.id} tone=${s.tone}>${s.label}: ${n}<//>` : null; })}</div></div>` : null}
+      <//>
+      <${IxCard} id="ev-figures" title="Verified program figures" sub="Entered from records you trust. The only numbers shown as program reach." action=${!readOnly ? html`<button className="btn btn-quiet btn-sm" id="ev-add-metric" onClick=${() => openSheet(close => html`<${MetricSheet} close=${close} />`)}><${Icon} name="plus" size=${16} /> Add</button>` : null}>
+        ${metrics.length === 0 ? html`<${IxEmpty} icon="bars" title="No verified figures yet" text="Add students served, schools involved, murals completed or volunteer hours from attendance sheets or partner reports." />`
+          : html`<ul className="ix-figs">${metrics.slice().sort((a, b) => (a.label || '').localeCompare(b.label || '')).map(m => html`<li key=${m.id}><span className="ix-fig-n tnum">${fmtNum(m.value)}${m.unit ? html`<small>${m.unit}</small>` : null}</span><span><strong>${m.label}</strong><small className="muted">${m.period ? m.period + ' · ' : ''}Source: ${m.source}</small></span>${!readOnly ? html`<button className="icon-btn" aria-label=${'Edit ' + m.label} onClick=${() => openSheet(close => html`<${MetricSheet} metric=${m} close=${close} />`)}><${Icon} name="edit" size=${17} /></button>` : null}</li>`)}</ul>`}
+      <//>
+    </div>
+
+    <details className="sec ix-details ix-method" id="ev-method"><summary><span>Counting methods and definitions</span><${Icon} name="chev" size=${18} /></summary><div className="sec-body small">
+      <p><strong>Reporting period:</strong> stories first recorded ${P.text} (community stories by the date they were submitted). Filters narrow it further and apply to all three Impact pages.</p>
+      <p><strong>Eligible records:</strong> internal interviews, and community stories only after an administrator approves them. Pending, rejected and withdrawn submissions, and Preview Mode test stories, are never counted.</p>
+      <p><strong>Students:</strong> each student is counted once, by student record; linked accounts of the same person count once. A story without a student record counts once under its first name. General stories count as stories, not students. Staff Impact stories are counted separately, never as students.</p>
+      <p><strong>Denominators:</strong> student figures are out of the students documented in this view (${N}); evidence figures are out of the outcome records in this view (${R}).</p>
+      <p><strong>Outcomes:</strong> a student counts once per area when an outcome record shows achievement, improvement, or a mixed or unspecified positive change, or when their metrics card says so (source not recorded, so it counts as unconfirmed). No change and declines are shown separately. Planned outcomes are never counted.</p>
+      <p><strong>Zero, missing and too few:</strong> "0 of N" means none of the documented students have that outcome recorded. "No data" means nothing was recorded for anyone. Details that aren't documented are never counted as "no".</p>
+      <div className="ix-defs">${EVIDENCE_CLASSES.map(c => html`<p key=${c.id}><span className="ix-dot" style=${{background: c.color}}></span><strong>${c.label}:</strong> ${c.desc}.</p>`)}</div>
+      <p><strong>Documented, complete and verified are different:</strong> documented means recorded in a story; complete means the record has before, after and a source; independently verified means checked against a record. A confident staff account is never treated as verified on its own, and agreement between accounts is not verification either.</p>
+      <p><strong>Not a representative sample:</strong> these are the people ABG staff chose to record. The figures describe them, not all ABG participants, and are not rates for ABG as a whole.</p>
+    </div></details>
+    ${!isAdmin ? html`<p className="small muted">Only administrators can link or unlink accounts.</p>` : null}
+  <//>`;
+}
+
 /* ---------- Staff & Employment Impact ---------- */
 function StaffImpactSection({list, period}){
   const {nav, storiesLoaded, openSheet, readOnly} = useApp();
@@ -2320,13 +2621,7 @@ function StaffImpactSection({list, period}){
   const verifiedN = id => st.sig[id].filter(x => x.r.verified).length;
   const stat = (icon, tone, value, label, sub, onClick, id) => html`<button className="stat-card ins-stat" id=${id} onClick=${onClick}><span className=${'stat-ic tone-' + tone}><${Icon} name=${icon} size=${26} /></span><span className="stat-text"><b className="tnum">${storiesLoaded ? value : '–'}</b><span className="stat-label">${label}</span><small className="muted">${sub}</small></span></button>`;
   const peopleRows = ps => ps.map(p => ({story: p.latest, lines: p.stories.length > 1 ? [{text: p.stories.length + ' stories, counted once'}] : []}));
-  if (N === 0) return html`<section className="ins-section staff-ins" aria-labelledby="h-staff">
-    <h2 id="h-staff" className="ins-h">Staff & Employment Impact</h2>
-    <section className="card ins-card staff-empty">
-      <div><h3>No Staff Impact stories ${period === 'at any time' ? 'yet' : 'in this view'}</h3><p className="small muted">Staff Impact stories record how ABG creates jobs, builds professional skills and supports careers, including for people who first came to ABG as students. Their employment and development outcomes will be counted here, one person at a time.</p></div>
-      ${!readOnly ? html`<div><button className="btn btn-purple btn-sm" onClick=${() => nav('interview', {kind: 'staff'})}><${Icon} name="plus" size=${16} /> Capture a Staff Impact Story</button></div>` : null}
-    </section>
-  </section>`;
+  if (N === 0) return html`<${IxCard} id="si-empty" title="Staff and employment impact" className="ix-card-compact"><${IxEmpty} icon="briefcase" title=${'No Staff Impact stories ' + (period === 'at any time' ? 'yet' : 'in this view')} text="Jobs, skills and careers ABG supports, including for former students, are counted here once staff stories are recorded." action=${!readOnly ? html`<button className="btn btn-ghost btn-sm" onClick=${() => nav('interview', {kind: 'staff'})}><${Icon} name="plus" size=${16} /> Capture a staff story</button>` : null} /><//>`;
   const durTxt = st.durations.length ? st.avgYears + ' yrs' : 'Not documented';
   const durSub = st.durations.length ? 'Average for ' + of(st.durations.length, N) + ' staff with a known duration' + (st.durations.length > 1 ? ' (' + Math.min.apply(null, st.durations.map(x => x.n)) + ' to ' + Math.max.apply(null, st.durations.map(x => x.n)) + ' years)' : '') : 'No durations stated yet';
   const devRows = [['skills', 'Professional or artistic skill development'], ['training', 'Training or mentorship received'], ['leadership', 'Leadership responsibilities'], ['advanced', 'Promotions or expanded responsibilities'], ['furtherEd', 'Further education or certifications']];
@@ -2376,10 +2671,11 @@ function StaffImpactSection({list, period}){
 
     <section className="card ins-card">
       <div className="sec-head"><div><h3>Staff success stories</h3><p className="small muted">Highlights from this view, approved stories first. One per person.</p></div><button className="btn btn-quiet btn-sm view-all" onClick=${() => nav('library')}>View all stories <span aria-hidden="true">→</span></button></div>
-      <div className="fs-grid">${highlights.map(s => { const p = st.profiles.find(x => x.key === staffKey(s)); const tags = p ? STAFF_SIGNALS.filter(g => st.sig[g.id].some(x => x.p === p)).slice(0, 3) : []; return html`<button className="fs-card" key=${s.id} onClick=${() => nav('story', {id: s.id})}>
-        ${storyArt(s.id)}
-        <span className="fs-main"><strong>${s.alias || s.title}${s.demo ? html` <${DemoPill} />` : null}</strong><small className="muted">${[(staffVal(s, 'role') || {}).value || (s.staffInfo || {}).role, isFormerStudent(s) ? 'Student → Staff' : ''].filter(Boolean).join(' · ')}</small><span className="fs-sum">${s.summary || s.title}</span></span>
-        ${tags.length ? html`<span className="fs-tags">${tags.map(g => html`<span className="pill tone-purple" key=${g.id}>${g.label}</span>`)}</span>` : null}
+      <div className="ix-stories">${highlights.map(s => { const p = st.profiles.find(x => x.key === staffKey(s)); const tags = p ? STAFF_SIGNALS.filter(g => st.sig[g.id].some(x => x.p === p)).slice(0, 2) : []; const name = storyPerson(s); return html`<button type="button" className=${'ix-story acc-' + cardTone(s)} key=${s.id} onClick=${() => nav('story', {id: s.id})}>
+        <span className="ix-story-who"><${Avatar} name=${name} photo=${storyPhoto(s)} /><span><strong>${name}</strong>${s.demo ? html` <span className="sc-mark">Demo</span>` : null}<small className="muted">${[(staffVal(s, 'role') || {}).value || (s.staffInfo || {}).role, isFormerStudent(s) ? 'Student → Staff' : ''].filter(Boolean).join(' · ')}</small></span></span>
+        <span className="ix-story-t">${s.title || 'Untitled story'}</span><span className="ix-story-s">${s.summary || ''}</span>
+        ${tags.length ? html`<span className="ix-story-tags">${tags.map(g => html`<span className="ix-otag" style=${{'--oc': '#8B3F98'}} key=${g.id}>${g.label}</span>`)}</span>` : null}
+        <span className="ix-story-go">Read story <span aria-hidden="true">→</span></span>
       </button>`; })}</div>
     </section>
 
@@ -2393,59 +2689,14 @@ function StaffImpactSection({list, period}){
     </div></details>
   </section>`;
 }
-function DashboardView({tab: initial}){
-  const {stories, nav} = useApp();
-  const demoN = stories.filter(x => x.demo).length;
-  const [tab, setTab] = useState(initial || 'overview');
-  const [range, setRange] = useState(() => lsGet('abg-ins-range') || '12m');
-  const BLANK = {type: '', source: '', contributor: '', evidence: '', verified: '', program: '', grade: '', school: '', outcome: ''};
-  const [f, setF] = useState(BLANK);
-  const setFilter = (k, v) => setF(x => Object.assign({}, x, {[k]: v}));
-  useEffect(() => { lsSet('abg-ins-range', range); }, [range]);
-  if (tab === 'reports') return html`<div className="view">
-    <div className="ins-top"><div><p className="eyebrow">Impact Insights</p><h1>Reports and exports</h1></div><button className="btn btn-ghost btn-sm" onClick=${() => setTab('overview')}><${Icon} name="back" size=${16} /> Back to insights</button></div>
+function DashboardView({tab}){
+  const {nav} = useApp();
+  if (tab === 'reports') return html`<div className="view ix-page">
+    <div className="mt-head ix-head"><header><h1>Reports and exports</h1><p className="muted">Stakeholder reports, spreadsheets and backups.</p></header><div className="mt-head-btns"><button className="btn btn-ghost btn-sm" onClick=${() => nav('insights')}><${Icon} name="back" size=${16} /> Impact Overview</button></div></div>
     <${ReportsView} embedded=${true} />
   </div>`;
-  const days = (byId(RANGES, range) || {}).days || 0;
-  const since = days ? new Date(Date.now() - days * 864e5).toISOString() : '';
-  const period = since ? 'from ' + fmtDate(since) + ' to today' : 'at any time';
-  /* only eligible records: internal interviews, and community stories an administrator approved */
-  const inRange = stories.filter(reportable).filter(s => !since || (s.createdAt || '') >= since);
-  const hasClass = (s, c) => (s.evidence || []).some(e => e.status !== 'future' && evidenceClass(e) === c);
-  const list = inRange.filter(s => (!f.type || storyTypeOf(s) === f.type) && (!f.source || (f.source === 'community') === isCommunity(s)) && (!f.contributor || relationshipOf(s) === f.contributor)
-    && (!f.evidence || hasClass(s, f.evidence)) && (!f.verified || (f.verified === 'yes') === hasClass(s, 'verified')) && (!f.program || s.program === f.program) && (!f.school || s.community === f.school) && (!f.grade || gradeBucket(s) === f.grade) && (!f.outcome || storyOutcomes(s).has(f.outcome)));
-  const programs = uniq(stories.map(s => asStr(s.program))).sort();
-  const schools = uniq(stories.map(s => asStr(s.community))).sort();
-  const active = Object.values(f).some(Boolean);
-  const sel = (k, label, opts) => html`<label className="ins-filter"><span className="sr-only">${label}</span><select className="select" aria-label=${label} value=${f[k]} onChange=${e => setFilter(k, e.target.value)}><option value="">${label}</option>${opts.map(o => html`<option key=${o[0]} value=${o[0]}>${o[1]}</option>`)}</select></label>`;
-  return html`<div className="view insights2">
-    <div className="ins-top">
-      <header className="ins-hello"><p className="eyebrow">Impact Insights</p><h1>Stories that show what's possible.</h1><p className="lede">Explore student and staff outcomes in your journal, how well each one is supported, and the stories behind every number.</p></header>
-      <div className="ins-controls">
-        <label className="range-pick"><${Icon} name="calendar" size=${18} /><select aria-label="Date range" value=${range} onChange=${e => setRange(e.target.value)}>${RANGES.map(r => html`<option key=${r.id} value=${r.id}>${r.label}</option>`)}</select></label>
-        <button className="btn btn-ghost btn-sm" onClick=${() => setTab('reports')}><${Icon} name="file" size=${16} /> Reports and exports</button>
-      </div>
-    </div>
-    ${demoN > 0 ? html`<p className="notice small demo-note"><${DemoPill} /> <span>Includes ${demoN} fictional demo stor${demoN === 1 ? 'y' : 'ies'} so you can see how Insights work. They're left out of reports and exports. <button className="link-btn" onClick=${() => nav('settings')}>Manage demo stories</button></span></p>` : null}
-    <${InsightsOverview} list=${list} period=${period} filterBar=${html`<div className="filter-bar">
-      <span className="filter-label">Filter by:</span>
-      ${sel('type', 'Story type', [['student', 'Student Impact'], ['staff', 'Staff Impact']])}
-      ${sel('source', 'Source', [['internal', 'Internal interviews'], ['community', 'Community submissions']])}
-      ${sel('contributor', 'Contributor type', CONTRIBUTOR_TYPES.map(c => [c.id, c.label]))}
-      ${sel('evidence', 'Evidence type', EVIDENCE_CLASSES.map(c => [c.id, c.label]))}
-      ${sel('verified', 'Verification', [['yes', 'Has independently verified outcomes'], ['no', 'No verified outcomes yet']])}
-      ${sel('program', 'Program', programs.map(p => [p, p]))}
-      ${sel('grade', 'Grade level', GRADE_BUCKETS.map(g => [g.id, g.label]))}
-      ${sel('school', 'School', schools.map(p => [p, p]))}
-      ${sel('outcome', 'Outcome', ACTIVE_OUTCOMES.map(o => [o.id, o.label]))}
-      ${active ? html`<button className="btn btn-quiet btn-sm" onClick=${() => setF(BLANK)}>Clear</button>` : null}
-    </div>`} />
-    <details className="sec ins-more"><summary><span>More evidence details: milestones, metrics card, themes<span className="count">All stories</span></span><${Icon} name="chev" size=${18} /></summary>
-      <div className="sec-body"><${InsightsView} embedded=${true} /></div>
-    </details>
-  </div>`;
+  return html`<${ImpactOverview} />`;
 }
-
 /* ================= story card ================= */
 /* each card has one accent from the ABG palette, used for its avatar and outcome tags */
 const CARD_TONES = ['teal', 'purple', 'blue', 'orange'];
@@ -2704,7 +2955,7 @@ function GuideContent({compact, kind}){
       <div className="guide-cards guide-staff">
         <div className="guide-card"><h3>Review a submission</h3><ol className="small guide-list"><li>Open Community Submissions and pick one under Pending review.</li><li>Read the contributor's answers in the transcript.</li><li>Check each outcome Claude found against their words. Remove anything they didn't really say, and fix the story type if needed.</li><li>Approve it for internal reporting, ask the contributor a question, or exclude it (for example as a duplicate).</li></ol></div>
         <div className="guide-card"><h3>Evidence and sharing</h3><ul className="small guide-list"><li>Someone describing their own experience is a <strong>self-reported</strong> outcome. A parent, volunteer or friend describing what they saw is <strong>community-observed</strong>.</li><li>Nothing is <strong>independently verified</strong> until someone at ABG checks a record.</li><li>Internal approval is not permission to publish. Public use follows the contributor's own choice, and never names someone under 18.</li></ul></div>
-        <div className="guide-card"><h3>Source Comparison</h3><ul className="small guide-list"><li>When your interview and a community story may describe the same person, the journal lists them as a possible match. It never links them for you.</li><li>Compare the accounts, then link them only if you know it's the same person. Mark them consistent, complementary, conflicting or insufficient evidence.</li><li>Linked accounts count as one person. Conflicting accounts stay visible as told.</li></ul></div>
+        <div className="guide-card"><h3>Evidence & Verification</h3><ul className="small guide-list"><li>When your interview and a community story may describe the same person, the journal lists them as a possible match. It never links them for you.</li><li>Compare the accounts, then link them only if you know it's the same person. Mark them consistent, complementary, conflicting or insufficient evidence.</li><li>Linked accounts count as one person. Conflicting accounts stay visible as told.</li></ul></div>
       </div>
       <p className="notice small guide-warn"><strong>Don't overstate the evidence.</strong> Count people, not stories. Several people saying the same thing makes a story stronger but doesn't verify it. Journal figures describe the people who shared stories, not all ABG participants.</p>
     <//>
@@ -2728,7 +2979,7 @@ function GuideContent({compact, kind}){
         <li>Open Settings › Portal Access, choose Community Story Portal and press <strong>Switch Portal</strong>. You stay signed in.</li>
         <li>The Share Your Story page opens in <strong>Preview Mode</strong>, with a Preview menu at the top. Complete the interview by voice or typing, exactly as a contributor would.</li>
         <li>Stories you send are tests. They appear under <strong>Community Submissions › Test submissions</strong>, labeled Test, where you can review and even approve them to check the result.</li>
-        <li>Test stories never count in Impact Insights, home totals, Source Comparison or exports, can't be shared, and are deleted automatically after 30 days.</li>
+        <li>Test stories never count in Impact Insights, home totals or exports, can't be shared, and are deleted automatically after 30 days.</li>
         <li>To send a real story from the same browser, choose <strong>Exit Preview Mode</strong> in the Preview menu and confirm. To go back, choose <strong>Return to Staff Dashboard</strong>.</li>
       </ol>
     <//>
@@ -4336,7 +4587,7 @@ function StoryView({id}){
   return html`<div className="view story">
     <div className="crumbs"><button className="btn btn-quiet btn-sm" onClick=${() => nav('library')}><${Icon} name="back" size=${16} /> Story Library</button></div>
     ${story.demo ? html`<p className="notice demo-note small"><strong>Fictional demo story.</strong> This student, school and outcomes are invented to show how a recorded story becomes impact evidence. Demo stories are left out of reports and exports unless included in Settings.</p>` : null}
-    ${isTest(story) ? html`<div className="banner banner-test" id="story-test-banner"><${Icon} name="eye" size=${22} /><div><strong>Test story from Preview Mode.</strong><p className="small">${(story.review || {}).testBy ? 'Created by ' + story.review.testBy + ' while testing the Share Your Story page. ' : ''}It's never counted in Impact Insights, totals, Source Comparison or exports, and can't be shared.</p></div></div>` : null}
+    ${isTest(story) ? html`<div className="banner banner-test" id="story-test-banner"><${Icon} name="eye" size=${22} /><div><strong>Test story from Preview Mode.</strong><p className="small">${(story.review || {}).testBy ? 'Created by ' + story.review.testBy + ' while testing the Share Your Story page. ' : ''}It's never counted in Impact Insights, totals or exports, and can't be shared.</p></div></div>` : null}
     ${isCommunity(story) && isWithdrawn(story) ? html`<div className="banner banner-bad"><${Icon} name="trash" size=${22} /><div><strong>The contributor asked ABG to remove this story.</strong><p className="small">It's left out of Impact Insights and reports. An administrator should delete it from Community Submissions.</p></div>${story.submissionId ? html`<button className="btn btn-primary btn-sm" onClick=${() => nav('submission', {id: story.submissionId})}>Open submission</button>` : null}</div>` : null}
     <header className="story-head">
       <div className="chips">
@@ -4708,7 +4959,7 @@ function SubmissionView({id}){
       <p className="eyebrow">Community submission · ${labelOf(RELATIONSHIPS, sub.relationship)}</p>
       <h1>${subTitle(sub)}</h1>
     </header>
-    ${sub.is_test ? html`<div className="banner banner-test" id="sub-test-banner"><${Icon} name="eye" size=${22} /><div><strong>Test submission from Preview Mode.</strong><p className="small">${sub.test_by ? 'Sent by ' + sub.test_by + ' while testing the Share Your Story page. ' : ''}You can review it like a real one. If you approve it, the journal story is labeled Test and is never counted in Impact Insights, totals, Source Comparison or exports. Deleted automatically after 30 days.</p></div></div>` : null}
+    ${sub.is_test ? html`<div className="banner banner-test" id="sub-test-banner"><${Icon} name="eye" size=${22} /><div><strong>Test submission from Preview Mode.</strong><p className="small">${sub.test_by ? 'Sent by ' + sub.test_by + ' while testing the Share Your Story page. ' : ''}You can review it like a real one. If you approve it, the journal story is labeled Test and is never counted in Impact Insights, totals or exports. Deleted automatically after 30 days.</p></div></div>` : null}
     ${sub.status === 'removal_requested' ? html`<div className="banner banner-bad"><${Icon} name="trash" size=${22} /><div><strong>The contributor asked ABG to remove this story.</strong><p className="small">${story ? 'Its journal story is already left out of all reporting. ' : ''}Please delete it.</p></div>${isAdmin ? html`<button className="btn btn-primary btn-sm" onClick=${removeAll}>Delete now</button>` : null}</div>` : null}
     ${story ? html`<p className="notice small">Approved ${fmtDate((sub.review || {}).at)}${(sub.review || {}).by ? ' by ' + sub.review.by : ''}. <button className="link-btn" onClick=${() => nav('story', {id: story.id})}>Open the journal story</button></p>` : null}
     ${err ? html`<p className="error" role="alert">${err}</p>` : null}
@@ -4722,7 +4973,7 @@ function SubmissionView({id}){
       <p className="small muted">The contributor's original words, kept exactly as sent. ${ed.story ? 'They edited the summary before sending it; the edited version is used below.' : ''}</p>
     <//>
     ${matches.length ? html`<section className="card"><h2>Stories that may be about the same person</h2>
-      <p className="small muted">Same first name only, so this is not a match by itself. ${story ? 'Compare and link confirmed matches in Source Comparison.' : 'After approval, compare and link confirmed matches in Source Comparison so one person is never counted twice. If it repeats a story already in the journal, exclude it as a duplicate.'}</p>
+      <p className="small muted">Same first name only, so this is not a match by itself. ${story ? 'Compare and link confirmed matches in Impact › Evidence & Verification.' : 'After approval, compare and link confirmed matches in Impact › Evidence & Verification so one person is never counted twice. If it repeats a story already in the journal, exclude it as a duplicate.'}</p>
       ${matches.map(m => html`<div className="linked" key=${m.id}><div style=${{minWidth: 0}}><${Pill} tone="neutral">${sourceLabel(m)}<//> <button className="btn btn-quiet btn-sm" onClick=${() => nav('story', {id: m.id})}>${m.alias ? m.alias + ': ' : ''}${m.title}</button></div>${story ? html`<button className="btn btn-ghost btn-sm" onClick=${() => nav('compare', {a: story.id, b: m.id})}><${Icon} name="scale" size=${16} /> Compare</button>` : null}</div>`)}
     </section>` : null}
     ${isAdmin && open ? html`<section className="card">
@@ -4899,7 +5150,7 @@ function ComparePair({a, b}){
   const unlink = () => openSheet(close => html`<${ConfirmSheet} close=${close} title="Unlink these accounts?" body="Both stories stay in the journal. They'll be counted as separate people again." confirmLabel="Unlink" onConfirm=${async () => { const ok = await safeWrite(() => unlinkAccounts({caps, a, b})); if (ok) showToast('Accounts unlinked'); }} />`);
   const dismiss = async () => { const ok = await safeWrite(async () => { await caps.db.collection('stories').doc(a.id).update({notSamePerson: uniq((a.notSamePerson || []).concat([b.id]))}); await caps.db.collection('stories').doc(b.id).update({notSamePerson: uniq((b.notSamePerson || []).concat([a.id]))}); }); if (ok) { showToast('Marked as different people'); nav('compare'); } };
   return html`<div className="view compare-pair">
-    <div className="crumbs"><button className="btn btn-quiet btn-sm" onClick=${() => nav('compare')}><${Icon} name="back" size=${16} /> Source Comparison</button></div>
+    <div className="crumbs"><button className="btn btn-quiet btn-sm" onClick=${() => nav('compare')}><${Icon} name="back" size=${16} /> Evidence & Verification</button></div>
     <header className="page-head"><h1>Compare accounts</h1><p className="muted">${link ? 'These accounts are linked as the same person.' : 'These accounts may describe the same person. Only link them if you know they do: a shared first name is not enough.'}</p></header>
     <div className="acct-grid"><${AccountColumn} s=${a} nav=${nav} /><${AccountColumn} s=${b} nav=${nav} /></div>
     <section className="card">
@@ -4927,44 +5178,12 @@ function ComparePair({a, b}){
   </div>`;
 }
 function CompareView({a, b}){
-  const {stories, nav, isAdmin, storiesLoaded} = useApp();
-  const list = useMemo(() => stories.filter(reportable), [stories]);
+  const {stories, storiesLoaded} = useApp();
   const A = a ? stories.find(s => s.id === a) : null, B = b ? stories.find(s => s.id === b) : null;
   if (a && b) return A && B ? html`<${ComparePair} a=${A} b=${B} />` : html`<div className="view">${storiesLoaded ? html`<p className="notice">One of these stories isn't in the journal anymore.</p>` : html`<div className="skeleton"></div>`}</div>`;
-  const matches = possibleMatches(list);
-  const groups = participantGroups(list).filter(g => g.length > 1);
-  const pairs = [].concat.apply([], groups.map(groupComparisons));
-  const st = sourceStats(list);
-  return html`<div className="view compare">
-    <header className="page-head"><h1>Source Comparison</h1><p className="muted">Connect accounts of the same person from different perspectives, see where they agree or differ, and keep one person from being counted twice.</p></header>
-    <div className="stats stats-5">
-      <div className="stat"><b>${st.individuals}</b><span>Unique individuals</span></div>
-      <div className="stat"><b>${st.stories}</b><span>Stories</span></div>
-      <div className="stat"><b>${st.outcomes}</b><span>Reported outcomes</span></div>
-      <div className="stat"><b>${st.perspectives}</b><span>Supporting perspectives</span></div>
-      <div className="stat"><b>${st.verified}</b><span>Independently verified outcomes</span></div>
-    </div>
-    <section className="card">
-      <h2>Possible matches to review <span className="count">${matches.length}</span></h2>
-      <p className="small muted">Found only by a shared first name (plus program or school when they match). Open each pair, read both accounts, and link them only if you know it's the same person.</p>
-      ${matches.length === 0 ? html`<p className="empty-note">No possible matches right now.</p>` : html`<div className="match-list">${matches.map(m => html`<div className="linked" key=${m.a.id + m.b.id}>
-        <div style=${{minWidth: 0}}><strong>${m.a.alias}</strong> <span className="small muted">· ${m.why}</span><br /><span className="small">${sourceLabel(m.a)}: ${trunc(m.a.title, 60)} · ${sourceLabel(m.b)}: ${trunc(m.b.title, 60)}</span></div>
-        <button className="btn btn-ghost btn-sm" onClick=${() => nav('compare', {a: m.a.id, b: m.b.id})}><${Icon} name="scale" size=${16} /> Compare</button>
-      </div>`)}</div>`}
-    </section>
-    <section className="card">
-      <h2>Linked individuals <span className="count">${groups.length}</span></h2>
-      <p className="small muted">People with more than one account in the journal. Each is counted once in Impact Insights; every account stays as it was told.</p>
-      ${groups.length === 0 ? html`<p className="empty-note">No linked accounts yet.</p>` : html`<div className="group-list">${groups.map((g, k) => { const cmps = [].concat(groupComparisons(g)); return html`<div className="grp" key=${k}>
-        <p><strong>${g.map(s => s.alias).filter(Boolean)[0] || 'Unnamed'}</strong> <span className="small muted">· ${g.length} accounts: ${uniq(g.map(sourceLabel)).join(', ')}</span></p>
-        <div className="chips">${cmps.map((c, j) => { const cc = byId(COMPARISON, c.link.comparison); return html`<button key=${j} className="chip" onClick=${() => nav('compare', {a: c.a.id, b: c.b.id})}>${cc ? cc.label : 'Not categorized'} · ${sourceLabel(c.a)} / ${sourceLabel(c.b)}</button>`; })}
-          ${cmps.length === 0 ? html`<span className="small muted">Linked by a shared participant record.</span>` : null}</div>
-      </div>`; })}</div>`}
-    </section>
-    ${!isAdmin ? html`<p className="small muted">Only administrators can link or unlink accounts.</p>` : null}
-  </div>`;
+  return html`<${EvidenceVerification} />`;
 }
-/* counts used in Source Comparison and Impact Insights. People are deduplicated; outcomes are counted as recorded. */
+/* counts used in Evidence & Verification and the Impact Overview. People are deduplicated; outcomes are counted as recorded. */
 function sourceStats(list){
   const groups = participantGroups(list);
   const persons = groups.filter(g => g.some(s => isStudentStory(s) || isStaffStory(s)));
@@ -5093,13 +5312,14 @@ function CommunityPerspectivesSection({list, period}){
   const areas = ACTIVE_OUTCOMES.map(o => ({o, n: com.filter(s => storyOutcomes(s).has(o.id))})).filter(x => x.n.length).sort((a, b) => b.n.length - a.n.length);
   const longTerm = com.filter(s => (s.evidence || []).some(e => e.status !== 'future' && LONG_TERM_DOMAINS.includes(domainOf(e)) && POSITIVE(e.direction)));
   const voices = com.slice().sort((a, b) => ((b.status === 'approved') - (a.status === 'approved')) || (outcomeCount(b) - outcomeCount(a))).slice(0, 3);
+  if (com.length === 0) return html`<${IxCard} id="ev-community" title="Community perspectives" className="ix-card-compact"><${IxEmpty} icon="users" title="No community perspectives in this view" text="Stories from parents, alumni, teachers and volunteers appear here after an administrator approves them." action=${html`<button className="btn btn-ghost btn-sm" onClick=${() => nav('invite')}><${Icon} name="share" size=${16} /> Invite contributors</button>`} /><//>`;
   return html`<section className="ins-section" aria-labelledby="h-community">
     <h2 id="h-community" className="ins-h">Community Perspectives</h2>
     <p className="tiny muted ins-hint">Stories shared through the Share Your Story page and approved by an administrator (${com.length} in this view, ${period}). Self-reports and observations, not verified records.</p>
-    ${com.length === 0 ? html`<section className="card ins-card"><p className="empty-note">Not yet documented. Community stories appear here after an administrator approves them in Community Submissions.</p><div><button className="btn btn-ghost btn-sm" onClick=${() => nav('invite')}><${Icon} name="share" size=${16} /> Invite contributors</button></div></section>` : html`
+    ${html`
     <div className="ins-charts">
       <section className="card ins-card"><div><h3>Who shared</h3><p className="small muted">Approved community stories by perspective</p></div>
-        <ul className="ms-list">${kinds.map(([k, label]) => { const rows = ofKind(k); return html`<li key=${k}><button className="ms-btn" onClick=${() => show(label, rows.length + ' approved community stories.', rows.map(s => ({story: s, lines: [{text: contributorText(s)}]})))}><span>${label}</span><b className="tnum">${rows.length}</b></button></li>`; })}</ul>
+        <ul className="ms-list">${kinds.filter(([k]) => ofKind(k).length).map(([k, label]) => { const rows = ofKind(k); return html`<li key=${k}><button className="ms-btn" onClick=${() => show(label, rows.length + ' approved community stories.', rows.map(s => ({story: s, lines: [{text: contributorText(s)}]})))}><span>${label}</span><b className="tnum">${rows.length}</b></button></li>`; })}</ul>
       </section>
       <section className="card ins-card"><div><h3>Recurring themes and outcomes</h3><p className="small muted">Number of community stories mentioning each</p></div>
         <ul className="ms-list">${areas.slice(0, 5).map(x => html`<li key=${x.o.id}><button className="ms-btn" onClick=${() => show(x.o.label, x.n.length + ' of ' + com.length + ' community stories.', x.n.map(s => ({story: s, lines: (s.evidence || []).filter(e => evidenceCategories(e).includes(x.o.id)).map(insLine)})))}><span>${x.o.label}</span><b className="tnum">${x.n.length}<small className="muted"> of ${com.length}</small></b></button></li>`)}
@@ -5109,43 +5329,10 @@ function CommunityPerspectivesSection({list, period}){
       </section>
     </div>
     <section className="card ins-card"><div><h3>Community voices</h3><p className="small muted">In contributors' own experience. Public use only where the story is approved for external use.</p></div>
-      <div className="fs-grid">${voices.map(s => html`<button className="fs-card" key=${s.id} onClick=${() => nav('story', {id: s.id})}>${storyArt(s.id)}<span className="fs-main"><strong>${s.alias || sourceLabel(s)}</strong><small className="muted">${sourceLabel(s)}</small><span className="fs-sum">${s.summary || s.title}</span></span></button>`)}</div>
+      <div className="ix-stories">${voices.map(s => html`<${IxStory} key=${s.id} story=${s} />`)}</div>
     </section>`}
   </section>`;
 }
-function SourceComparisonSection({list}){
-  const {nav, openSheet} = useApp();
-  const show = (title, rule, rows) => openSheet(close => html`<${BehindSheet} title=${title} rule=${rule} rows=${rows} close=${close} />`);
-  const st = useMemo(() => sourceStats(list), [list]);
-  const matches = useMemo(() => possibleMatches(list), [list]);
-  const byCat = id => st.pairs.filter(p => p.link.comparison === id);
-  const stat = (value, label, sub, onClick) => html`<button className="stat-card ins-stat" onClick=${onClick}><span className="stat-text"><b className="tnum">${value}</b><span className="stat-label">${label}</span><small className="muted">${sub}</small></span></button>`;
-  return html`<section className="ins-section" aria-labelledby="h-sources">
-    <h2 id="h-sources" className="ins-h">Source Comparison</h2>
-    <p className="tiny muted ins-hint">People are counted once even when several accounts describe them. Agreement between perspectives strengthens a story; it doesn't make an outcome independently verified.</p>
-    <div className="ins-stats">
-      ${stat(st.individuals, 'Unique individuals represented', 'Students and staff, each counted once', () => nav('compare'))}
-      ${stat(st.stories, 'Stories', 'Internal interviews and approved community stories', () => nav('library'))}
-      ${stat(st.outcomes, 'Reported outcomes', 'Outcome records, as recorded', () => nav('compare'))}
-      ${stat(st.perspectives, 'Supporting perspectives', 'Extra perspectives on the same person', () => show('Supporting perspectives', 'People with accounts from more than one perspective.', st.multi.map(g => ({story: g[0], lines: g.map(s => ({text: sourceLabel(s) + ': ' + s.title}))}))))}
-      ${stat(st.verified, 'Independently verified outcomes', 'Checked against records', () => nav('compare'))}
-    </div>
-    <div className="ins-charts">
-      <section className="card ins-card"><div><h3>Linked accounts</h3><p className="small muted">How confirmed accounts of the same person compare</p></div>
-        <ul className="ms-list">${COMPARISON.map(c => { const rows = byCat(c.id); return html`<li key=${c.id}><button className="ms-btn" onClick=${() => show(c.label, c.desc, rows.map(p => ({story: p.a, lines: [{text: sourceLabel(p.a) + ' and ' + sourceLabel(p.b) + (p.link.note ? ': ' + p.link.note : ''), tag: c.label}]})))}><span>${c.label}</span><b className="tnum">${rows.length}</b></button></li>`; })}
-          <li><button className="ms-btn" onClick=${() => nav('compare')}><span>Possible matches awaiting review</span><b className="tnum">${matches.length}</b></button></li></ul>
-      </section>
-      <section className="card ins-card"><div><h3>Cross-perspective findings</h3><p className="small muted">From people with more than one account</p></div>
-        <ul className="ms-list">
-          <li><button className="ms-btn" onClick=${() => show('Outcomes supported by multiple perspectives', 'An outcome area with a positive account from two or more different perspectives about the same person.', st.supported.map(x => ({story: x.group[0], lines: x.items.map(i => ({text: sourceLabel(i.s) + ': ' + i.e.statement, e: i.e}))})))}><span>Outcomes supported by multiple perspectives</span><b className="tnum">${st.supported.length}</b></button></li>
-          <li><button className="ms-btn" onClick=${() => show('Conflicting accounts', 'Linked accounts an administrator marked as conflicting. Both accounts are kept as told.', st.conflicts.map(p => ({story: p.a, lines: [{text: sourceLabel(p.a) + ' vs ' + sourceLabel(p.b) + (p.link.note ? ': ' + p.link.note : '')}]})))}><span>Conflicting accounts needing review</span><b className="tnum">${st.conflicts.length}</b></button></li>
-          <li><button className="ms-btn" onClick=${() => show('Outcomes that need verification', 'Outcomes in linked accounts that no one has checked against a record yet.', groupRows(st.unverifiedLinked.map(x => ({s: x.s, line: insLine(x.e)}))))}><span>Outcomes in linked accounts not yet verified</span><b className="tnum">${st.unverifiedLinked.length}</b></button></li>
-        </ul>
-      </section>
-    </div>
-  </section>`;
-}
-
 /* ================= staff story pieces ================= */
 function TypePill({story}){
   const t = storyTypeOf(story);
@@ -5211,22 +5398,9 @@ function LinkStudentSheet({story, close}){
     <div className="row-btns end"><button className="btn btn-ghost" onClick=${close}>Cancel</button><button className="btn btn-primary" id="ls-link" disabled=${!other || !sure} onClick=${link}>Link stories</button></div>
   </div>`;
 }
-function MilestonesSection(){
+function ImpactByCategory({list}){
   const {stories: shownAll, storiesLoaded} = useApp();
-  const stories = useMemo(() => shownAll.filter(reportable), [shownAll]);
-  const st = useMemo(() => milestoneStats(stories), [stories]);
-  return html`<section className="card">
-    <h2>Student milestones</h2>
-    <p className="small muted">How many students documented in this journal reached each milestone. These are counts from the stories Kyle chose to record, not success rates for all ABG students.</p>
-    ${!storiesLoaded ? html`<div className="skeleton"></div>` : st.N === 0 ? html`<p className="empty-note">No student stories yet.</p>` : html`<div className="ms-dash">${st.rows.map(r => html`<div className=${'ms-row' + (r.n ? '' : ' is-zero')} key=${r.mi.id}>
-      <span className="ms-n tnum">${r.n}</span>
-      <span className="ms-text"><strong>${r.mi.label}</strong><small className="muted">${r.n ? 'of ' + st.N + ' students documented · ' + [r.observed ? r.observed + ' Kyle observed' : '', r.reported ? r.reported + ' reported to Kyle' : '', r.card ? r.card + ' from metrics card' : ''].filter(Boolean).join(', ') : 'None recorded yet'}</small></span>
-    </div>`)}</div>`}
-  </section>`;
-}
-function ImpactByCategory(){
-  const {stories: shownAll, storiesLoaded} = useApp();
-  const stories = useMemo(() => shownAll.filter(reportable), [shownAll]);
+  const stories = useMemo(() => list || shownAll.filter(reportable), [list, shownAll]);
   const stats = useMemo(() => categoryStats(stories), [stories]);
   const N = studentProfiles(stories).length;
   const verifiedStories = stories.filter(s => (s.evidence || []).some(e => e.status === 'verified')).length;
@@ -5253,9 +5427,9 @@ function ImpactByCategory(){
       </div>`)}</div>`}
   </section>`;
 }
-function OutcomesSection(){
+function OutcomesSection({list}){
   const {stories: shownAll, nav, storiesLoaded} = useApp();
-  const stories = useMemo(() => shownAll.filter(reportable), [shownAll]);
+  const stories = useMemo(() => list || shownAll.filter(reportable), [list, shownAll]);
   const profiles = useMemo(() => studentProfiles(stories), [stories]);
   const lines = useMemo(() => outcomeLines(profiles), [profiles]);
   const N = profiles.length;
@@ -5604,80 +5778,6 @@ function MetricSheet({metric, close}){
     <${Field} label="Related story (optional)"><select id="mt-story" className="select" value=${f.storyId} onChange=${e => set('storyId', e.target.value)}><option value="">None</option>${stories.map(s => html`<option key=${s.id} value=${s.id}>${trunc(s.title, 60)}</option>`)}</select><//>
     <${Field} label="Notes"><textarea id="mt-notes" className="textarea" rows="2" value=${f.notes} onChange=${e => set('notes', e.target.value)}></textarea><//>
     <div className="row-btns end">${metric ? html`<button className="btn btn-quiet danger" onClick=${remove}>Delete</button>` : null}<button className="btn btn-ghost" onClick=${close}>Cancel</button><button className="btn btn-primary" disabled=${!valid} onClick=${save}>${metric ? 'Save' : 'Add metric'}</button></div>
-  </div>`;
-}
-function InsightsView({embedded}){
-  const {stories: shownAll, metrics, nav, openSheet, readOnly, storiesLoaded} = useApp();
-  const stories = useMemo(() => shownAll.filter(reportable), [shownAll]);
-  const total = stories.length;
-  const past = stories.filter(s => s.period === 'past').length;
-  const approved = stories.filter(s => s.status === 'approved').length;
-  const pickTheme = id => { lsSet('abg-lib-f', JSON.stringify({theme: id})); nav('library'); };
-  const pickCat = id => { lsSet('abg-lib-f', JSON.stringify({category: id})); nav('library'); };
-  const themeRows = THEMES.map(t => ({id: t.id, label: t.label, n: stories.filter(s => (s.themes || []).includes(t.id)).length})).filter(r => r.n > 0).sort((a, b) => b.n - a.n);
-  const catRows = CATEGORIES.map(c => ({id: c.id, label: c.label, n: stories.filter(s => (s.categories || []).includes(c.id)).length})).filter(r => r.n > 0).sort((a, b) => b.n - a.n);
-  const evAll = []; stories.forEach(s => (s.evidence || []).forEach(e => evAll.push(e)));
-  const evCounts = EVIDENCE_STATUS.map(st => Object.assign({}, st, {n: evAll.filter(e => e.status === st.id).length}));
-  const awaiting = stories.filter(s => s.status === 'draft' || s.status === 'needs_verification').length;
-  const needing = stories.filter(s => needsInfo(s)).length;
-  const openFU = stories.reduce((n, s) => n + openTasks(s).length, 0);
-  const longStories = stories.filter(s => yearSpan(s) >= 1 || (s.themes || []).includes('alumni_return') || (s.categories || []).includes('longterm')).sort((a, b) => yearSpan(b) - yearSpan(a));
-  const tiles = [
-    ['Stories recorded', total], ['Added this month', stories.filter(s => (s.createdAt || '').slice(0, 7) === todayLocal().slice(0, 7)).length], ['Historical stories', past],
-    ['With long-term updates', stories.filter(s => isOngoing(s) && isLongTerm(s)).length], ['Approved for communications', approved], ['Students documented', uniq(stories.map(s => s.studentId)).length],
-  ];
-  return html`<div className="view insights">
-    ${embedded ? null : html`<header className="page-head"><h1>Impact Insights</h1><p className="muted">What the journal has documented so far. Story counts describe what's been recorded, not outcomes for every student.</p></header>`}
-    <section className="view" style=${{gap: '10px'}}>
-      <h2>Story documentation</h2>
-      <div className="stats stats-6">${tiles.map(t => html`<div className="stat" key=${t[0]}><b>${storiesLoaded ? t[1] : '–'}</b><span>${t[0]}</span></div>`)}</div>
-    </section>
-    <${MilestonesSection} />
-    <${ImpactByCategory} />
-    <${OutcomesSection} />
-    <section className="card">
-      <h2>Impact themes</h2>
-      <p className="small muted">Number of stories with evidence related to each theme. These are counts of stories, not the share of students who experienced an outcome. Select a theme to see its stories.</p>
-      <${BarList} rows=${themeRows} onPick=${pickTheme} />
-    </section>
-    <section className="card">
-      <h2>Impact categories</h2>
-      <p className="small muted">Stories can fall in more than one category, so these don't add up to the total.</p>
-      <${BarList} rows=${catRows} onPick=${pickCat} />
-    </section>
-    <section className="card">
-      <div className="sec-head"><h2>Verified program outcomes</h2>${!readOnly ? html`<button className="btn btn-quiet btn-sm" onClick=${() => openSheet(close => html`<${MetricSheet} close=${close} />`)}><${Icon} name="plus" size=${16} /> Add verified metric</button>` : null}</div>
-      <p className="small muted">Only numbers entered from a verified source. Story mentions are never added together, because several stories can describe the same student or program.</p>
-      ${metrics.length === 0 ? html`<p className="empty-note">No verified metrics yet. Add students served, schools involved, murals completed, or volunteer hours from your records.</p>`
-        : metrics.slice().sort((a, b) => (a.label || '').localeCompare(b.label || '')).map(m => html`<div className="metric-row" key=${m.id}>
-          <div><p className="metric-val tnum">${fmtNum(m.value)}${m.unit ? html` <span className="small muted">${m.unit}</span>` : null}</p><p><strong>${m.label}</strong>${m.period ? ' · ' + m.period : ''}</p><p className="small muted">Source: ${m.source}${m.notes ? ' · ' + m.notes : ''}</p></div>
-          <div className="row-btns"><${Pill} tone="good">Verified<//>${!readOnly ? html`<button className="icon-btn" aria-label=${'Edit ' + m.label} onClick=${() => openSheet(close => html`<${MetricSheet} metric=${m} close=${close} />`)}><${Icon} name="edit" size=${18} /></button>` : null}</div>
-        </div>`)}
-    </section>
-    <section className="card">
-      <h2>Long-term student outcomes</h2>
-      <div className="stats stats-4">
-        <div className="stat"><b>${stories.filter(s => yearSpan(s) >= 1).length}</b><span>Stories spanning more than one year</span></div>
-        <div className="stat"><b>${stories.filter(s => (s.themes || []).includes('alumni_return')).length}</b><span>Alumni engagement</span></div>
-        <div className="stat"><b>${stories.filter(s => (s.themes || []).includes('continued_engagement')).length}</b><span>Continued participation</span></div>
-        <div className="stat"><b>${stories.filter(s => isOngoing(s) || (s.followUps || []).some(f => f.status === 'answered' || f.status === 'done')).length}</b><span>With documented follow-up</span></div>
-      </div>
-      ${longStories.length ? html`<div className="view" style=${{gap: '0'}}>${longStories.slice(0, 5).map(s => html`<div className="linked" key=${s.id}><button className="btn btn-quiet btn-sm" style=${{whiteSpace: 'normal', textAlign: 'left'}} onClick=${() => nav('story', {id: s.id})}>${s.title}</button><span className="small muted tnum">${yearRange(s) || fmtEventDate(s.eventDate)}</span></div>`)}</div>` : null}
-    </section>
-    <section className="card">
-      <h2>Evidence quality</h2>
-      <p className="small muted">Where the documented impact is well supported, and where better measurement would help.</p>
-      <div className="stats stats-6">
-        <div className="stat"><b>${stories.filter(hasVerifiedNumeric).length}</b><span>Stories with verified numbers</span></div>
-        <div className="stat"><b>${stories.filter(s => (s.evidence || []).some(e => e.kind !== 'numeric' && e.status !== 'future')).length}</b><span>Stories with reported observations</span></div>
-        <div className="stat"><b>${stories.filter(s => s.status === 'needs_verification' || (s.evidence || []).some(e => ['reported', 'estimate', 'unverified'].includes(e.status) && e.kind === 'numeric')).length}</b><span>Stories requiring verification</span></div>
-        <div className="stat"><b>${stories.filter(s => openTasks(s).length > 0 || openQuestions(s).length > 0).length}</b><span>Stories awaiting follow-up</span></div>
-        <div className="stat"><b>${awaiting}</b><span>Stories awaiting approval</span></div>
-        <div className="stat"><b>${stories.reduce((n, s) => n + (s.missingMetrics || []).length, 0)}</b><span>Missing metrics identified</span></div>
-      </div>
-      <p className="small muted">Evidence items across all stories:</p>
-      <div className="dq">${evCounts.map(e => html`<${Pill} key=${e.id} tone=${e.tone}>${e.label}: ${e.n}<//>`)}</div>
-    </section>
   </div>`;
 }
 
@@ -6285,7 +6385,7 @@ function SettingsView({section}){
               <span className="portal-text"><strong>Community Story Portal <span className="pill tone-purple">Opens in Preview Mode</span></strong><small>Experience the public-facing story submission process as a community member would.</small></span></label>
           </div>
           <div className="row-btns"><button type="button" className="btn btn-purple" id="portal-switch" disabled=${portalPick !== 'community'} onClick=${switchPortal}><${Icon} name="swap" size=${18} /> ${portalPick === 'community' ? 'Switch Portal' : "You're in the Staff Dashboard"}</button></div>
-          <p className="tiny muted">You stay signed in, with the same permissions. In Preview Mode, stories you send are saved as tests: they're labeled Test, appear only under Community Submissions › Test submissions, and never count in Impact Insights, totals, Source Comparison or exports. Use the Preview menu at the top of the Share Your Story page to come back here, or to exit Preview Mode before sending a real story. Only accounts on the server's preview list see this section, and the server checks again before it accepts a test story.</p>
+          <p className="tiny muted">You stay signed in, with the same permissions. In Preview Mode, stories you send are saved as tests: they're labeled Test, appear only under Community Submissions › Test submissions, and never count in Impact Insights, totals or exports. Use the Preview menu at the top of the Share Your Story page to come back here, or to exit Preview Mode before sending a real story. Only accounts on the server's preview list see this section, and the server checks again before it accepts a test story.</p>
         </section></div>` : null}
 
         <div className="set-sec" id="sec-programs" data-sec="programs">
@@ -6393,10 +6493,7 @@ const MAT_HELPERS = {isTest, isCommunity, reportable, externalName, externalEvid
 const BR = createBrandUI({html, useState, useEffect, useMemo, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc});
 const CR = createCreativeUI({html, useState, useEffect, useMemo, useRef, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS});
 const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, Studio: CR.CreativeStudio, Templates: CR.ManageTemplates});
-function AnalyticsView(){
-  const {nav} = useApp();
-  return html`<div className="view"><div className="ins-top"><div><p className="eyebrow">Impact Insights</p><h1>Program Analytics</h1><p className="muted">Milestones, the student metrics card, themes and evidence across every story.</p></div><button className="btn btn-ghost btn-sm" onClick=${() => nav('reports')}><${Icon} name="file" size=${16} /> Reports and exports</button></div><${InsightsView} embedded=${true} /></div>`;
-}
+function AnalyticsView(){ return html`<${ProgramAnalytics} />`; }
 function initialRoute(){
   let h = '';
   try { h = (location.hash || '').replace('#', ''); } catch (e) {}
