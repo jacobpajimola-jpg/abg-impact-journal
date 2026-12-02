@@ -200,7 +200,7 @@ The staff workspace is the **ABG Impact Hub**. The Impact Journal (capturing sto
 **Capture impact once. Communicate it in many ways.** The design comes from Canva. The AI only fills the content areas the design marks as fillable, using approved content. Staff review everything before a document is made, and an administrator approves it before it goes out.
 
 ### Navigation
-The sidebar is grouped: **Home**, **Impact Materials** (Materials Library, Create New Material, Manage Templates, Generated Documents, Pilot Results), **Stories** (Capture a Story, Story Library, Interview Guide), **Impact Insights** (Impact Metrics, Program Analytics, Source Comparison), **Community** (Community Submissions, Invite Contributors, Submission Review) and **Settings** (User Management, Content Bank, Canva Integration, System Settings). Every earlier page is still there.
+The sidebar is grouped: **Home**, **Impact Materials** (Creative Studio, Materials Library, Create New Material, Manage Templates, Generated Documents, Pilot Results), **Stories** (Capture a Story, Story Library, Interview Guide), **Impact Insights** (Impact Metrics, Program Analytics, Source Comparison), **Community** (Community Submissions, Invite Contributors, Submission Review) and **Settings** (User Management, Content Bank, Brand Library, Canva Integration, System Settings). Every earlier page is still there.
 
 On phones, the bottom bar has Home, Materials, Capture, Stories and Insights, and **Menu** (top right) opens the full navigation, including Settings.
 
@@ -324,6 +324,35 @@ It also shows materials generated and approved, typical time from first draft to
 ### Full backup
 Administrators can download everything as one ZIP from **Impact Reports › Exports › Full backup**: every table they can read (stories, settings, Content Bank, templates, materials, community submissions, activity) and the template, image and generated files. Audio recordings are not included. The free Supabase plan keeps no backups, so download it regularly and keep it where only ABG staff can open it.
 
+## Brand Library and Creative Studio
+
+**Creative Studio** (Impact Materials › Creative Studio) turns a plain-language request into a designed draft, for example: *"Create a two-page donor impact summary highlighting our mural programs and youth engagement over the past three months."* It:
+1. reads the request (material, audience, purpose, format, number of pages, reporting period, focus) with Claude, or by keywords when Claude isn't available;
+2. gathers sources with the journal's own rules: approved Content Bank statistics, Impact Journal counts for the period (unique students; staff counted separately), approved quotes from consented stories, reference testimonials approved for reuse, project facts, and photos whose consent and permitted uses allow the channel;
+3. leaves out any figure that conflicts with another figure for the same thing (for example 115+, 126 and 131+ murals) unless staff choose one deliberately;
+4. picks a creative direction (Editorial and Professional, Human-Centered Storytelling, Colorful and Promotional, Donor and Impact Reporting) from the brand guide, which staff can override;
+5. has Claude write the words from those sources only, then checks every number against them;
+6. lays out the pages with the brand fonts, colors and assets (no image generation for text or logos) and makes the PDF, a PNG of each page, and an editable PowerPoint from the same layout;
+7. checks accuracy, quote wording and attribution, photo consent and permissions, contrast, minimum type size, overlaps, margins, contact details, working QR codes (decoded from the rendered page), ABG voice and audience suitability.
+
+Staff can edit the words, swap statistics, quotes and photos, try another layout, rewrite, change direction, save a draft and send it for review. Only administrators approve; errors in the checks block approval (also in the database). An approved material keeps its files, sources and brand guide version and never changes.
+
+Formats: letter pages (1 or 2), square and 4:5 social posts, carousels, 16:9 slides (portfolio pages and decks).
+
+**Brand Library** (Settings › Brand Library) keeps the brand guide, reference documents, assets, testimonials and project facts:
+- **Brand guide:** colors measured from ABG's vector artwork, type pairings with licensed substitutes, voice and storytelling principles, the four creative directions, contact details and QR links, which direction leads which material, and the figures that differ between documents. Administrators publish new versions; published versions never change.
+- **References:** the original documents in private storage with page images. Adding or updating a reference reads it in the browser (page images, text, fonts, main colors, figures to check) and Claude summarizes its strengths and cautions. Each reference can be set to lead specific material types; its strengths then guide the Studio's writing.
+- **Assets:** logos, icons, illustrations, textures and photography, each with source document and page, tags, program, people, consent and permitted uses. Replacing an asset keeps the old one. Identifiable people are never placed until consent is documented (a guardian's for minors).
+- **Testimonials:** published quotes with their highlighted phrases, used only after an administrator approves reuse.
+- **Projects:** mural and garden facts for portfolio pages and proposals. Budgets appear only in proposals and portfolios for schools and corporate partners, never online.
+
+### Setup (one time)
+1. In Supabase, run [`supabase/brand.sql`](supabase/brand.sql) after `materials.sql`. It adds the tables above, their access rules and the private `brand` storage bucket.
+2. In the app, open **Settings › Brand Library › Import brand kit** and choose `abg-brand-kit.zip` (about 100 MB). It adds the five reference sets from Kyle, 77 page images, 117 assets, 9 published testimonials, 8 LAUSD project facts and brand guide version 1. Running it again skips what's already there.
+3. Review the assets marked "Consent not recorded" and the testimonials, and record consent and permitted uses before they can appear in materials.
+
+Before step 1 the Studio still works with the built-in guide and the graphics in `public/brand` (logos, icons, hearts, brushstrokes; no people). Fonts (Anton, Lilita One, Outfit, Poppins, Lato, Bitter, all SIL Open Font License) are in `public/fonts` with their licenses.
+
 ### Who can do what (enforced by `supabase/materials.sql`)
 - **Staff:** browse templates, create and edit their own drafts, generate and download documents, and send them for review.
 - **Administrators:** manage categories, templates and versions, defaults, the Content Bank and the Canva connection, and approve or archive materials.
@@ -359,4 +388,7 @@ npm run dev
   - `model.js`: the template library tree
 - `supabase/materials.sql`: Impact Materials tables, access rules, triggers and storage buckets
 - `supabase/deck-alignment.sql`: Content Bank owners and review dates, outreach results, the five audiences
+- `supabase/brand.sql`: Brand Library and Creative Studio tables, access rules and the private brand bucket
+- `src/brand/`: Brand Library (guide data, kit import, reference analysis, screens)
+- `src/creative/`: Creative Studio (request parsing and sources, layout system, PDF / PowerPoint rendering, checks, screens)
 - `scripts/build-canva.mjs`: bundles the `canva` function into one file for the Supabase editor

@@ -379,6 +379,7 @@ export function makeMaterials(sb, url, anonKey){
    Audio recordings are left out (they are large and are transcribed into the stories). */
 export function makeBackup(sb){
   const TABLES = ['docs', 'mat_audiences', 'mat_types', 'mat_template_families', 'mat_template_versions', 'mat_materials', 'mat_activity', 'mat_content', 'mat_outreach',
+    'brand_documents', 'brand_assets', 'brand_testimonials', 'brand_projects', 'brand_guides', 'creative_materials',
     'community_submissions', 'submission_events', 'user_roles', 'audit_log'];
   const INVITE_COLS = 'id,label,relationship,minor_consent,note,created_by,created_at,expires_at,max_uses,uses,revoked_at';
   async function readAll(table, cols){
@@ -412,7 +413,12 @@ export function makeBackup(sb){
     (rows.mat_template_versions || []).forEach(v => { if (v.source_path) want.templates.add(v.source_path); if (v.preview_path) want.templates.add(v.preview_path); ((v.options || {}).fonts || []).forEach(f => f && f.path && want.templates.add(f.path)); });
     (rows.mat_content || []).forEach(c => { if (c.media_path) want.materials.add(c.media_path); });
     (rows.mat_materials || []).forEach(m => { const o = m.output || {}; (o.files || []).forEach(f => f && f.path && want.materials.add(f.path)); if (o.thumb) want.materials.add(o.thumb); });
-    for (const bucket of ['templates', 'materials']) {
+    (rows.creative_materials || []).forEach(m => { const o = m.output || {}; (o.files || []).forEach(f => f && f.path && want.materials.add(f.path)); });
+    want.brand = new Set();
+    (rows.brand_assets || []).forEach(a => a.path && want.brand.add(a.path));
+    (rows.brand_documents || []).forEach(d => (d.files || []).concat(d.previews || []).forEach(f => { const p = typeof f === 'string' ? f : f && f.path; if (p) want.brand.add(p); }));
+    manifest.files.brand = 0;
+    for (const bucket of ['templates', 'materials', 'brand']) {
       const list = [...want[bucket]]; let i = 0;
       for (const path of list) {
         i++; step('Copying ' + bucket + ' files (' + i + ' of ' + list.length + ')…');
@@ -430,4 +436,25 @@ export function makeBackup(sb){
     const blob = await zip.generateAsync({type: 'blob', compression: 'DEFLATE', compressionOptions: {level: 6}});
     return {blob, manifest};
   };
+}
+
+/* Brand Library and Creative Studio (supabase/brand.sql). Row-level security decides who may change what. */
+export function makeBrand(sb){
+  const isMissing = m => /relation .* does not exist|schema cache|Bucket not found/i.test(m || '');
+  const err = e => { const m = (e && e.message) || ''; throw {message: /permission|row-level|policy/i.test(m) ? "You don't have permission to do that." : isMissing(m) ? 'The Brand Library is not set up on the server yet.' : m && !/fetch|network/i.test(m) ? m : "That didn't work. Check your connection and try again.", missing: isMissing(m), raw: m}; };
+  const all = async (table, order) => { let q = sb.from(table).select('*'); if (order) q = q.order(order, {ascending: true}); const {data, error} = await q; if (error) err(error); return data || []; };
+  return Object.freeze({
+    async load(){
+      const [documents, assets, testimonials, projects, guides] = await Promise.all([all('brand_documents', 'created_at'), all('brand_assets', 'created_at'), all('brand_testimonials', 'created_at'), all('brand_projects', 'created_at'), all('brand_guides', 'version_no')]);
+      return {documents, assets, testimonials, projects, guides};
+    },
+    creative: async () => { const {data, error} = await sb.from('creative_materials').select('*').order('created_at', {ascending: false}).limit(500); if (error) err(error); return data || []; },
+    save: async (table, row) => { const {error} = await sb.from(table).upsert(row); if (error) err(error); return row; },
+    insert: async (table, rows) => { const {error} = await sb.from(table).insert(rows); if (error) err(error); return rows; },
+    update: async (table, id, p) => { const {error} = await sb.from(table).update(p).eq('id', id); if (error) err(error); },
+    remove: async (table, id) => { const {error} = await sb.from(table).delete().eq('id', id); if (error) err(error); },
+    async upload(path, data, type){ const {error} = await sb.storage.from('brand').upload(path, data, {contentType: type, upsert: false}); if (error && !/exists|Duplicate/i.test(error.message || '')) err(error); return path; },
+    async brandFile(path){ const {data, error} = await sb.storage.from('brand').download(path); if (error) err(error); return new Uint8Array(await data.arrayBuffer()); },
+    async brandUrl(path, name){ const {data, error} = await sb.storage.from('brand').createSignedUrl(path, 600, name ? {download: name} : undefined); if (error) err(error); return data.signedUrl; },
+  });
 }

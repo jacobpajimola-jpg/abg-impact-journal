@@ -2,6 +2,8 @@ import { DEMO_STORIES, DEMO_VERSION } from './demoData.js';
 import qrcode from 'qrcode-generator';
 import { PALETTE_ART, PALETTE_ART_VIEWBOX } from './ui/art.js';
 import { createMaterialsUI } from './materials/views.js';
+import { createBrandUI } from './brand/views.js';
+import { createCreativeUI } from './creative/views.js';
 import { buildModel } from './materials/model.js';
 import { CATEGORIES, THEMES, AUDIENCES, DOMAIN_GROUPS, DOMAINS, STAFF_DOMAINS, OBSERVERS, LINK_TYPES, METRIC_FIELDS, METRIC_STATUS, STORY_TYPES, STAFF_STATUS, EMPLOYMENT_TYPES, FORMER_STUDENT, STAFF_FIELDS, STAFF_STAGES, JOURNEY_STAGES, ABG_CONTEXT, INTERVIEW_STAGES, LISTEN_FOR, STAFF_LISTEN_FOR, ANALYSIS_SHAPE, STAFF_ANALYSIS_SHAPE, RELATIONSHIPS, SUBJECTS, communityAnalysisPrompt, communityContextText } from './core/shared.js';
 (function(){
@@ -1823,6 +1825,7 @@ function useNames(ids){
 const NAV_GROUPS = [
   {id: 'home', label: 'Home', icon: 'home', to: ['home']},
   {id: 'materials', label: 'Impact Materials', icon: 'layers', items: [
+    {id: 'mat-studio', label: 'Creative Studio', to: ['materials', {tab: 'studio'}]},
     {id: 'mat-library', label: 'Materials Library', to: ['materials', {tab: 'library'}]},
     {id: 'mat-create', label: 'Create New Material', to: ['materials', {tab: 'create'}]},
     {id: 'mat-templates', label: 'Manage Templates', to: ['materials', {tab: 'templates'}]},
@@ -1843,6 +1846,7 @@ const NAV_GROUPS = [
   {id: 'settings', label: 'Settings', icon: 'gear', items: [
     {id: 'team', label: 'User Management', to: ['settings', {section: 'team'}]},
     {id: 'content-bank', label: 'Content Bank', to: ['content-bank']},
+    {id: 'brand', label: 'Brand Library', to: ['brand']},
     {id: 'canva', label: 'Canva Integration', to: ['canva']},
     {id: 'settings', label: 'System Settings', to: ['settings']}]},
 ];
@@ -1854,6 +1858,7 @@ function navItemOf(route){
   if (n === 'materials') return 'mat-' + (p.tab || 'library');
   if (n === 'material' || n === 'builder') return n === 'builder' ? 'mat-create' : 'mat-library';
   if (n === 'template-edit') return 'mat-templates';
+  if (n === 'creative') return 'mat-studio';
   if (STORIES_ROUTES.includes(n)) return 'library';
   if (n === 'interview' || n === 'record' || n === 'review') return 'interview';
   if (n === 'insights' || n === 'reports') return 'insights';
@@ -6204,8 +6209,11 @@ function SheetHost({sheet, close}){
 const MAT_HELPERS = {isTest, isCommunity, reportable, externalName, externalEvidence, needsSensitiveCare, scrubName, needsRedaction,
   observerLabel: e => (e.observer ? labelOf(OBSERVERS, e.observer) : ''), whenText: s => fmtEventDate(s.eventDate), sourceLabel: s => sourceLabel(s),
   journalCounts: list => { const r = (list || []).filter(reportable).filter(x => !x.demo); return {stories: r.length, students: studentProfiles(r).length, outcomes: r.reduce((t, x) => t + outcomeCount(x), 0)}; },
+  staffCounts: list => { const r = (list || []).filter(reportable).filter(x => !x.demo); const sp = staffProfiles(r); return {people: sp.length, formerStudents: sp.filter(x => x.info.formerStudent === 'yes').length}; },
   audienceEmphasis: tag => ((byId(AUDIENCES, tag) || {}).emphasis || ''), aiErrorMessage, interviewDrafts: () => ivDrafts().length};
-const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS});
+const BR = createBrandUI({html, useState, useEffect, useMemo, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc});
+const CR = createCreativeUI({html, useState, useEffect, useMemo, useRef, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS});
+const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, Studio: CR.CreativeStudio});
 function AnalyticsView(){
   const {nav} = useApp();
   return html`<div className="view"><div className="ins-top"><div><p className="eyebrow">Impact Insights</p><h1>Program Analytics</h1><p className="muted">Milestones, the student metrics card, themes and evidence across every story.</p></div><button className="btn btn-ghost btn-sm" onClick=${() => nav('reports')}><${Icon} name="file" size=${16} /> Reports and exports</button></div><${InsightsView} embedded=${true} /></div>`;
@@ -6213,7 +6221,7 @@ function AnalyticsView(){
 function initialRoute(){
   let h = '';
   try { h = (location.hash || '').replace('#', ''); } catch (e) {}
-  const ok = ['record', 'library', 'insights', 'followups', 'reports', 'backlog', 'guide', 'materials', 'content-bank', 'canva', 'analytics'];
+  const ok = ['record', 'library', 'insights', 'followups', 'reports', 'backlog', 'guide', 'materials', 'content-bank', 'canva', 'analytics', 'brand'];
   /* back from Canva's sign-in page: #canva=connected (or declined, expired, error) */
   if (/^canva=/.test(h)) return {name: 'canva', params: {result: h.slice(6)}, key: 1};
   return {name: h === 'record' ? 'interview' : (ok.includes(h) ? h : 'home'), params: {}, key: 1};
@@ -6322,6 +6330,16 @@ function App(){
     document.addEventListener('visibilitychange', v);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', v); };
   }, [caps.status]);
+  /* Brand Library and Creative Studio (supabase/brand.sql); 'missing' until that runs */
+  const [brandRaw, setBrandRaw] = useState({state: 'loading'});
+  const reloadBrand = useCallback(async () => {
+    const api = window.__platform && window.__platform.brand;
+    if (!api) { setBrandRaw({state: 'missing'}); return; }
+    try { const [base, creative] = await Promise.all([api.load(), api.creative()]); setBrandRaw(Object.assign({state: 'ready'}, base, {creative})); }
+    catch (e) { setBrandRaw(x => Object.assign({}, x, {state: e && e.missing ? 'missing' : x.state === 'ready' ? 'ready' : 'error'})); }
+  }, []);
+  useEffect(() => { if (caps.status !== 'ready') return; reloadBrand(); const t = setInterval(reloadBrand, 180000); return () => clearInterval(t); }, [caps.status]);
+  const brand = useMemo(() => Object.assign({}, brandRaw, {reload: reloadBrand, api: window.__platform && window.__platform.brand}), [brandRaw]);
   const matModel = useMemo(() => buildModel(matRaw), [matRaw]);
   const mat = useMemo(() => Object.assign({}, matRaw, {model: matModel, reload: reloadMat, api: window.__platform && window.__platform.materials, rev: matRev}), [matRaw, matModel, matRev]);
   useEffect(() => { const r = (route.params || {}).result; if (route.name === 'canva' && r) { showToast(r === 'connected' ? 'Canva is connected.' : r === 'declined' ? 'Canva access was not granted.' : r === 'expired' ? 'The Canva sign-in took too long. Try again.' : "Canva couldn't be connected. Try again."); try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {} } }, []);
@@ -6356,7 +6374,7 @@ function App(){
   const shownStudents = useMemo(() => demoHidden ? students.filter(x => !x.demo) : students, [students, demoHidden]);
   const shownStaff = useMemo(() => demoHidden ? staffPeople.filter(x => !x.demo) : staffPeople, [staffPeople, demoHidden]);
   const ctx = {caps, updateMe, stories: shownStories, testStories, storyById, students: shownStudents, staffPeople: shownStaff, allStaff: staffPeople, subs, subsState, reloadSubs, allStories, allStudents, backlog, backlogLoaded, storiesLoaded, metrics, settings, route, nav, openSheet, closeSheet, showToast, safeWrite,
-    readOnly, role: role || 'user', isAdmin: role === 'admin', mat};
+    readOnly, role: role || 'user', isAdmin: role === 'admin', mat, brand};
   const focus = caps.status === 'ready' && (route.name === 'record' || route.name === 'review' || route.name === 'interview');
   let content;
   if (caps.status === 'loading') content = html`<div className="boot"><div className="boot-mark"></div><p>Opening ABG Impact Journal…</p></div>`;
@@ -6380,6 +6398,8 @@ function App(){
       case 'template-edit': content = html`<${M.TemplateEditor} key=${route.key} params=${p} />`; break;
       case 'content-bank': content = html`<${M.ContentBankView} key=${route.key} params=${p} />`; break;
       case 'canva': content = html`<${M.CanvaView} key=${route.key} />`; break;
+      case 'brand': content = html`<${BR.BrandLibraryView} key=${route.key} params=${p} />`; break;
+      case 'creative': content = html`<${CR.CreativeMaterialView} key=${p.id} id=${p.id} />`; break;
       case 'analytics': content = html`<${AnalyticsView} key=${route.key} />`; break;
       case 'guide': content = html`<${GuideView} key=${route.key} />`; break;
       case 'submissions': content = html`<${SubmissionsView} key=${route.key} tab=${p.tab} />`; break;

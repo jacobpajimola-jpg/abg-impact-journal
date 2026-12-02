@@ -1,0 +1,61 @@
+/* Creative Studio pipeline in the browser: brief → sources → words → composition → PDF / PNG / PowerPoint → checks. */
+import { createTypesetter } from './type.js';
+import { compose, ALL_FACES, FORMATS } from './compose.js';
+import { renderPdf } from './render-pdf.js';
+import { checkMaterial, verifyQrCodes } from './qc.js';
+import { allowedNumbers, buildContent, kindById } from './brief.js';
+import { pdfDoc } from '../materials/engine.js';
+
+const sniff = b => (b[0] === 0x89 && b[1] === 0x50 ? 'png' : b[0] === 0xFF && b[1] === 0xD8 ? 'jpg' : b[0] === 0x52 && b[1] === 0x49 ? 'webp' : 'other');
+async function toPng(bytes){ const bmp = await createImageBitmap(new Blob([bytes])); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); const blob = await new Promise(r => c.toBlob(r, 'image/png')); return new Uint8Array(await blob.arrayBuffer()); }
+/* src: '/brand/...' (built-in graphics), {bucket, path} (private storage), or a data/blob URL */
+export function imageLoader(api){
+  const cache = new Map();
+  return src => {
+    const k = typeof src === 'string' ? src : JSON.stringify(src);
+    if (!cache.has(k)) cache.set(k, (async () => {
+      let bytes;
+      if (typeof src === 'string') { const r = await fetch(src); if (!r.ok) throw new Error('Image not found'); bytes = new Uint8Array(await r.arrayBuffer()); }
+      else if (src && src.bucket === 'brand') bytes = await api.brandFile(src.path);
+      else if (src && src.bucket) bytes = await api.materialFile(src.path);
+      else throw new Error('Unknown image');
+      let type = sniff(bytes);
+      if (type === 'webp' || type === 'other') { bytes = await toPng(bytes); type = 'png'; }
+      return {bytes, type};
+    })());
+    return cache.get(k);
+  };
+}
+
+/* make every file and run every check for one composition */
+export async function produce({content, brief, sel, copy, guide, direction, seed, assetFor, api, assetsById, logoSizes, onStep}){
+  const step = t => onStep && onStep(t);
+  const format = brief.format;
+  step('Laying out the pages…');
+  const ts = await createTypesetter(); await ts.preload(ALL_FACES);
+  const pages = compose(content, {guide, asset: assetFor}, ts, {direction, format, seed, pages: brief.pages || kindById(brief.kind).pages || 1});
+  step('Drawing the document…');
+  const loader = imageLoader(api);
+  const {bytes, laid} = await renderPdf(pages, ts, loader, {title: content.headline, subject: kindById(brief.kind).label});
+  step('Rendering previews…');
+  const pngs = await pdfToPngs(bytes, format);
+  step('Checking accuracy, layout and permissions…');
+  const copyText = Object.entries({Headline: content.headline, Introduction: content.intro, Story: content.story && content.story.body, 'Call to action': content.cta && content.cta.text}).filter(([, v]) => v).concat((content.sections || []).map((s, i) => ['Section ' + (i + 1), s.title + ' ' + s.body]));
+  const allowed = allowedNumbers(sel, brief, [content.period]);
+  const checks = checkMaterial(pages, laid, {format, guide, sel, brief, channel: brief.channel, assets: assetsById, allowed, copyText, logoSizes}).concat(await verifyQrCodes(pages, pngs));
+  return {pages, laid, pdf: bytes, pngs, checks};
+}
+/* PNG of every page: print pages at 150 dpi, social at their pixel size, slides at 1920 wide */
+export async function pdfToPngs(bytes, format){
+  const doc = await pdfDoc(bytes); const out = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i); const v1 = page.getViewport({scale: 1});
+    const scale = format === 'letter' ? 150 / 72 : format === 'slide' ? 1920 / v1.width : 1;
+    const vp = page.getViewport({scale}); const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    await page.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
+    out.push(await new Promise(r => c.toBlob(r, 'image/png')));
+  }
+  await doc.destroy();
+  return out;
+}
+export { buildContent, FORMATS };

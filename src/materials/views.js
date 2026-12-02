@@ -7,7 +7,7 @@ import { createTemplateUI } from './templates.js';
 import { renderFile, renderCanva, pdfThumb, pptxThumb, pptxEngine, materialBytes, download } from './engine.js';
 
 export function createMaterialsUI(ui){
-  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h} = ui;
+  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h, Studio} = ui;
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16); }));
   const useMat = () => useApp().mat;
   const who = email => { const e = String(email || ''); if (!e || e === 'system') return 'ABG'; const n = e.split('@')[0].split(/[._-]/)[0]; return n ? n.charAt(0).toUpperCase() + n.slice(1) : e; };
@@ -44,12 +44,12 @@ export function createMaterialsUI(ui){
     const set = t => nav('materials', {tab: t});
     return html`<div className="view mt-view">
       <div className="mt-head">
-        <header><p className="eyebrow mt-eyebrow">Impact Materials</p><h1>${tab === 'templates' ? 'Manage Templates' : tab === 'create' ? 'AI Material Builder' : tab === 'generated' ? 'Generated Documents' : tab === 'results' ? 'Pilot Results' : 'Impact Materials'}</h1>
-          <p className="muted">${tab === 'results' ? 'How the pilot is going against its three goals: message consistency, time saved, and engagement.' : tab === 'templates' ? "Upload, connect, and organize reusable templates for ABG's impact communications." : tab === 'create' ? "Create materials from ABG's approved stories, data, and your branded templates." : "Create, customize, and reuse materials that communicate ABG's impact."}</p></header>
+        <header><p className="eyebrow mt-eyebrow">Impact Materials</p><h1>${tab === 'templates' ? 'Manage Templates' : tab === 'create' ? 'AI Material Builder' : tab === 'generated' ? 'Generated Documents' : tab === 'results' ? 'Pilot Results' : tab === 'studio' ? 'Creative Studio' : 'Impact Materials'}</h1>
+          <p className="muted">${tab === 'studio' ? 'Describe what you need. The Studio drafts an on-brand, checked material from verified Impact Journal data, approved stories and the Brand Library.' : tab === 'results' ? 'How the pilot is going against its three goals: message consistency, time saved, and engagement.' : tab === 'templates' ? "Upload, connect, and organize reusable templates for ABG's impact communications." : tab === 'create' ? "Create materials from ABG's approved stories, data, and your branded templates." : "Create, customize, and reuse materials that communicate ABG's impact."}</p></header>
         ${isAdmin && mat.state === 'ready' ? html`<div className="mt-head-btns"><button className="btn btn-ghost mt-canva-btn" id="mt-connect-canva" onClick=${() => nav('template-edit', {mode: 'new', kind: 'canva'})}><span className="mt-canva-dot">C</span> Connect Canva Design</button><button className="btn btn-primary" id="mt-upload" onClick=${() => nav('template-edit', {mode: 'new', kind: 'file'})}><${Icon} name="upload" size=${18} /> Upload Template</button></div>` : null}
       </div>
       <div className="mt-tabs" role="tablist" aria-label="Impact Materials">
-        ${[['library', 'Materials Library', 'layers'], ['create', 'Create New Material', 'plus'], ['templates', 'Manage Templates', 'grid'], ['generated', 'Generated Documents', 'file'], ['results', 'Pilot Results', 'chart']].map(([id, label, icon]) => html`<button key=${id} type="button" role="tab" aria-selected=${tab === id} className="mt-tab" onClick=${() => set(id)}><${Icon} name=${icon} size=${20} /><span>${label}</span></button>`)}
+        ${[['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'layers'], ['create', 'Create New Material', 'plus'], ['templates', 'Manage Templates', 'grid'], ['generated', 'Generated Documents', 'file'], ['results', 'Pilot Results', 'chart']].map(([id, label, icon]) => html`<button key=${id} type="button" role="tab" aria-selected=${tab === id} className="mt-tab" onClick=${() => set(id)}><${Icon} name=${icon} size=${20} /><span>${label}</span></button>`)}
       </div>
       ${mat.state === 'missing' ? html`<${SetupNotice} />` : mat.state === 'error' ? html`<p className="error">Couldn't load Impact Materials. Check your connection. <button className="btn btn-quiet btn-sm" onClick=${mat.reload}>Try again</button></p>`
         : mat.state !== 'ready' ? html`<div className="skeleton mt-skel"></div>`
@@ -57,6 +57,7 @@ export function createMaterialsUI(ui){
         : tab === 'create' ? html`<${BuilderView} params=${p} embedded=${true} />`
         : tab === 'generated' ? html`<${GeneratedDocs} />`
         : tab === 'results' ? html`<${PilotResults} />`
+        : tab === 'studio' && Studio ? html`<${Studio} params=${p} />`
         : html`<${Library} />`}
     </div>`;
   }
