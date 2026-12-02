@@ -2019,17 +2019,17 @@ function PageTabs({tabs, value, onChange, label}){
   return html`<div className="page-tabs" role="tablist" aria-label=${label}>${tabs.map(t => html`<button key=${t.id} type="button" role="tab" aria-selected=${value === t.id} className="page-tab" onClick=${() => onChange(t.id)}>${t.label}${t.badge ? html`<span className="count">${t.badge}</span>` : null}</button>`)}</div>`;
 }
 function StoriesView({tab: initial}){
-  const {stories, backlog} = useApp();
+  const {stories, backlog, nav, readOnly} = useApp();
   const [tab, setTab] = useState(initial || 'stories');
   const due = countDue(stories);
   const waiting = backlog.filter(b => b.status === 'waiting').length;
-  return html`<div className="view">
-    <header className="page-head"><h1>Story Library</h1></header>
-    <${PageTabs} label="Stories" value=${tab} onChange=${setTab} tabs=${[
-      {id: 'stories', label: 'All stories', badge: stories.length || null},
-      {id: 'list', label: 'Student list', badge: waiting || null},
-      {id: 'followups', label: 'Follow-ups', badge: due || null},
-    ]} />
+  const tabs = [['stories', 'All Stories', '(' + stories.length + ')'], ['list', 'Students', waiting || null], ['followups', 'Follow-ups', due || null]];
+  return html`<div className="view lib-page">
+    <div className="mt-head lib-head">
+      <header><h1>Story Library</h1><p className="muted">Discover and manage the stories behind ABG's impact.</p></header>
+      ${!readOnly ? html`<div className="mt-head-btns"><button className="btn btn-primary" id="lib-capture" onClick=${() => nav('interview')}><${Icon} name="plus" size=${18} /> Capture a Story</button></div>` : null}
+    </div>
+    <div className="lib-tabs" role="tablist" aria-label="Story Library">${tabs.map(([id, label, n]) => html`<button key=${id} type="button" role="tab" id=${'lib-tab-' + id} aria-selected=${tab === id} className="lib-tab" onClick=${() => setTab(id)}>${label}${n ? html` <span className=${id === 'stories' ? 'lib-tab-n' : 'lib-tab-badge'}>${n}</span>` : null}</button>`)}</div>
     ${tab === 'list' ? html`<${BacklogView} embedded=${true} />` : tab === 'followups' ? html`<${FollowupsView} embedded=${true} />` : html`<${LibraryView} embedded=${true} />`}
   </div>`;
 }
@@ -2447,40 +2447,78 @@ function DashboardView({tab: initial}){
 }
 
 /* ================= story card ================= */
-function StoryCard({story, why}){
+/* each card has one accent from the ABG palette, used for its avatar and outcome tags */
+const CARD_TONES = ['teal', 'purple', 'blue', 'orange'];
+function cardTone(story){ let h = 0; String(story.id || '').split('').forEach(c => { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return CARD_TONES[h % CARD_TONES.length]; }
+function storyPerson(story){
+  return asStr(story.alias) || (isStaffStory(story) ? asStr((staffVal(story, 'role') || {}).value || (story.staffInfo || {}).role) : '') || 'Unnamed';
+}
+function storyKind(story){
+  if (isFormerStudent(story)) return 'Former student, now staff';
+  const t = storyTypeOf(story);
+  return t === 'staff' ? 'Staff impact' : t === 'student' ? 'Student impact' : 'General story';
+}
+/* a participant photo is shown only when the story records one with permission to use it */
+function storyPhoto(story){ return story.photo && story.photoApproved === true ? story.photo : ''; }
+/* outcome tags: key staff signals for staff stories, otherwise the story's themes */
+function storyTags(story){
+  if (isStaffStory(story)) {
+    const card = Object.fromEntries(STAFF_FIELDS.filter(f => staffVal(story, f.id)).map(f => [f.id, Object.assign({storyId: story.id}, staffVal(story, f.id))]));
+    const sig = STAFF_SIGNALS.filter(g => ['paid', 'advanced', 'mentoring', 'otherJob', 'leadership', 'skills'].includes(g.id)).filter(g => staffSignal({card, stories: [story], latest: story}, g).hit).map(g => g.label);
+    if (sig.length) return sig;
+  }
+  return (story.themes || []).map(t => labelOf(THEMES, t));
+}
+/* up to `max` tags, as many as fit on one line of a card (by length); the rest become +N */
+function fitTags(tags, max, room){
+  const out = []; let used = 0;
+  for (const t of tags) { if (out.length >= max || (out.length && used + t.length > room)) break; out.push(t); used += t.length + 3; }
+  return out;
+}
+const SHORT_STATUS = {draft: 'Draft', internal: 'Internal', needs_verification: 'Needs verification', approved: 'Approved'};
+function StoryStatus({story}){
+  if (isCommunity(story) && isWithdrawn(story)) return html`<span className="sc-status st-bad">Withdrawn</span>`;
+  const s = story.status || 'draft';
+  return html`<span className=${'sc-status st-' + s} title=${(byId(STATUSES, s) || {}).label || ''}>${SHORT_STATUS[s] || 'Draft'}</span>`;
+}
+function storyMarks(story){ return [story.demo ? 'Demo' : '', isTest(story) ? 'Test' : '', isCommunity(story) && !isWithdrawn(story) ? 'Community' : ''].filter(Boolean); }
+function useOpenStory(story){
   const {nav} = useApp();
-  const ec = evidenceCounts(story);
-  const updates = Math.max(0, (story.entryCount || 1) - 1);
-  const ev = fmtEventDate(story.eventDate);
-  const role = isStaffStory(story) ? ((staffVal(story, 'role') || {}).value || (story.staffInfo || {}).role || '') : '';
-  const meta = [role, ev ? ev + (story.eventDate && story.eventDate.approximate ? ' (approx.)' : '') : '', story.program].filter(Boolean).join(' · ');
-  const auds = (story.audiences || []).slice(0, 3).map(a => (byId(AUDIENCES, a) || {}).short || a);
-  const keyOutcomes = isStaffStory(story) ? STAFF_SIGNALS.filter(g => ['paid', 'advanced', 'mentoring', 'otherJob', 'leadership', 'skills'].includes(g.id)).filter(g => staffSignal({card: Object.fromEntries(STAFF_FIELDS.filter(f => staffVal(story, f.id)).map(f => [f.id, Object.assign({storyId: story.id}, staffVal(story, f.id))])), stories: [story], latest: story}, g).hit).slice(0, 3) : [];
   const open = () => nav('story', {id: story.id});
-  return html`<div className="card story-card" role="button" tabIndex="0" onClick=${open} onKeyDown=${e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }}>
-    <div className="sc-top">
-      ${story.demo ? html`<${DemoPill} />` : null}
-      <${TypePill} story=${story} />
-      ${isTest(story) ? html`<${TestPill} />` : null}
-      ${isCommunity(story) ? html`<${Pill} tone=${!isWithdrawn(story) ? 'purple' : 'bad'}>${!isWithdrawn(story) ? 'Community · ' + sourceLabel(story) : 'Withdrawn by contributor'}<//>` : null}
-      <${StatusPill} status=${story.status} />
-      ${story.period === 'past' ? html`<${Pill} tone="orange">Historical<//>` : null}
-      ${updates > 0 ? html`<${Pill} tone="blue">${updates} update${updates > 1 ? 's' : ''}<//>` : null}
+  return {open, onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }};
+}
+function StoryCard({story, why}){
+  const {open, onKeyDown} = useOpenStory(story);
+  const tone = cardTone(story); const name = storyPerson(story);
+  const tags = storyTags(story); const vis = fitTags(tags, 3, 34); const extra = tags.length - vis.length;
+  const n = (story.evidence || []).length;
+  const marks = storyMarks(story);
+  return html`<article className=${'story-card sc2 acc-' + tone} role="link" tabIndex="0" aria-label=${(story.title || 'Untitled story') + ', ' + name} onClick=${open} onKeyDown=${onKeyDown}>
+    <div className="sc-head">
+      <${Avatar} name=${name} photo=${storyPhoto(story)} />
+      <span className="sc-who"><span className="sc-name"><strong>${name}</strong>${marks.map(m => html`<span className="sc-mark" key=${m}>${m}</span>`)}</span><small>${storyKind(story)}</small></span>
+      <${StoryStatus} story=${story} />
     </div>
-    ${story.alias ? html`<p className="eyebrow">${story.alias}</p>` : null}
-    <h3>${story.title || 'Untitled story'}</h3>
-    ${meta ? html`<p className="small muted">${meta}</p>` : null}
-    ${story.summary ? html`<p className="clamp">${story.summary}</p>` : html`<p className="small muted">Not analyzed yet.</p>`}
-    ${why ? html`<p className="why small"><${Icon} name="spark" size=${16} /> <span>${why}</span></p>` : null}
-    ${keyOutcomes.length ? html`<div className="chips">${keyOutcomes.map(g => html`<span className="chip static small chip-staff" key=${g.id}>${g.label}</span>`)}</div>`
-      : (story.themes || []).length > 0 ? html`<div className="chips">${story.themes.slice(0, 3).map(t => html`<span className="chip static small" key=${t}>${labelOf(THEMES, t)}</span>`)}</div>` : null}
-    ${auds.length ? html`<p className="small muted">Useful for ${auds.join(', ')}</p>` : null}
-    <div className="sc-foot small muted tnum">
-      <span>Updated ${fmtDate(story.updatedAt || story.createdAt)}</span>
-      <span>${(story.evidence || []).length} evidence${ec.verified ? ' · ' + ec.verified + ' verified' : ''}</span>
-      ${(story.materials || []).length ? html`<span>${story.materials.length} supporting material${story.materials.length > 1 ? 's' : ''}</span>` : null}
-    </div>
-  </div>`;
+    <h3 className="sc-title">${story.title || 'Untitled story'}</h3>
+    <p className="sc-sum">${story.summary || html`<span className="muted">Not analyzed yet.</span>`}</p>
+    ${tags.length ? html`<div className="sc-tags">${vis.map(t => html`<span className="sc-tag" key=${t}>${t}</span>`)}${extra > 0 ? html`<span className="sc-tag sc-more" title=${tags.slice(vis.length).join(', ')}>+${extra}</span>` : null}</div>` : null}
+    ${why ? html`<p className="sc-why"><${Icon} name="spark" size=${15} /><span>${why}</span></p>` : null}
+    <div className="sc-foot tnum"><span className="sc-ev"><${Icon} name="file" size=${15} /> ${n} evidence item${n === 1 ? '' : 's'}</span><span className="sc-date" title="Last updated"><span aria-hidden="true">·</span> <span className="sr-only">Updated </span>${fmtDate(story.updatedAt || story.createdAt)}</span><${Icon} name="arrow" size=${17} /></div>
+  </article>`;
+}
+function StoryRow({story, why}){
+  const {open, onKeyDown} = useOpenStory(story);
+  const tone = cardTone(story); const name = storyPerson(story);
+  const tags = storyTags(story); const n = (story.evidence || []).length;
+  return html`<div className=${'story-row acc-' + tone} role="listitem"><div className="sr-inner" role="link" tabIndex="0" aria-label=${(story.title || 'Untitled story') + ', ' + name} onClick=${open} onKeyDown=${onKeyDown}>
+    <${Avatar} name=${name} photo=${storyPhoto(story)} />
+    <span className="sr-who"><span className="sc-name"><strong>${name}</strong>${storyMarks(story).map(m => html`<span className="sc-mark" key=${m}>${m}</span>`)}</span><small>${storyKind(story)}</small></span>
+    <span className="sr-main"><strong>${story.title || 'Untitled story'}</strong><small>${why ? html`<span className="sr-why"><${Icon} name="spark" size=${13} /> ${why}</span>` : story.summary || 'Not analyzed yet.'}</small></span>
+    <span className="sr-tags">${fitTags(tags, 2, 26).map(t => html`<span className="sc-tag" key=${t}>${t}</span>`)}${tags.length > fitTags(tags, 2, 26).length ? html`<span className="sc-tag sc-more" title=${tags.slice(fitTags(tags, 2, 26).length).join(', ')}>+${tags.length - fitTags(tags, 2, 26).length}</span>` : null}</span>
+    <${StoryStatus} story=${story} />
+    <span className="sr-meta tnum"><span>${n} evidence</span><span>${fmtDate(story.updatedAt || story.createdAt)}</span></span>
+    <${Icon} name="chev" size=${18} />
+  </div></div>`;
 }
 
 /* ================= home ================= */
@@ -5407,43 +5445,69 @@ function sortStories(list, sort){
   else a.sort((x, y) => (y.createdAt || '').localeCompare(x.createdAt || ''));
   return a;
 }
-function FilterSheet({initial, programs, communities, students, onApply, close}){
-  const [f, setF] = useState(Object.assign({}, initial));
+/* ---------- Story Library: one toolbar (search + Ask AI, type, status, More filters, view), curated cards ---------- */
+const LIB_TYPE_OPTS = [['', 'All story types'], ['student', 'Student impact'], ['staff', 'Staff impact'], ['former', 'Former students, now staff']];
+const LIB_STATUS_OPTS = [['', 'Any status'], ['draft', 'Draft'], ['internal', 'Internal use only'], ['needs_verification', 'Needs verification'], ['approved', 'Approved']];
+const LIB_SORTS = [['updated', 'Recently updated'], ['recorded', 'Newest recorded'], ['event_new', 'Event date, newest'], ['event_old', 'Event date, oldest']];
+const LIB_PAGE = 48;
+/* the secondary filters, shown in the More filters panel; each [key, label, options] */
+function libMoreFields({programs, communities, students, hasTest}){
+  return [
+    ['source', 'Source', [['internal', 'Internal interviews'], ['community', 'Community submissions']].concat(hasTest ? [['test', 'Test (Preview Mode)']] : [])],
+    ['evidence', 'Measurable evidence', [['measurable', 'Has measurable evidence'], ['verified', 'Has verified numbers']]],
+    ['period', 'Historical or recent', [['past', 'Historical'], ['recent', 'Recent'], ['ongoing', 'Ongoing (has updates)'], ['longterm', 'Long-term (followed over time)']]],
+    ['horizon', 'Impact', [['short', 'Short-term impact'], ['long', 'Long-term impact']]],
+    ['need', 'Follow-up', [['yes', 'Needs follow-up or information']]],
+    ['review', 'Contributor consent', [['withdrawn', 'Withdrawn by contributor']]],
+    ['category', 'Impact category', CATEGORIES.map(c => [c.id, c.label])],
+    ['theme', 'Theme', THEMES.map(c => [c.id, c.label])],
+    ['audience', 'Useful for', AUDIENCES.map(c => [c.id, c.label])],
+    ['evclass', 'Evidence classification', EVIDENCE_CLASSES.map(c => [c.id, c.label])],
+    ['contributor', 'Contributor relationship', CONTRIBUTOR_TYPES.map(c => [c.id, c.label])],
+    ['program', 'Program', programs.map(p => [p, p])],
+    ['community', 'School or community', communities.map(p => [p, p])],
+    ['student', 'Student', students.slice().sort((a, b) => a.firstName.localeCompare(b.firstName)).map(x => [x.id, x.firstName + (x.note ? ' (' + x.note + ')' : '')])],
+  ];
+}
+function MoreFilters({f, setF, fields, close}){
   const set = (k, v) => setF(x => Object.assign({}, x, {[k]: v}));
-  const sel = (id, label, key, opts) => html`<${Field} label=${label}><select id=${id} className="select" value=${f[key] || ''} onChange=${e => set(key, e.target.value)}><option value="">Any</option>${opts.map(o => html`<option key=${o[0]} value=${o[0]}>${o[1]}</option>`)}</select><//>`;
-  return html`<div className="view" style=${{gap: '12px'}}>
-    <${SheetHead} title="Filter stories" close=${close} />
-    <div className="row">${sel('fl-contrib', 'Contributor relationship', 'contributor', CONTRIBUTOR_TYPES.map(c => [c.id, c.label]))}${sel('fl-evclass', 'Evidence classification', 'evclass', EVIDENCE_CLASSES.map(c => [c.id, c.label]))}</div>
-    <div className="row">${sel('fl-status', 'Review status', 'status', STATUSES.map(s => [s.id, s.label]))}${sel('fl-period', 'Historical or recent', 'period', [['past', 'Historical'], ['recent', 'Recent'], ['ongoing', 'Ongoing (has updates)']])}</div>
-    <div className="row">${sel('fl-student', 'Student first name', 'student', students.slice().sort((a, b) => a.firstName.localeCompare(b.firstName)).map(x => [x.id, x.firstName + (x.note ? ' (' + x.note + ')' : '')]))}${sel('fl-horizon', 'Impact', 'horizon', [['short', 'Short-term impact'], ['long', 'Long-term impact']])}</div>
-    <div className="row">${sel('fl-cat', 'Impact category', 'category', CATEGORIES.map(c => [c.id, c.label]))}${sel('fl-theme', 'Theme', 'theme', THEMES.map(c => [c.id, c.label]))}</div>
-    <div className="row">${sel('fl-aud', 'Useful for', 'audience', AUDIENCES.map(c => [c.id, c.label]))}${sel('fl-ev', 'Evidence', 'evidence', [['measurable', 'Has measurable evidence'], ['verified', 'Has verified numbers']])}</div>
-    <div className="row">${sel('fl-prog', 'Program', 'program', programs.map(p => [p, p]))}${sel('fl-comm', 'School or community', 'community', communities.map(p => [p, p]))}</div>
-    <div className="row">
-      <${Field} label="From year"><input id="fl-from" className="input" inputMode="numeric" placeholder="e.g. 2015" value=${f.from || ''} onChange=${e => set('from', e.target.value.replace(/\D/g, '').slice(0, 4))} /><//>
-      <${Field} label="To year"><input id="fl-to" className="input" inputMode="numeric" placeholder="e.g. 2026" value=${f.to || ''} onChange=${e => set('to', e.target.value.replace(/\D/g, '').slice(0, 4))} /><//>
+  const n = fields.filter(([k]) => f[k]).length + (f.from ? 1 : 0) + (f.to ? 1 : 0);
+  return html`<section className="lib-more" id="lib-more" aria-label="More filters">
+    <div className="lib-more-grid">
+      ${fields.map(([k, label, opts]) => html`<label className="lib-more-field" key=${k}><span>${label}</span><select id=${'fl-' + k} className="select select-sm" value=${f[k] || ''} onChange=${e => set(k, e.target.value)}><option value="">Any</option>${opts.map(o => html`<option key=${o[0]} value=${o[0]}>${o[1]}</option>`)}</select></label>`)}
+      <div className="lib-more-field"><span>Year</span><div className="lib-years"><input id="fl-from" className="input input-sm" inputMode="numeric" aria-label="From year" placeholder="From" value=${f.from || ''} onChange=${e => set('from', e.target.value.replace(/\D/g, '').slice(0, 4))} /><span aria-hidden="true">–</span><input id="fl-to" className="input input-sm" inputMode="numeric" aria-label="To year" placeholder="To" value=${f.to || ''} onChange=${e => set('to', e.target.value.replace(/\D/g, '').slice(0, 4))} /></div></div>
     </div>
-    <label className="check"><input id="fl-need" type="checkbox" checked=${f.need === 'yes'} onChange=${e => set('need', e.target.checked ? 'yes' : '')} /> Only stories that need follow-up or information</label>
-    <div className="row-btns end"><button className="btn btn-ghost" onClick=${() => setF({})}>Clear all</button><button className="btn btn-primary" onClick=${() => { onApply(f); close(); }}>Show stories</button></div>
-  </div>`;
+    <div className="lib-more-foot"><button type="button" className="btn btn-quiet btn-sm" disabled=${!n} onClick=${() => setF(x => ({type: x.type, former: x.former, status: x.status}))}>Clear these filters</button><button type="button" className="btn btn-ghost btn-sm" id="lib-more-done" onClick=${close}>Done</button></div>
+  </section>`;
 }
 function LibraryView({embedded}){
-  const {caps, stories: realStories, testStories, students, storiesLoaded, settings, nav, openSheet, readOnly} = useApp();
+  const {caps, stories: realStories, testStories, students, storiesLoaded, settings, nav, readOnly} = useApp();
   const [q, setQ] = useState('');
   const [f, setF] = useState(() => { try { return JSON.parse(lsGet('abg-lib-f') || '{}') || {}; } catch (e) { return {}; } });
-  const [sort, setSort] = useState(() => lsGet('abg-lib-sort') || 'recorded');
+  const [sort, setSort] = useState(() => lsGet('abg-lib-sort') || 'updated');
+  const [view, setView] = useState(() => lsGet('abg-lib-view') === 'list' ? 'list' : 'grid');
+  const [more, setMore] = useState(false);
+  const [shown, setShown] = useState(LIB_PAGE);
   const [ai, setAi] = useState(null);
   const ctlRef = useRef(null);
-  useEffect(() => { lsSet('abg-lib-f', JSON.stringify(f)); }, [f]);
+  useEffect(() => { lsSet('abg-lib-f', JSON.stringify(f)); setShown(LIB_PAGE); }, [f]);
   useEffect(() => { lsSet('abg-lib-sort', sort); }, [sort]);
+  useEffect(() => { lsSet('abg-lib-view', view); }, [view]);
+  useEffect(() => { setShown(LIB_PAGE); }, [q, sort]);
   /* Preview Mode test stories only appear under the Test source filter */
   const stories = f.source === 'test' ? (testStories || []) : realStories;
   useEffect(() => () => { if (ctlRef.current) ctlRef.current.abort(); }, []);
   const programs = uniq((settings.programs || []).concat(stories.map(s => s.program)));
   const communities = uniq((settings.communities || []).concat(stories.map(s => s.community)));
+  const fields = libMoreFields({programs, communities, students, hasTest: (testStories || []).length > 0 || f.source === 'test'});
   const list = useMemo(() => sortStories(applyFilters(stories, f, q), sort), [stories, f, q, sort]);
-  const active = Object.keys(f).filter(k => f[k] && k !== 'type' && k !== 'former' && k !== 'source').length;
-  const quick = [['status', 'approved', 'Approved'], ['need', 'yes', 'Needs follow-up'], ['evidence', 'measurable', 'Has measurable evidence'], ['period', 'ongoing', 'Ongoing'], ['period', 'past', 'Historical'], ['horizon', 'long', 'Long-term impact']];
+  const typeVal = f.type === 'staff' && f.former === 'yes' ? 'former' : (f.type || '');
+  const setType = v => setF(x => Object.assign({}, x, v === 'former' ? {type: 'staff', former: 'yes'} : {type: v, former: ''}));
+  /* the secondary filters in use, shown as removable chips so nothing is hidden */
+  const activeMore = fields.filter(([k]) => f[k]).map(([k, label, opts]) => ({k, text: label + ': ' + ((opts.find(o => o[0] === f[k]) || [])[1] || f[k])}))
+    .concat(f.from || f.to ? [{k: 'years', text: 'Year: ' + (f.from || '…') + '–' + (f.to || '…')}] : []);
+  const dropMore = k => setF(x => { const y = Object.assign({}, x); if (k === 'years') { delete y.from; delete y.to; } else delete y[k]; return y; });
+  const anyFilter = !!(typeVal || f.status || activeMore.length || asStr(q));
   async function ask(){
     if (!asStr(q) || !caps.sample) return;
     if (ctlRef.current) ctlRef.current.abort();
@@ -5459,35 +5523,44 @@ function LibraryView({embedded}){
     }
     ctlRef.current = null;
   }
-  return html`<div className="view library">
-    ${embedded ? null : html`<header className="page-head"><h1>Story Library</h1><p className="muted">${realStories.length} ${realStories.length === 1 ? 'story' : 'stories'} from every period of ABG's work.</p></header>`}
-    <form className="search" role="search" onSubmit=${e => { e.preventDefault(); ask(); }}>
-      <div className="search-box"><${Icon} name="search" size=${18} /><input id="lib-search" className="search-input" type="search" aria-label="Search stories" placeholder="Search, or ask: staff who were once ABG students" value=${q} onChange=${e => { setQ(e.target.value); if (ai) setAi(null); }} /></div>
-      ${caps.sample ? html`<button type="submit" className="btn btn-ghost" disabled=${!asStr(q) || !stories.length}><${Icon} name="spark" size=${18} /> Ask Claude</button>` : null}
+  const closeAi = () => { if (ctlRef.current) ctlRef.current.abort(); setAi(null); };
+  const collection = (items, why) => view === 'list'
+    ? html`<div className="lib-list" role="list">${items.map(s => html`<${StoryRow} key=${s.id} story=${s} why=${why && why[s.id]} />`)}</div>`
+    : html`<div className="lib-grid">${items.map(s => html`<${StoryCard} key=${s.id} story=${s} why=${why && why[s.id]} />`)}${!why && !anyFilter && !readOnly && items.length === list.length ? html`<button type="button" className="lib-add" onClick=${() => nav('interview')}><${Icon} name="openbook" size=${30} /><strong>Capture another story</strong><span>Document a meaningful experience.</span></button>` : null}</div>`;
+  return html`<div className="library lib2">
+    ${embedded ? null : html`<header className="page-head"><h1>Story Library</h1></header>`}
+    <form className="lib-search" role="search" onSubmit=${e => { e.preventDefault(); ask(); }}>
+      <div className="search-box"><${Icon} name="search" size=${18} /><input id="lib-search" className="search-input" type="search" aria-label="Search stories" placeholder="Search or ask a question…" value=${q} onChange=${e => { setQ(e.target.value); if (ai) setAi(null); }} /></div>
+      ${caps.sample ? html`<button type="submit" id="lib-ask" className="btn btn-ghost lib-ask" disabled=${!asStr(q) || !stories.length} title="Find stories by meaning with AI" aria-label="Ask AI"><${Icon} name="spark" size=${18} /> <span className="lib-ask-t">Ask AI</span></button>` : null}
     </form>
-    <div className="type-filter">
-      <div className="seg" role="group" aria-label="Story type">${[['', 'All stories'], ['student', 'Student Impact'], ['staff', 'Staff Impact']].map(([v, l]) => html`<button type="button" key=${v || 'all'} id=${'lt-' + (v || 'all')} className="seg-btn" aria-pressed=${(f.type || '') === v} onClick=${() => setF(x => Object.assign({}, x, {type: v, former: v === 'staff' ? x.former : ''}))}>${l}<span className="seg-n tnum">${v ? stories.filter(s => storyTypeOf(s) === v).length : stories.length}</span></button>`)}</div>
-      <div className="seg" role="group" aria-label="Source">${[['', 'All sources'], ['internal', 'Internal interviews'], ['community', 'Community submissions']].concat((testStories || []).length || f.source === 'test' ? [['test', 'Test (Preview Mode)']] : []).map(([v, l]) => html`<button type="button" key=${v || 'all'} id=${'ls-' + (v || 'all')} className="seg-btn" aria-pressed=${(f.source || '') === v} onClick=${() => setF(x => Object.assign({}, x, {source: v}))}>${l}<span className="seg-n tnum">${v ? stories.filter(s => (v === 'community') === isCommunity(s)).length : stories.length}</span></button>`)}</div>
-      ${f.type === 'staff' ? html`<button type="button" id="lt-former" className="chip chip-path" aria-pressed=${f.former === 'yes'} onClick=${() => setF(x => Object.assign({}, x, {former: x.former === 'yes' ? '' : 'yes'}))}>Former ABG students (Student → Staff) <span className="tnum">${stories.filter(isFormerStudent).length}</span></button>` : null}
+    <div className="lib-toolbar">
+      <div className="lib-tools">
+        <select id="sl-type" className=${'select select-sm lib-dd' + (typeVal ? ' on' : '')} aria-label="Story type" value=${typeVal} onChange=${e => setType(e.target.value)}>${LIB_TYPE_OPTS.map(o => html`<option key=${o[0]} value=${o[0]}>${o[0] ? o[1] : 'Story type'}</option>`)}</select>
+        <select id="sl-status" className=${'select select-sm lib-dd' + (f.status ? ' on' : '')} aria-label="Status" value=${f.status || ''} onChange=${e => setF(x => Object.assign({}, x, {status: e.target.value}))}>${LIB_STATUS_OPTS.map(o => html`<option key=${o[0]} value=${o[0]}>${o[0] ? o[1] : 'Status'}</option>`)}</select>
+        <button type="button" id="lib-more-btn" className=${'btn btn-ghost btn-sm lib-morebtn' + (activeMore.length ? ' on' : '')} aria-expanded=${more} aria-controls="lib-more" aria-label="More filters" onClick=${() => setMore(m => !m)}><${Icon} name="filter" size=${16} /> <span className="lib-more-t">More filters</span>${activeMore.length ? html` <span className="lib-n">${activeMore.length}</span>` : null}</button>
+      </div>
+      <div className="lib-view" role="group" aria-label="Layout">
+        <button type="button" id="lib-view-grid" className="icon-btn" aria-label="Grid view" aria-pressed=${view === 'grid'} onClick=${() => setView('grid')}><${Icon} name="grid" size=${19} /></button>
+        <button type="button" id="lib-view-list" className="icon-btn" aria-label="Compact list view" aria-pressed=${view === 'list'} onClick=${() => setView('list')}><${Icon} name="list" size=${19} /></button>
+      </div>
     </div>
-    <div className="filter-row">
-      <div className="chip-scroll">${quick.map(c => html`<button type="button" key=${c[0] + c[1]} className="chip" aria-pressed=${f[c[0]] === c[1]} onClick=${() => setF(x => Object.assign({}, x, {[c[0]]: x[c[0]] === c[1] ? '' : c[1]}))}>${c[2]}</button>`)}</div>
-      <button className="btn btn-ghost btn-sm" onClick=${() => openSheet(close => html`<${FilterSheet} initial=${f} programs=${programs} communities=${communities} students=${students} onApply=${setF} close=${close} />`)}><${Icon} name="filter" size=${16} /> Filters${active ? ' (' + active + ')' : ''}</button>
-      <select id="lib-sort" className="select select-sm" aria-label="Sort stories" value=${sort} onChange=${e => setSort(e.target.value)}>
-        <option value="recorded">Newest recorded</option><option value="updated">Recently updated</option><option value="event_new">Event date, newest</option><option value="event_old">Event date, oldest</option>
-      </select>
-    </div>
-    ${ai ? html`<div className="view" style=${{gap: '12px'}}>
-      <div className="ai-head"><span className="small"><strong>Claude's matches</strong> for "${ai.query}"</span><button className="btn btn-quiet btn-sm" onClick=${() => { if (ctlRef.current) ctlRef.current.abort(); setAi(null); }}>Back to all stories</button></div>
-      ${ai.loading ? html`<div className="grid"><div className="skeleton"></div><div className="skeleton"></div></div>`
+    ${more ? html`<${MoreFilters} f=${f} setF=${setF} fields=${fields} close=${() => setMore(false)} />` : null}
+    ${!more && activeMore.length ? html`<div className="lib-active">${activeMore.map(a => html`<span className="chip static small removable" key=${a.k}>${a.text}<button type="button" aria-label=${'Remove ' + a.text} onClick=${() => dropMore(a.k)}><${Icon} name="close" size=${14} /></button></span>`)}<button type="button" className="link-btn small" onClick=${() => setF(x => ({type: x.type, former: x.former, status: x.status}))}>Clear</button></div>` : null}
+    ${ai ? html`<section className="lib-ai" aria-live="polite">
+      <div className="lib-ai-head"><span className="lib-ai-badge"><${Icon} name="spark" size=${16} /> AI suggestions</span><span className="lib-ai-q">for “${ai.query}”</span><button type="button" className="btn btn-quiet btn-sm" id="lib-ai-close" onClick=${closeAi}>Back to all stories</button></div>
+      <p className="lib-ai-note">Chosen by AI from the stories in the library, with the reason for each. Open a story to check it before using it.</p>
+      ${ai.loading ? html`<div className="lib-grid"><div className="skeleton"></div><div className="skeleton"></div></div>`
         : ai.error ? html`<p className="error">${ai.error}</p>`
         : ai.results.length === 0 ? html`<p className="empty-note">No stories match that request.</p>`
-        : html`<div className="grid">${ai.results.map(r => { const s = stories.find(x => x.id === r.id); return s ? html`<${StoryCard} key=${s.id} story=${s} why=${r.why} />` : null; })}</div>`}
-    </div>`
-    : !storiesLoaded ? html`<div className="grid"><div className="skeleton"></div><div className="skeleton"></div></div>`
-    : stories.length === 0 ? html`<div className="empty"><h3>The library is empty</h3><p className="muted">Recorded stories land here as cards you can search and filter by program, school, theme, or audience.</p>${!readOnly ? html`<button className="btn btn-primary" onClick=${() => nav('record')}><${Icon} name="mic" size=${18} /> Record a story</button>` : null}</div>`
-    : list.length === 0 ? html`<div className="empty"><h3>No stories match</h3><p className="muted">Try fewer filters or a different search.${caps.sample && asStr(q) ? ' To search by meaning instead of exact words, press Ask Claude.' : ''}</p><button className="btn btn-ghost" onClick=${() => { setF({}); setQ(''); }}>Clear search and filters</button></div>`
-    : html`<p className="small muted tnum">Showing ${list.length} of ${stories.length}</p><div className="grid">${list.map(s => html`<${StoryCard} key=${s.id} story=${s} />`)}</div>`}
+        : collection(ai.results.map(r => stories.find(x => x.id === r.id)).filter(Boolean), Object.fromEntries(ai.results.map(r => [r.id, r.why])))}
+    </section>`
+    : !storiesLoaded ? html`<div className="lib-grid"><div className="skeleton"></div><div className="skeleton"></div></div>`
+    : stories.length === 0 ? html`<div className="empty"><h3>The library is empty</h3><p className="muted">Captured stories appear here as cards you can search and filter by program, school, theme or audience.</p>${!readOnly ? html`<button className="btn btn-primary" onClick=${() => nav('interview')}><${Icon} name="plus" size=${18} /> Capture a Story</button>` : null}</div>`
+    : list.length === 0 ? html`<div className="empty"><h3>No stories match</h3><p className="muted">Try fewer filters or a different search.${caps.sample && asStr(q) ? ' To search by meaning instead of exact words, press Ask AI.' : ''}</p><button className="btn btn-ghost" onClick=${() => { setF({}); setQ(''); }}>Clear search and filters</button></div>`
+    : html`<div className="lib-count"><span className="tnum">${list.length === stories.length ? list.length + (list.length === 1 ? ' story' : ' stories') : list.length + ' of ' + stories.length + ' stories'}</span>
+        <label className="lib-sort"><span className="sr-only">Sort stories</span><select id="lib-sort" className="select select-sm" value=${sort} onChange=${e => setSort(e.target.value)}>${LIB_SORTS.map(o => html`<option key=${o[0]} value=${o[0]}>${o[1]}</option>`)}</select></label></div>
+      ${collection(list.slice(0, shown))}
+      ${list.length > shown ? html`<div className="lib-moreload"><button type="button" className="btn btn-ghost" id="lib-show-more" onClick=${() => setShown(n => n + LIB_PAGE)}>Show more stories (${list.length - shown} more)</button></div>` : null}`}
   </div>`;
 }
 
