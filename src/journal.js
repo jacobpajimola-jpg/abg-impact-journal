@@ -4,6 +4,7 @@ import { PALETTE_ART, PALETTE_ART_VIEWBOX } from './ui/art.js';
 import { createMaterialsUI } from './materials/views.js';
 import { createBrandUI } from './brand/views.js';
 import { createCreativeUI } from './creative/views.js';
+import { kindById } from './creative/brief.js';
 import { buildModel } from './materials/model.js';
 import { CATEGORIES, THEMES, AUDIENCES, DOMAIN_GROUPS, DOMAINS, STAFF_DOMAINS, OBSERVERS, LINK_TYPES, METRIC_FIELDS, METRIC_STATUS, STORY_TYPES, STAFF_STATUS, EMPLOYMENT_TYPES, FORMER_STUDENT, STAFF_FIELDS, STAFF_STAGES, JOURNEY_STAGES, ABG_CONTEXT, INTERVIEW_STAGES, LISTEN_FOR, STAFF_LISTEN_FOR, ANALYSIS_SHAPE, STAFF_ANALYSIS_SHAPE, RELATIONSHIPS, SUBJECTS, communityAnalysisPrompt, communityContextText } from './core/shared.js';
 (function(){
@@ -1672,6 +1673,11 @@ const REDUCED = (() => { try { return window.matchMedia('(prefers-reduced-motion
 
 /* ================= icons ================= */
 const ICONS = {
+  bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>',
+  heart: '<path d="M12 20.5s-7.4-4.6-9.3-9.4A5.2 5.2 0 0 1 12 6.2a5.2 5.2 0 0 1 9.3 4.9c-1.9 4.8-9.3 9.4-9.3 9.4z"/>',
+  palette: '<path d="M12 3.2c-5 0-9 3.7-9 8.4 0 4.6 3.9 8.2 8.6 8.2 1.2 0 2-.8 2-1.9 0-.5-.2-1-.6-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.9 1.9-1.9h2.3c2.6 0 4.6-2 4.6-4.5 0-3.3-4-5.7-9.3-5.7z"/><circle cx="7.4" cy="11.4" r="1.3"/><circle cx="9.8" cy="7.4" r="1.3"/><circle cx="14.4" cy="7" r="1.3"/><circle cx="17.6" cy="10.2" r="1.3"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  cog: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8l1.6 2.3 2.7-.7.6 2.7 2.6 1-.9 2.6 1.6 2.3-2.3 1.6.4 2.8-2.8.2-1 2.6-2.5-1.3-2.5 1.3-1-2.6-2.8-.2.4-2.8-2.3-1.6 1.6-2.3-.9-2.6 2.6-1 .6-2.7 2.7.7z"/>',
   layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
   grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
@@ -1824,26 +1830,26 @@ function useNames(ids){
 /* ABG Impact Hub navigation: grouped, with every existing page still reachable */
 const NAV_GROUPS = [
   {id: 'home', label: 'Home', icon: 'home', to: ['home']},
-  {id: 'materials', label: 'Impact Materials', icon: 'layers', items: [
+  {id: 'materials', land: 'mat-library', label: 'Impact Materials', icon: 'layers', items: [
     {id: 'mat-studio', label: 'Creative Studio', to: ['materials', {tab: 'studio'}]},
     {id: 'mat-library', label: 'Materials Library', to: ['materials', {tab: 'library'}]},
     {id: 'mat-create', label: 'Create New Material', to: ['materials', {tab: 'create'}]},
     {id: 'mat-templates', label: 'Manage Templates', to: ['materials', {tab: 'templates'}]},
     {id: 'mat-generated', label: 'Generated Documents', to: ['materials', {tab: 'generated'}]},
     {id: 'mat-results', label: 'Pilot Results', to: ['materials', {tab: 'results'}]}]},
-  {id: 'stories', label: 'Stories', icon: 'openbook', items: [
+  {id: 'stories', land: 'library', label: 'Stories', icon: 'openbook', items: [
     {id: 'interview', label: 'Capture a Story', to: ['interview'], write: true},
     {id: 'library', label: 'Story Library', to: ['library'], badge: 'due'},
     {id: 'guide', label: 'Interview Guide', to: ['guide']}]},
-  {id: 'insights', label: 'Impact Insights', icon: 'chart', items: [
+  {id: 'insights', land: 'insights', label: 'Impact Insights', icon: 'chart', items: [
     {id: 'insights', label: 'Impact Metrics', to: ['insights']},
     {id: 'analytics', label: 'Program Analytics', to: ['analytics']},
     {id: 'compare', label: 'Source Comparison', to: ['compare']}]},
-  {id: 'community', label: 'Community', icon: 'users', items: [
+  {id: 'community', land: 'submissions', label: 'Community', icon: 'users', items: [
     {id: 'submissions', label: 'Community Submissions', to: ['submissions'], badge: 'subs'},
     {id: 'invite', label: 'Invite Contributors', to: ['invite']},
     {id: 'review', label: 'Submission Review', to: ['submissions', {tab: 'pending_review'}]}]},
-  {id: 'settings', label: 'Settings', icon: 'gear', items: [
+  {id: 'settings', land: 'settings', label: 'Settings', icon: 'cog', items: [
     {id: 'team', label: 'User Management', to: ['settings', {section: 'team'}]},
     {id: 'content-bank', label: 'Content Bank', to: ['content-bank']},
     {id: 'brand', label: 'Brand Library', to: ['brand']},
@@ -1869,49 +1875,126 @@ function navItemOf(route){
 function groupOf(itemId){ const g = NAV_GROUPS.find(x => x.id === itemId || (x.items || []).some(i => i.id === itemId)); return g ? g.id : ''; }
 function isCurrent(route, id){ return navItemOf(route) === id || (id === 'library' && STORIES_ROUTES.includes(route.name)); }
 function initialsOf(name){ const p = asStr(name).split(/[\s._-]+/).filter(Boolean); return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase(); }
+/* the five working areas plus Settings, as in the Hub design; sub-pages open under the area you're in */
+const NAV_SHORT = {materials: 'Materials', insights: 'Impact'};
 function NavTree({onGo}){
   const {route, nav, readOnly, stories, subs} = useApp();
   const due = countDue(stories);
   const pending = subs.filter(x => !x.is_test && (x.status === 'pending_review' || x.status === 'removal_requested')).length;
   const curItem = navItemOf(route); const curGroup = groupOf(curItem);
   const [open, setOpen] = useState(() => new Set(curGroup ? [curGroup] : []));
-  useEffect(() => { if (curGroup) setOpen(o => o.has(curGroup) ? o : new Set([...o, curGroup])); }, [curGroup]);
+  useEffect(() => { setOpen(o => curGroup ? (onGo ? (o.has(curGroup) ? o : new Set([...o, curGroup])) : new Set([curGroup])) : (onGo ? o : new Set())); }, [curGroup]);
   const go = to => { nav(to[0], to[1]); if (onGo) onGo(); };
-  const badge = b => { const n = b === 'due' ? due : b === 'subs' ? pending : 0; return n > 0 ? html`<span className="badge" title=${n + (b === 'due' ? ' follow-ups due' : ' waiting for review')}>${n}</span>` : null; };
-  return html`<nav className="side-nav" aria-label="Main">${NAV_GROUPS.map(g => {
-    if (!g.items) return html`<button key=${g.id} className="side-link" aria-current=${curItem === g.id ? 'page' : undefined} onClick=${() => go(g.to)}><${Icon} name=${g.icon} /><span>${g.label}</span></button>`;
+  const badgeN = b => b === 'due' ? due : b === 'subs' ? pending : 0;
+  const badge = b => { const n = badgeN(b); return n > 0 ? html`<span className="badge" title=${n + (b === 'due' ? ' follow-ups due' : ' waiting for review')}>${n}</span>` : null; };
+  const group = g => {
+    const label = NAV_SHORT[g.id] || g.label;
+    if (!g.items) return html`<button key=${g.id} className="side-link" aria-current=${curItem === g.id ? 'page' : undefined} onClick=${() => go(g.to)}><${Icon} name=${g.icon} size=${26} /><span>${label}</span></button>`;
+    const items = g.items.filter(i => !(readOnly && i.write));
     const isOpen = open.has(g.id); const active = curGroup === g.id;
-    const total = g.items.reduce((n, i) => n + (i.badge === 'due' ? due : i.badge === 'subs' ? pending : 0), 0);
+    const total = items.reduce((n, i) => n + badgeN(i.badge), 0);
+    /* in the sidebar a section opens its first page; in the phone menu it just expands */
+    const head = () => { if (onGo || active) setOpen(o => { const n = new Set(o); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; }); else { setOpen(new Set([g.id])); go((items.find(i => i.id === g.land) || items[0]).to); } };
     return html`<div key=${g.id} className=${'side-group' + (active ? ' active' : '')}>
-      <button className="side-link side-group-head" aria-expanded=${isOpen} onClick=${() => setOpen(o => { const n = new Set(o); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })}><${Icon} name=${g.icon} /><span>${g.label}</span>${!isOpen && total ? html`<span className="badge">${total}</span>` : null}<span className="side-chev"><${Icon} name="chev" size=${16} /></span></button>
-      ${isOpen ? html`<div className="side-sub">${g.items.filter(i => !(readOnly && i.write)).map(i => html`<button key=${i.id} className="side-sublink" aria-current=${curItem === i.id ? 'page' : undefined} onClick=${() => go(i.to)}><span>${i.label}</span>${i.badge ? badge(i.badge) : null}</button>`)}</div>` : null}
+      <button className="side-link side-group-head" aria-expanded=${isOpen} aria-current=${active && !isOpen ? 'true' : undefined} onClick=${head}><${Icon} name=${g.icon} size=${26} /><span>${label}</span>${!isOpen && total ? html`<span className="badge">${total}</span>` : null}</button>
+      ${isOpen ? html`<div className="side-sub">${items.map(i => html`<button key=${i.id} className="side-sublink" aria-current=${curItem === i.id ? 'page' : undefined} onClick=${() => go(i.to)}><span>${i.label}</span>${i.badge ? badge(i.badge) : null}</button>`)}</div>` : null}
     </div>`;
-  })}</nav>`;
+  };
+  return html`<nav className="side-nav" aria-label="Main">${NAV_GROUPS.filter(g => g.id !== 'settings').map(group)}<hr className="side-sep" />${NAV_GROUPS.filter(g => g.id === 'settings').map(group)}</nav>`;
 }
 function Sidebar(){
-  const {nav, caps, openSheet} = useApp();
-  const me = caps.me || {};
-  const shown = asStr(me.name) || firstNameOf(window.__platform && window.__platform.email) || 'Signed in';
+  const {nav} = useApp();
   return html`<aside className="sidebar">
-    <button className="side-logo" onClick=${() => nav('home')} aria-label="Home"><${Brand} /></button>
-    <p className="side-hub">ABG Impact Hub</p>
+    <button className="side-logo" onClick=${() => nav('home')} aria-label="ABG Impact Hub home"><img className="side-heart" src="/icon-192.png" alt="" width="132" height="132" /></button>
     <${NavTree} />
-    <div className="side-bottom">
-      <div className="side-user"><${Avatar} name=${shown} photo=${me.photo} /><span className="side-user-text"><strong>${shown}</strong><small>${me.role || (window.__platform && window.__platform.email) || ''}</small></span></div>
-      ${window.__platform ? html`<button className="side-link side-small" onClick=${() => confirmLogout(openSheet)}><${Icon} name="logout" size=${18} /><span>Log out</span></button>` : null}
-    </div>
+    <p className="side-art art-statement" aria-hidden="true"><span>Art</span> <span>changes</span> <span>everything.</span></p>
   </aside>`;
 }
 function Avatar({name, photo, big}){
   const cls = 'avatar ' + (big ? 'avatar-xl tone-peach' : 'tone-teal');
   return photo ? html`<img className=${cls + ' avatar-img'} src=${photo} alt="" />` : html`<span className=${cls} aria-hidden="true">${initialsOf(name) || '?'}</span>`;
 }
+/* closes a popover on an outside click or Escape */
+function useDismiss(ref, open, close){
+  useEffect(() => {
+    if (!open) return;
+    const down = e => { if (ref.current && !ref.current.contains(e.target)) close(); };
+    const key = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('mousedown', down); document.addEventListener('touchstart', down); document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('touchstart', down); document.removeEventListener('keydown', key); };
+  }, [open]);
+}
+function AccountMenu(){
+  const {caps, nav, openSheet} = useApp();
+  const me = caps.me || {};
+  const email = (window.__platform && window.__platform.email) || me.email || '';
+  const shown = asStr(me.name) || firstNameOf(email) || 'Signed in';
+  const [open, setOpen] = useState(false); const ref = useRef(null);
+  useDismiss(ref, open, () => setOpen(false));
+  const go = (r, p) => { setOpen(false); nav(r, p); };
+  return html`<div className="acct" ref=${ref}>
+    <button className="acct-btn" id="acct-btn" aria-haspopup="menu" aria-expanded=${open} aria-label=${'Account menu for ' + shown} onClick=${() => setOpen(o => !o)}><${Avatar} name=${shown} photo=${me.photo} /><${Icon} name="chev" size=${20} /></button>
+    ${open ? html`<div className="pop-menu acct-menu" role="menu">
+      <div className="acct-who"><strong>${shown}</strong>${email ? html`<small>${email}</small>` : null}${me.role ? html`<small>${me.role}</small>` : null}</div>
+      <button role="menuitem" onClick=${() => go('settings', {section: 'team'})}><${Icon} name="users" size=${18} /> User Management</button>
+      <button role="menuitem" onClick=${() => go('settings')}><${Icon} name="gear" size=${18} /> System Settings</button>
+      ${window.__platform ? html`<button role="menuitem" id="acct-logout" onClick=${() => { setOpen(false); confirmLogout(openSheet); }}><${Icon} name="logout" size=${18} /> Log out</button>` : null}
+    </div>` : null}
+  </div>`;
+}
+/* search across stories, materials and pages */
+function SearchSheet({close}){
+  const {stories, nav, mat, brand} = useApp();
+  const [q, setQ] = useState('');
+  const t = q.trim().toLowerCase();
+  const hit = (...xs) => xs.some(x => asStr(x).toLowerCase().includes(t));
+  const go = to => { close(); nav(to[0], to[1]); };
+  const pages = !t ? [] : NAV_GROUPS.flatMap(g => g.items ? g.items.map(i => ({key: i.id, title: i.label, sub: NAV_SHORT[g.id] || g.label, to: i.to})) : [{key: g.id, title: g.label, sub: '', to: g.to}]).filter(p => hit(p.title, p.sub)).slice(0, 6);
+  const found = !t ? [] : stories.filter(s => !isTest(s) && hit(s.title, s.alias, s.summary, s.program, s.community)).slice(0, 8).map(s => ({key: s.id, title: s.alias ? s.alias + ': ' + (s.title || 'Untitled story') : (s.title || 'Untitled story'), sub: [isStaffStory(s) ? 'Staff story' : 'Story', s.program, s.demo ? 'Demo' : ''].filter(Boolean).join(' · '), to: ['story', {id: s.id}]}));
+  const mats = !t ? [] : [].concat(
+    ((mat && mat.materials) || []).filter(x => x.status !== 'archived' && hit(x.title)).map(x => ({key: 'm' + x.id, title: x.title, sub: 'Material', to: ['material', {id: x.id}]})),
+    ((brand && brand.state === 'ready' && brand.creative) || []).filter(x => x.status !== 'archived' && hit(x.title)).map(x => ({key: 'c' + x.id, title: x.title, sub: 'Creative Studio', to: ['creative', {id: x.id}]}))).slice(0, 8);
+  const block = (title, rows, icon) => rows.length ? html`<section className="search-group"><h3 className="eyebrow">${title}</h3>${rows.map(r => html`<button key=${r.key} className="search-row" onClick=${() => go(r.to)}><${Icon} name=${icon} size=${18} /><span><strong>${r.title}</strong>${r.sub ? html`<small className="muted">${r.sub}</small>` : null}</span></button>`)}</section>` : null;
+  return html`<div className="view search-sheet"><${SheetHead} title="Search" close=${close} />
+    <label className="search-field"><${Icon} name="search" size=${20} /><input id="hub-search" type="search" autoFocus=${true} placeholder="Stories, materials and pages" aria-label="Search" value=${q} onInput=${e => setQ(e.target.value)} /></label>
+    ${!t ? html`<p className="small muted">Search story titles, first names, programs and schools, material titles, and pages of the Hub.</p>`
+      : !(pages.length + found.length + mats.length) ? html`<p className="muted">Nothing matches “${q.trim()}”.</p>`
+      : html`${block('Stories', found, 'openbook')}${block('Materials', mats, 'layers')}${block('Pages', pages, 'compass')}`}
+  </div>`;
+}
+/* what needs attention, and recent activity, behind the bell */
+function useSignals(){ const app = useApp(); return M && app.mat ? M.homeSignals(app) : {items: [], recent: [], when: x => x}; }
+function NoticeSheet({close}){
+  const {nav, storiesLoaded} = useApp();
+  const sig = useSignals();
+  const go = to => { close(); nav(to[0], to[1]); };
+  return html`<div className="view notice-sheet"><${SheetHead} title="Notifications" close=${close} />
+    <section><h3 className="eyebrow">Needs your attention</h3>
+      ${sig.items.length ? html`<div className="attn-list">${sig.items.map(i => html`<button key=${i.id} className="attn-row" data-attn=${i.id} onClick=${() => go(i.to)}><span className=${'attn-ic tone-' + i.tone}><${Icon} name=${i.icon} size=${20} /></span><span className="attn-text">${i.text}</span><span className="hub-count">${i.n}</span><${Icon} name="chev" size=${18} /></button>`)}</div>`
+        : html`<p className="muted small">You're all caught up.</p>`}</section>
+    <section><h3 className="eyebrow">Recent activity</h3>
+      ${!storiesLoaded ? html`<div className="skeleton"></div>` : sig.recent.length ? html`<div className="act-list">${sig.recent.map((a, i) => html`<button key=${i} className="act-row" onClick=${() => go(a.to)}><span className=${'attn-ic tone-' + (a.icon === 'openbook' ? 'purple' : 'teal')}><${Icon} name=${a.icon} size=${20} /></span><span className="act-main"><strong>${a.title}</strong><small className="muted">${a.sub}</small></span>${a.pill ? html`<span className=${'pill tone-' + a.pill[1]}>${a.pill[0]}</span>` : html`<span></span>`}<small className="muted act-when">${sig.when(a.at)}</small></button>`)}</div>`
+        : html`<p className="muted small">New stories, submissions and materials will show up here.</p>`}</section>
+  </div>`;
+}
+function HubTools({compact}){
+  const {openSheet} = useApp();
+  const sig = useSignals();
+  const n = sig.items.reduce((t, i) => t + i.n, 0);
+  const s = compact ? 22 : 28;
+  return html`<div className=${'hub-tools' + (compact ? ' compact' : '')}>
+    <button className="hub-tool" id=${compact ? 'hub-search-m' : 'hub-search-btn'} aria-label="Search" onClick=${() => openSheet(close => html`<${SearchSheet} close=${close} />`)}><${Icon} name="search" size=${s} /></button>
+    <button className="hub-tool" id=${compact ? 'hub-bell-m' : 'hub-bell'} aria-label=${n ? 'Notifications: ' + n + ' need your attention' : 'Notifications'} onClick=${() => openSheet(close => html`<${NoticeSheet} close=${close} />`)}><${Icon} name="bell" size=${s} />${n ? html`<span className="hub-dot" aria-hidden="true"></span>` : null}</button>
+    ${compact ? null : html`<${AccountMenu} />`}
+  </div>`;
+}
+function HubBar(){ return html`<div className="hub-bar"><${HubTools} /></div>`; }
 function TopBar(){
   const {nav, openSheet} = useApp();
-  const menu = () => openSheet(close => html`<div className="view nav-sheet"><${SheetHead} title="ABG Impact Hub" close=${close} /><${NavTree} onGo=${close} /></div>`);
+  const menu = () => openSheet(close => html`<div className="view nav-sheet"><${SheetHead} title="ABG Impact Hub" close=${close} /><${NavTree} onGo=${close} /><div className="nav-sheet-foot"><${AccountMenu} /></div></div>`);
   return html`<header className="topbar">
-    <button className="icon-btn topbar-logo" onClick=${() => nav('home')} aria-label="Home"><${Brand} small=${true} /></button>
-    <button className="btn btn-quiet btn-sm topbar-guide" id="topbar-menu" onClick=${menu} aria-label="Menu"><${Icon} name="menu" size=${20} /> Menu</button>
+    <button className="icon-btn topbar-logo" onClick=${() => nav('home')} aria-label="Home"><img className="topbar-heart" src="/icon-192.png" alt="" width="34" height="34" /><span className="topbar-name">ABG Impact Hub</span></button>
+    <span className="topbar-actions"><${HubTools} compact=${true} /><button className="btn btn-quiet btn-sm topbar-guide" id="topbar-menu" onClick=${menu} aria-label="Menu"><${Icon} name="menu" size=${22} /></button></span>
   </header>`;
 }
 function TabBar(){
@@ -2417,69 +2500,88 @@ function RecentStoryRow({story, i}){
     <${Icon} name="chev" size=${18} />
   </div>`;
 }
-const ART_MATERIALS = '<ellipse cx="80" cy="96" rx="74" ry="42" fill="#C9EDE2"/><g transform="rotate(-6 70 70)"><rect x="30" y="22" width="78" height="96" rx="8" fill="#fff" stroke="#BFE3D8" stroke-width="2"/><rect x="40" y="34" width="34" height="26" rx="4" fill="#2ED3B4"/><path d="M42 58l10-12 8 8 6-6 8 10z" fill="#1E6E5E"/><path d="M80 38h20M80 46h20M80 54h14M42 70h56M42 78h46M42 86h30" stroke="#C8D3D1" stroke-width="3" stroke-linecap="round"/><path d="M78 108v-8M86 108v-14M94 108v-20M102 108v-11" stroke="#1E6E5E" stroke-width="5" stroke-linecap="round"/></g><path d="M118 18l6-10M128 26l10-6M104 14l1-11" stroke="#1E6E5E" stroke-width="3" stroke-linecap="round"/>';
-const ART_CAPTURE = '<ellipse cx="80" cy="92" rx="72" ry="48" fill="#EBD3F2"/><path d="M80 44c-14-10-34-12-52-6v62c18-6 38-4 52 6 14-10 34-12 52-6V38c-18-6-38-4-52 6z" fill="#fff" stroke="#8B3F98" stroke-width="4" stroke-linejoin="round"/><path d="M80 44v62" stroke="#8B3F98" stroke-width="4"/><path d="M38 56h28M38 66h28M38 76h24M38 86h28" stroke="#C9B6CF" stroke-width="3" stroke-linecap="round"/><path d="M106 84c-12-8-18-14-18-22a8 8 0 0 1 18-4 8 8 0 0 1 18 4c0 8-6 14-18 22z" fill="none" stroke="#8B3F98" stroke-width="4" stroke-linejoin="round"/><path d="M120 22l5-9M130 30l9-5M108 18l1-10" stroke="#8B3F98" stroke-width="3" stroke-linecap="round"/>';
 function programYearRange(offset){ const d = new Date(); const y = (d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1) + (offset || 0); return {from: new Date(y, 6, 1).toISOString(), to: new Date(y + 1, 6, 1).toISOString(), label: 'Jul ' + y + ' – Jun ' + (y + 1)}; }
 const GLANCE_RANGES = [{id: 'py', label: 'This Program Year'}, {id: 'lpy', label: 'Last Program Year'}, {id: 'all', label: 'All time'}];
+/* the latest approved Content Bank figure for murals; several different figures are flagged, never merged */
+function muralFigure(mat){
+  const rows = ((mat && mat.content) || []).filter(c => c.kind === 'statistic' && c.status === 'approved' && /mural/i.test(asStr(c.title) + ' ' + asStr(c.body)) && asStr(c.stat_value));
+  if (!rows.length) return null;
+  rows.sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
+  const values = uniq(rows.map(r => asStr(r.stat_value).trim()));
+  return {value: asStr(rows[0].stat_value).trim(), period: asStr(rows[0].stat_period), differs: values.length > 1};
+}
+function HubMatCard({r}){
+  const {nav} = useApp();
+  const [open, setOpen] = useState(false); const ref = useRef(null);
+  useDismiss(ref, open, () => setOpen(false));
+  const go = to => { setOpen(false); nav(to[0], to[1]); };
+  return html`<div className="hub-mat" ref=${ref} data-id=${r.key}>
+    <button className="hub-mat-main" onClick=${() => go(r.to)}>
+      <span className="hub-mat-thumb">${M && M.Thumb ? html`<${M.Thumb} bucket="materials" path=${r.thumb} alt="" fallback="image" />` : null}</span>
+      <span className="hub-mat-text"><strong>${r.title}</strong><small>${r.kind}</small></span>
+    </button>
+    <button className="hub-mat-more" aria-label=${'More options for ' + r.title} aria-haspopup="menu" aria-expanded=${open} onClick=${() => setOpen(o => !o)}><${Icon} name="dots" size=${22} /></button>
+    ${open ? html`<div className="pop-menu hub-mat-menu" role="menu"><button role="menuitem" onClick=${() => go(r.to)}><${Icon} name="eye" size=${18} /> Open</button><button role="menuitem" onClick=${() => go(r.lib)}><${Icon} name="layers" size=${18} /> Show in ${r.libName}</button></div>` : null}
+  </div>`;
+}
 function HomeView(){
   const app = useApp();
-  const {caps, stories: allStoriesShown, storiesLoaded, nav, readOnly, mat} = app;
+  const {caps, stories: allStoriesShown, storiesLoaded, nav, readOnly, mat, brand} = app;
   const stories = allStoriesShown.filter(reportable);
   const first = firstNameOf(caps.me && caps.me.name) || firstNameOf(window.__platform && window.__platform.email) || firstNameOf(caps.me && caps.me.email);
   const [range, setRange] = useState(() => lsGet('abg-glance') || 'py');
   useEffect(() => { lsSet('abg-glance', range); }, [range]);
   const win = range === 'py' ? programYearRange(0) : range === 'lpy' ? programYearRange(-1) : null;
-  const prev = range === 'py' ? programYearRange(-1) : range === 'lpy' ? programYearRange(-2) : null;
-  const inWin = (s, w) => !w || ((s.createdAt || '') >= w.from && (s.createdAt || '') < w.to);
-  const stat = list => ({stories: list.length, students: studentProfiles(list).length, outcomes: list.reduce((t, s) => t + outcomeCount(s), 0)});
-  const cur = stat(stories.filter(s => inWin(s, win)));
-  const before = prev ? stat(stories.filter(s => inWin(s, prev))) : null;
-  const delta = k => { if (!before || !before[k]) return null; const d = Math.round(100 * (cur[k] - before[k]) / before[k]); return html`<span className=${'glance-delta ' + (d >= 0 ? 'up' : 'down')}>${d >= 0 ? '↑' : '↓'} ${d >= 0 ? '+' : ''}${d}%</span><small className="muted">vs. prior year</small>`; };
-  const glance = (icon, tone, label, k, to) => html`<button className="stat-card glance" onClick=${() => nav(to)}><span className=${'stat-ic tone-' + tone}><${Icon} name=${icon} size=${28} /></span><span className="stat-text"><span className="stat-label">${label}</span><span className="glance-row"><b className="tnum">${storiesLoaded ? cur[k] : '–'}</b>${storiesLoaded ? delta(k) : null}</span></span></button>`;
-  const sig = M && mat ? M.homeSignals(app) : {items: [], recent: [], when: x => x};
-  const total = sig.items.reduce((n, i) => n + i.n, 0);
+  const list = stories.filter(s => !win || ((s.createdAt || '') >= win.from && (s.createdAt || '') < win.to));
+  const youth = studentProfiles(list).length;
+  const outcomes = list.reduce((t, s) => t + outcomeCount(s), 0);
+  const roles = staffImpactStats(list).summary.paidOpportunitiesDocumented;
+  const murals = muralFigure(mat);
+  const num = n => storiesLoaded ? Number(n).toLocaleString() : '–';
+  const tile = (id, icon, tone, value, label, sub, to) => html`<button className="hub-stat" id=${id} onClick=${() => nav(to[0], to[1])}>
+    <span className=${'hub-stat-ic hub-' + tone}>${icon.startsWith('/') ? html`<img className="hub-stat-img" src=${icon} alt="" />` : html`<${Icon} name=${icon} size=${46} />`}</span>
+    <span className="hub-stat-text"><b className="tnum">${value}</b><span className="hub-stat-label">${label}</span>${sub ? html`<small>${sub}</small>` : null}</span></button>`;
+  const act = (id, tone, icon, l1, l2, to, disabled) => html`<button className=${'hub-act hub-act-' + tone} id=${id} disabled=${disabled} onClick=${() => nav(to[0], to[1])}>
+    <span className="hub-act-ic"><${Icon} name=${icon} size=${64} /></span>
+    <span className="hub-act-title">${l1}<br />${l2}</span>
+    <span className="hub-act-go" aria-hidden="true"><${Icon} name="arrow" size=${24} /></span></button>`;
+  /* recent materials: template materials and Creative Studio materials together, newest first */
+  const typ = id => mat && mat.model && mat.model.typ ? mat.model.typ.get(id) : null;
+  const recent = [].concat(
+    ((mat && mat.materials) || []).filter(x => x.status !== 'archived').map(x => ({key: 'm' + x.id, at: x.updated_at || x.created_at, title: x.title, kind: (typ(x.material_type_id) || {}).name || 'Material', thumb: (x.output || {}).thumb, to: ['material', {id: x.id}], lib: ['materials', {tab: 'library'}], libName: 'Materials Library'})),
+    ((brand && brand.state === 'ready' && brand.creative) || []).filter(x => x.status !== 'archived').map(x => { const png = ((x.output || {}).files || []).find(f => f.kind === 'png'); return {key: 'c' + x.id, at: x.updated_at || x.created_at, title: x.title, kind: kindById((x.brief || {}).kind).label.replace(/\s*\(.*\)$/, ''), thumb: png && png.path, to: ['creative', {id: x.id}], lib: ['materials', {tab: 'studio'}], libName: 'Creative Studio'}; })
+  ).sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 3);
+  const matsLoading = !mat || (mat.state && mat.state === 'loading');
   return html`<div className="view home hub-home">
-    <header className="hello">
-      <p className="eyebrow hub-eyebrow">ABG Impact Hub</p>
-      <h1>${first ? 'Welcome back, ' + first : 'Welcome back'} <span className="wave" aria-hidden="true">👋</span></h1>
-      <p className="lede">Capture stories. Measure impact. Share results.</p>
+    <header className="hub-hello">
+      <p className="hub-kicker">ABG Impact Hub</p>
+      <h1 className="hub-h1">Welcome back${first ? html`, <span className="hub-name">${first}.<svg className="hub-swash" viewBox="0 0 200 22" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M6 15 C 52 6, 128 3, 194 9" /><path d="M30 18 C 80 11, 140 9, 178 12" /></svg></span>` : '.'}</h1>
+      <p className="hub-lede">Create, organize, and share arts materials that drive impact.</p>
     </header>
     ${readOnly ? html`<p className="notice small"><strong>View-only access.</strong> Ask for Editor access to add stories.</p>` : null}
-    <div className="hub-actions">
-      <section className="hub-card hub-teal" aria-label="Impact Materials">
-        <svg className="hub-art" viewBox="0 0 160 140" aria-hidden="true" focusable="false" dangerouslySetInnerHTML=${{__html: ART_MATERIALS}}></svg>
-        <div className="hub-copy"><h2>Impact Materials</h2><p>Create reports, presentations, and stakeholder materials using ABG's stories and data.</p>
-          <button className="btn btn-teal btn-lg" id="home-materials" onClick=${() => nav('materials', {tab: 'library'})}>Explore Materials <span aria-hidden="true">→</span></button></div>
-      </section>
-      <section className="hub-card hub-purple" aria-label="Capture a Story">
-        <svg className="hub-art" viewBox="0 0 160 140" aria-hidden="true" focusable="false" dangerouslySetInnerHTML=${{__html: ART_CAPTURE}}></svg>
-        <div className="hub-copy"><h2>Capture a Story</h2><p>Document meaningful experiences and outcomes from ABG's programs.</p>
-          <button className="btn btn-purple btn-lg" id="home-capture" disabled=${readOnly} onClick=${() => nav('interview')}>Capture a Story <span aria-hidden="true">→</span></button></div>
-      </section>
+    <div className="hub-acts">
+      ${act('home-materials', 'blue', 'image', 'Create', 'Material', ['materials', {tab: 'studio'}])}
+      ${act('home-capture', 'coral', 'openbook', 'Capture', 'a Story', ['interview'], readOnly)}
+      ${act('home-library', 'gray', 'users', 'Explore', 'the Library', ['library'])}
     </div>
     ${stories.some(x => x.demo) ? html`<p className="notice small demo-note"><${DemoPill} /> <span>Stories marked Demo are fictional examples. They count here and in Impact Insights so you can explore, but never appear in reports, exports or Impact Materials. <button className="link-btn" onClick=${() => nav('settings')}>Manage demo stories</button></span></p>` : null}
-    <section className="glance-sec" aria-label="Impact at a Glance">
-      <div className="sec-head"><h2>Impact at a Glance</h2>
-        <label className="range-pick"><${Icon} name="calendar" size=${18} /><select id="glance-range" aria-label="Period" value=${range} onChange=${e => setRange(e.target.value)}>${GLANCE_RANGES.map(r => html`<option key=${r.id} value=${r.id}>${r.label}${r.id === 'py' ? ' (' + programYearRange(0).label + ')' : r.id === 'lpy' ? ' (' + programYearRange(-1).label + ')' : ''}</option>`)}</select></label></div>
-      <div className="stat-row">
-        ${glance('openbook', 'teal', 'Stories Captured', 'stories', 'library')}
-        ${glance('users', 'teal', 'Students Featured', 'students', 'library')}
-        ${glance('bars', 'orange', 'Outcomes Recorded', 'outcomes', 'insights')}
+    <section className="hub-sec" aria-label="Impact at a Glance">
+      <div className="hub-sec-head"><h2>Impact at a Glance</h2>
+        <label className="hub-range"><${Icon} name="calendar" size=${22} /><select id="glance-range" aria-label="Period" value=${range} onChange=${e => setRange(e.target.value)}>${GLANCE_RANGES.map(r => html`<option key=${r.id} value=${r.id}>${r.label}${r.id === 'py' ? ' (' + programYearRange(0).label + ')' : r.id === 'lpy' ? ' (' + programYearRange(-1).label + ')' : ''}</option>`)}</select><${Icon} name="chev" size=${20} /></label></div>
+      <div className="hub-stats">
+        ${tile('glance-youth', '/brand/icons-values/icon-expanding-creative-economy.png', 'blue', num(youth), 'Youth Engaged', '', ['library'])}
+        ${tile('glance-murals', '/brand/icons-values/icon-one-child-at-a-time.png', 'coral', murals ? murals.value : '–', 'Murals Created', murals ? (murals.differs ? 'Figures differ: check the Content Bank' : murals.period ? (/\d/.test(murals.period) ? 'As of ' + murals.period : murals.period) : 'Content Bank') : 'Add it in the Content Bank', ['content-bank', {tab: 'statistic'}])}
+        ${tile('glance-roles', '/brand/icons-values/icon-art-for-social-change.png', 'blue', num(roles), 'Artist Opportunities', '', ['insights'])}
+        ${tile('glance-outcomes', 'bars', 'coral', num(outcomes), 'Outcomes Recorded', '', ['insights'])}
       </div>
-      <p className="small muted">Counts of stories documented in the journal ${win ? 'from ' + win.label : 'so far'}, using the same rules as Impact Insights: approved community stories count; tests never do.</p>
+      <p className="small muted hub-foot">${win ? win.label : 'All time'}, counted like Impact Insights: young people featured in stories, paid roles recorded in staff stories, and outcomes recorded. Murals: the latest approved Content Bank figure.</p>
     </section>
-    <div className="hub-two">
-      <section className="card hub-panel" aria-label="Needs Your Attention">
-        <div className="sec-head"><h2>Needs Your Attention ${total ? html`<span className="hub-count">${total}</span>` : null}</h2></div>
-        ${sig.items.length ? html`<div className="attn-list">${sig.items.map(i => html`<button key=${i.id} className="attn-row" data-attn=${i.id} onClick=${() => nav(i.to[0], i.to[1])}><span className=${'attn-ic tone-' + i.tone}><${Icon} name=${i.icon} size=${20} /></span><span className="attn-text">${i.text}</span><span className="hub-count">${i.n}</span><${Icon} name="chev" size=${18} /></button>`)}</div>`
-          : html`<div className="empty hub-empty"><${Icon} name="check" size=${26} /><p className="muted">You're all caught up.</p></div>`}
-      </section>
-      <section className="card hub-panel" aria-label="Recent Activity">
-        <div className="sec-head"><h2>Recent Activity</h2>${sig.recent.length ? html`<button className="btn btn-quiet btn-sm view-all" onClick=${() => nav('materials', {tab: 'library'})}>View All <span aria-hidden="true">→</span></button>` : null}</div>
-        ${!storiesLoaded ? html`<div className="skeleton"></div>` : sig.recent.length ? html`<div className="act-list">${sig.recent.map((a, i) => html`<button key=${i} className="act-row" onClick=${() => nav(a.to[0], a.to[1])}><span className=${'attn-ic tone-' + (a.icon === 'openbook' ? 'purple' : 'teal')}><${Icon} name=${a.icon} size=${20} /></span><span className="act-main"><strong>${a.title}</strong><small className="muted">${a.sub}</small></span>${a.pill ? html`<span className=${'pill tone-' + a.pill[1]}>${a.pill[0]}</span>` : html`<span></span>`}<small className="muted act-when">${sig.when(a.at)}</small></button>`)}</div>`
-          : html`<div className="empty hub-empty"><p className="muted">New stories, submissions and materials will show up here.</p></div>`}
-      </section>
-    </div>
+    <section className="hub-sec" aria-label="Recent Materials">
+      <div className="hub-sec-head"><h2>Recent Materials</h2>${recent.length ? html`<button className="hub-viewall" id="home-viewall" onClick=${() => nav('materials', {tab: 'library'})}>View All <${Icon} name="arrow" size=${22} /></button>` : null}</div>
+      ${recent.length ? html`<div className="hub-mats">${recent.map(r => html`<${HubMatCard} key=${r.key} r=${r} />`)}</div>`
+        : matsLoading ? html`<div className="skeleton"></div>`
+        : html`<div className="hub-empty"><p className="muted">Materials you create show up here.</p><button className="btn btn-primary btn-sm" onClick=${() => nav('materials', {tab: 'studio'})}><${Icon} name="plus" size=${18} /> Create Material</button></div>`}
+    </section>
   </div>`;
 }
 
@@ -6413,7 +6515,7 @@ function App(){
     <div className=${'app' + (focus ? ' focus' : '')}>
       ${!focus && caps.status === 'ready' ? html`<${Sidebar} />` : null}
       ${!focus && caps.status === 'ready' ? html`<${TopBar} />` : null}
-      <main className="main" id="main">${content}</main>
+      <main className=${'main sec-' + (groupOf(navItemOf(route)) || 'home')} id="main">${!focus && caps.status === 'ready' ? html`<${HubBar} />` : null}${content}</main>
       ${!focus && caps.status === 'ready' ? html`<${TabBar} />` : null}
     </div>
     ${sheet ? html`<${SheetHost} sheet=${sheet} close=${closeSheet} />` : null}
