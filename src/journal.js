@@ -5,6 +5,7 @@ import { createMaterialsUI } from './materials/views.js';
 import { createBrandUI } from './brand/views.js';
 import { createCreativeUI } from './creative/views.js';
 import { kindById } from './creative/brief.js';
+import { catById, categoryOfCreative, categoryOfType } from './creative/categories.js';
 import { buildModel } from './materials/model.js';
 import { CATEGORIES, THEMES, AUDIENCES, DOMAIN_GROUPS, DOMAINS, STAFF_DOMAINS, OBSERVERS, LINK_TYPES, METRIC_FIELDS, METRIC_STATUS, STORY_TYPES, STAFF_STATUS, EMPLOYMENT_TYPES, FORMER_STUDENT, STAFF_FIELDS, STAFF_STAGES, JOURNEY_STAGES, ABG_CONTEXT, INTERVIEW_STAGES, LISTEN_FOR, STAFF_LISTEN_FOR, ANALYSIS_SHAPE, STAFF_ANALYSIS_SHAPE, RELATIONSHIPS, SUBJECTS, communityAnalysisPrompt, communityContextText } from './core/shared.js';
 (function(){
@@ -1673,6 +1674,9 @@ const REDUCED = (() => { try { return window.matchMedia('(prefers-reduced-motion
 
 /* ================= icons ================= */
 const ICONS = {
+  handshake: '<path d="M2.5 12.5 6 9l3 1.2L12.4 8h3.1l3 2.4 3-1.4"/><path d="m21.5 9-3.4 6.1-2 1.2"/><path d="m2.5 12.5 4.2 4.6c.7.8 1.9.8 2.6.1l.5-.5.6.6c.7.7 1.8.7 2.5 0l3.7-3.7"/><path d="m9.7 11.4 2.6 2.6c.6.6 1.6.6 2.2 0 .6-.6.6-1.6 0-2.2L12.4 8"/>',
+  present: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>',
+  page: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h4"/>',
   bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>',
   heart: '<path d="M12 20.5s-7.4-4.6-9.3-9.4A5.2 5.2 0 0 1 12 6.2a5.2 5.2 0 0 1 9.3 4.9c-1.9 4.8-9.3 9.4-9.3 9.4z"/>',
   palette: '<path d="M12 3.2c-5 0-9 3.7-9 8.4 0 4.6 3.9 8.2 8.6 8.2 1.2 0 2-.8 2-1.9 0-.5-.2-1-.6-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.9 1.9-1.9h2.3c2.6 0 4.6-2 4.6-4.5 0-3.3-4-5.7-9.3-5.7z"/><circle cx="7.4" cy="11.4" r="1.3"/><circle cx="9.8" cy="7.4" r="1.3"/><circle cx="14.4" cy="7" r="1.3"/><circle cx="17.6" cy="10.2" r="1.3"/>',
@@ -1830,13 +1834,11 @@ function useNames(ids){
 /* ABG Impact Hub navigation: grouped, with every existing page still reachable */
 const NAV_GROUPS = [
   {id: 'home', label: 'Home', icon: 'home', to: ['home']},
-  {id: 'materials', land: 'mat-library', label: 'Impact Materials', icon: 'layers', items: [
+  /* Impact Materials: one link; Creative Studio, Materials Library and Manage Templates are the page's own tabs */
+  {id: 'materials', land: 'mat-studio', label: 'Impact Materials', icon: 'layers', flat: true, items: [
     {id: 'mat-studio', label: 'Creative Studio', to: ['materials', {tab: 'studio'}]},
     {id: 'mat-library', label: 'Materials Library', to: ['materials', {tab: 'library'}]},
-    {id: 'mat-create', label: 'Create New Material', to: ['materials', {tab: 'create'}]},
-    {id: 'mat-templates', label: 'Manage Templates', to: ['materials', {tab: 'templates'}]},
-    {id: 'mat-generated', label: 'Generated Documents', to: ['materials', {tab: 'generated'}]},
-    {id: 'mat-results', label: 'Pilot Results', to: ['materials', {tab: 'results'}]}]},
+    {id: 'mat-templates', label: 'Manage Templates', to: ['materials', {tab: 'templates'}]}]},
   {id: 'stories', land: 'library', label: 'Stories', icon: 'openbook', items: [
     {id: 'interview', label: 'Capture a Story', to: ['interview'], write: true},
     {id: 'library', label: 'Story Library', to: ['library'], badge: 'due'},
@@ -1854,6 +1856,7 @@ const NAV_GROUPS = [
     {id: 'content-bank', label: 'Content Bank', to: ['content-bank']},
     {id: 'brand', label: 'Brand Library', to: ['brand']},
     {id: 'canva', label: 'Canva Integration', to: ['canva']},
+    {id: 'pilot-results', label: 'Pilot Results', to: ['pilot-results']},
     {id: 'settings', label: 'System Settings', to: ['settings']}]},
 ];
 const STORIES_ROUTES = ['library', 'story', 'backlog', 'followups'];
@@ -1861,10 +1864,10 @@ const STORIES_ROUTES = ['library', 'story', 'backlog', 'followups'];
 function navItemOf(route){
   const n = route.name, p = route.params || {};
   if (n === 'home') return 'home';
-  if (n === 'materials') return 'mat-' + (p.tab || 'library');
-  if (n === 'material' || n === 'builder') return n === 'builder' ? 'mat-create' : 'mat-library';
+  if (n === 'materials') return p.tab === 'results' ? 'pilot-results' : p.tab === 'templates' ? 'mat-templates' : p.tab === 'library' || p.tab === 'generated' ? 'mat-library' : 'mat-studio';
+  if (n === 'material' || n === 'creative') return 'mat-library';
+  if (n === 'builder') return 'mat-studio';
   if (n === 'template-edit') return 'mat-templates';
-  if (n === 'creative') return 'mat-studio';
   if (STORIES_ROUTES.includes(n)) return 'library';
   if (n === 'interview' || n === 'record' || n === 'review') return 'interview';
   if (n === 'insights' || n === 'reports') return 'insights';
@@ -1891,6 +1894,7 @@ function NavTree({onGo}){
     const label = NAV_SHORT[g.id] || g.label;
     if (!g.items) return html`<button key=${g.id} className="side-link" aria-current=${curItem === g.id ? 'page' : undefined} onClick=${() => go(g.to)}><${Icon} name=${g.icon} size=${26} /><span>${label}</span></button>`;
     const items = g.items.filter(i => !(readOnly && i.write));
+    if (g.flat) return html`<button key=${g.id} className="side-link" aria-current=${curGroup === g.id ? 'page' : undefined} onClick=${() => go((items.find(i => i.id === g.land) || items[0]).to)}><${Icon} name=${g.icon} size=${26} /><span>${NAV_SHORT[g.id] || g.label}</span></button>`;
     const isOpen = open.has(g.id); const active = curGroup === g.id;
     const total = items.reduce((n, i) => n + badgeN(i.badge), 0);
     /* in the sidebar a section opens its first page; in the phone menu it just expands */
@@ -2548,8 +2552,8 @@ function HomeView(){
   /* recent materials: template materials and Creative Studio materials together, newest first */
   const typ = id => mat && mat.model && mat.model.typ ? mat.model.typ.get(id) : null;
   const recent = [].concat(
-    ((mat && mat.materials) || []).filter(x => x.status !== 'archived').map(x => ({key: 'm' + x.id, at: x.updated_at || x.created_at, title: x.title, kind: (typ(x.material_type_id) || {}).name || 'Material', thumb: (x.output || {}).thumb, to: ['material', {id: x.id}], lib: ['materials', {tab: 'library'}], libName: 'Materials Library'})),
-    ((brand && brand.state === 'ready' && brand.creative) || []).filter(x => x.status !== 'archived').map(x => { const png = ((x.output || {}).files || []).find(f => f.kind === 'png'); return {key: 'c' + x.id, at: x.updated_at || x.created_at, title: x.title, kind: kindById((x.brief || {}).kind).label.replace(/\s*\(.*\)$/, ''), thumb: png && png.path, to: ['creative', {id: x.id}], lib: ['materials', {tab: 'studio'}], libName: 'Creative Studio'}; })
+    ((mat && mat.materials) || []).filter(x => x.status !== 'archived').map(x => ({key: 'm' + x.id, at: x.updated_at || x.created_at, title: x.title, kind: (catById(categoryOfType(typ(x.material_type_id))) || typ(x.material_type_id) || {}).label || (typ(x.material_type_id) || {}).name || 'Material', thumb: (x.output || {}).thumb, to: ['material', {id: x.id}], lib: ['materials', {tab: 'library'}], libName: 'Materials Library'})),
+    ((brand && brand.state === 'ready' && brand.creative) || []).filter(x => x.status !== 'archived').map(x => { const png = ((x.output || {}).files || []).find(f => f.kind === 'png'); return {key: 'c' + x.id, at: x.updated_at || x.created_at, title: x.title, kind: (catById(categoryOfCreative(x)) || {label: kindById((x.brief || {}).kind).label.replace(/\s*\(.*\)$/, '')}).label, thumb: png && png.path, to: ['creative', {id: x.id}], lib: ['materials', {tab: 'studio'}], libName: 'Creative Studio'}; })
   ).sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 3);
   const matsLoading = !mat || (mat.state && mat.state === 'loading');
   return html`<div className="view home hub-home">
@@ -6315,7 +6319,7 @@ const MAT_HELPERS = {isTest, isCommunity, reportable, externalName, externalEvid
   audienceEmphasis: tag => ((byId(AUDIENCES, tag) || {}).emphasis || ''), aiErrorMessage, interviewDrafts: () => ivDrafts().length};
 const BR = createBrandUI({html, useState, useEffect, useMemo, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc});
 const CR = createCreativeUI({html, useState, useEffect, useMemo, useRef, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS});
-const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, Studio: CR.CreativeStudio});
+const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, Studio: CR.CreativeStudio, Templates: CR.ManageTemplates});
 function AnalyticsView(){
   const {nav} = useApp();
   return html`<div className="view"><div className="ins-top"><div><p className="eyebrow">Impact Insights</p><h1>Program Analytics</h1><p className="muted">Milestones, the student metrics card, themes and evidence across every story.</p></div><button className="btn btn-ghost btn-sm" onClick=${() => nav('reports')}><${Icon} name="file" size=${16} /> Reports and exports</button></div><${InsightsView} embedded=${true} /></div>`;
@@ -6323,7 +6327,7 @@ function AnalyticsView(){
 function initialRoute(){
   let h = '';
   try { h = (location.hash || '').replace('#', ''); } catch (e) {}
-  const ok = ['record', 'library', 'insights', 'followups', 'reports', 'backlog', 'guide', 'materials', 'content-bank', 'canva', 'analytics', 'brand'];
+  const ok = ['record', 'library', 'insights', 'followups', 'reports', 'backlog', 'guide', 'materials', 'content-bank', 'canva', 'analytics', 'brand', 'pilot-results'];
   /* back from Canva's sign-in page: #canva=connected (or declined, expired, error) */
   if (/^canva=/.test(h)) return {name: 'canva', params: {result: h.slice(6)}, key: 1};
   return {name: h === 'record' ? 'interview' : (ok.includes(h) ? h : 'home'), params: {}, key: 1};
@@ -6500,6 +6504,7 @@ function App(){
       case 'template-edit': content = html`<${M.TemplateEditor} key=${route.key} params=${p} />`; break;
       case 'content-bank': content = html`<${M.ContentBankView} key=${route.key} params=${p} />`; break;
       case 'canva': content = html`<${M.CanvaView} key=${route.key} />`; break;
+      case 'pilot-results': content = html`<${M.PilotResultsView} key=${route.key} />`; break;
       case 'brand': content = html`<${BR.BrandLibraryView} key=${route.key} params=${p} />`; break;
       case 'creative': content = html`<${CR.CreativeMaterialView} key=${p.id} id=${p.id} />`; break;
       case 'analytics': content = html`<${AnalyticsView} key=${route.key} />`; break;

@@ -40,10 +40,23 @@ export async function produce({content, brief, sel, copy, guide, direction, seed
   step('Rendering previews…');
   const pngs = await pdfToPngs(bytes, format);
   step('Checking accuracy, layout and permissions…');
-  const copyText = Object.entries({Headline: content.headline, Introduction: content.intro, Story: content.story && content.story.body, 'Call to action': content.cta && content.cta.text}).filter(([, v]) => v).concat((content.sections || []).map((s, i) => ['Section ' + (i + 1), s.title + ' ' + s.body]));
+  const cc = content.copy || {};
+  const copyText = Object.entries({Headline: content.headline, Introduction: content.intro, Story: content.story && content.story.body, 'Call to action': content.cta && content.cta.text, 'Executive summary': cc.summary, 'Projects introduction': cc.projectsIntro, Partnerships: cc.partnerships, 'Future priorities': cc.future, 'Programs introduction': cc.offeringsIntro, 'Community impact': cc.impact, 'Next steps': cc.nextSteps, Closing: cc.closing}).filter(([, v]) => v)
+    .concat((content.sections || []).map((s, i) => ['Section ' + (i + 1), s.title + ' ' + s.body]))
+    .concat((cc.outcomes || []).map((t, i) => ['Outcomes ' + (i + 1), t]))
+    .concat((content.storiesFull || []).map(s => ['Story ' + s.ref, s.title + ' ' + s.body]))
+    .concat((cc.opportunities || []).map((o, i) => ['Opportunity ' + (i + 1), o.title + ' ' + o.body]))
+    .concat((cc.benefits || []).map((b, i) => ['Benefit ' + (i + 1), b]))
+    .concat((cc.process || []).map((o, i) => ['Process step ' + (i + 1), o.title + ' ' + o.body]))
+    .concat(Object.entries(cc.sectionTitles || {}).map(([k, v]) => ['Section title', v]));
   const allowed = allowedNumbers(sel, brief, [content.period]);
   const checks = checkMaterial(pages, laid, {format, guide, sel, brief, channel: brief.channel, assets: assetsById, allowed, copyText, logoSizes}).concat(await verifyQrCodes(pages, pngs));
-  return {pages, laid, pdf: bytes, pngs, checks};
+  /* draft placeholders block approval; the requested length is reported if the content couldn't fill or fit it */
+  if (pages.some(p => p.els.some(e => e.role === 'placeholder'))) checks.unshift({level: 'error', code: 'placeholder', text: 'A section is a draft placeholder that needs staff input before this can be approved.'});
+  const meta = pages.meta || {};
+  (sel.projects || []).filter(p => p.unconfirmed && p.unconfirmed.length).forEach(p => checks.push({level: 'warning', code: 'unconfirmed', text: p.name + ': the ' + p.unconfirmed.join(', ') + ' in the project record is marked for staff to confirm, so it was left out. Fix it in the Brand Library to include it.'}));
+  if (meta.target && pages.length > meta.target) checks.push({level: 'warning', code: 'length', text: 'This came out at ' + pages.length + ' pages; ' + meta.target + ' were requested. Shorten the words or ask for fewer sections.'});
+  return {pages, laid, pdf: bytes, pngs, checks, plan: meta.plan || content.plan || [], dropped: meta.dropped || []};
 }
 /* PNG of every page: print pages at 150 dpi, social at their pixel size, slides at 1920 wide */
 export async function pdfToPngs(bytes, format){

@@ -5,9 +5,12 @@ import { CHANNELS, VERIFICATION, MESSAGING_CATEGORIES, REVIEW_SCHEDULES, DISCLOS
 import { buildModel, SOURCE_TYPES, MAT_STATUS, slugify, carryContent } from './model.js';
 import { createTemplateUI } from './templates.js';
 import { renderFile, renderCanva, pdfThumb, pptxThumb, pptxEngine, materialBytes, download } from './engine.js';
+import { CATEGORIES, catById, AUDIENCES, audById, normAudience, audienceOfOld, categoryOfType, categoryOfCreative } from '../creative/categories.js';
+const OLD_KINDS = {donor_summary: 'Donor impact summary', fundraising: 'Fundraising material', flyer: 'Program flyer', overview: 'Organizational overview', social_post: 'Social media post', carousel: 'Social media carousel', testimonial: 'Testimonial graphic', spotlight: 'Spotlight', portfolio: 'Project portfolio page', proposal: 'Partnership proposal', presentation: 'Presentation deck', impact_report: 'Impact report'};
+const creativeKindLabel = k => OLD_KINDS[k] || 'Material';
 
 export function createMaterialsUI(ui){
-  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h, Studio} = ui;
+  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h, Studio, Templates} = ui;
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16); }));
   const useMat = () => useApp().mat;
   const who = email => { const e = String(email || ''); if (!e || e === 'system') return 'ABG'; const n = e.split('@')[0].split(/[._-]/)[0]; return n ? n.charAt(0).toUpperCase() + n.slice(1) : e; };
@@ -35,76 +38,121 @@ export function createMaterialsUI(ui){
     return out;
   }
 
-  /* ---------- Materials workspace ---------- */
+  /* ---------- Materials workspace: Creative Studio · Materials Library · Manage Templates ---------- */
   function MaterialsView({params}){
     const {nav, isAdmin} = useApp();
     const mat = useMat();
     const p = params || {};
-    const tab = p.tab || 'library';
+    const tab0 = p.tab || 'studio';
+    /* older links: Create New Material is part of the Studio, Generated Documents part of the library */
+    const tab = tab0 === 'generated' ? 'library' : tab0;
     const set = t => nav('materials', {tab: t});
+    const TABS = [['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'folder'], ['templates', 'Manage Templates', 'grid']];
+    const sub = {studio: 'Choose a material type or describe what you need. The Studio writes and designs it from verified Impact Journal data, approved stories and the Brand Library.', library: 'Every material you have generated, saved, imported or edited, in one place.', templates: 'The four foundational templates every material is made from.', create: 'Make a material from an uploaded or Canva template.', results: 'How the pilot is going against its three goals: message consistency, time saved, and engagement.', legacy: 'Older audience-specific templates, kept for reference and for use in the Studio.'}[tab] || '';
     return html`<div className="view mt-view">
       <div className="mt-head">
-        <header><p className="eyebrow mt-eyebrow">Impact Materials</p><h1>${tab === 'templates' ? 'Manage Templates' : tab === 'create' ? 'AI Material Builder' : tab === 'generated' ? 'Generated Documents' : tab === 'results' ? 'Pilot Results' : tab === 'studio' ? 'Creative Studio' : 'Impact Materials'}</h1>
-          <p className="muted">${tab === 'studio' ? 'Describe what you need. The Studio drafts an on-brand, checked material from verified Impact Journal data, approved stories and the Brand Library.' : tab === 'results' ? 'How the pilot is going against its three goals: message consistency, time saved, and engagement.' : tab === 'templates' ? "Upload, connect, and organize reusable templates for ABG's impact communications." : tab === 'create' ? "Create materials from ABG's approved stories, data, and your branded templates." : "Create, customize, and reuse materials that communicate ABG's impact."}</p></header>
-        ${isAdmin && mat.state === 'ready' ? html`<div className="mt-head-btns"><button className="btn btn-ghost mt-canva-btn" id="mt-connect-canva" onClick=${() => nav('template-edit', {mode: 'new', kind: 'canva'})}><span className="mt-canva-dot">C</span> Connect Canva Design</button><button className="btn btn-primary" id="mt-upload" onClick=${() => nav('template-edit', {mode: 'new', kind: 'file'})}><${Icon} name="upload" size=${18} /> Upload Template</button></div>` : null}
+        <header><h1>Impact Materials</h1><p className="muted">${sub}</p></header>
+        <div className="mt-head-btns"><button className="btn btn-primary" id="mt-create" onClick=${() => nav('materials', {tab: 'studio', k: Date.now()})}><${Icon} name="plus" size=${18} /> Create Material</button></div>
       </div>
       <div className="mt-tabs" role="tablist" aria-label="Impact Materials">
-        ${[['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'layers'], ['create', 'Create New Material', 'plus'], ['templates', 'Manage Templates', 'grid'], ['generated', 'Generated Documents', 'file'], ['results', 'Pilot Results', 'chart']].map(([id, label, icon]) => html`<button key=${id} type="button" role="tab" aria-selected=${tab === id} className="mt-tab" onClick=${() => set(id)}><${Icon} name=${icon} size=${20} /><span>${label}</span></button>`)}
+        ${TABS.map(([id, label, icon]) => html`<button key=${id} type="button" role="tab" aria-selected=${tab === id || (id === 'studio' && tab === 'create') || (id === 'templates' && tab === 'legacy')} className="mt-tab" onClick=${() => set(id)}><${Icon} name=${icon} size=${20} /><span>${label}</span></button>`)}
       </div>
       ${mat.state === 'missing' ? html`<${SetupNotice} />` : mat.state === 'error' ? html`<p className="error">Couldn't load Impact Materials. Check your connection. <button className="btn btn-quiet btn-sm" onClick=${mat.reload}>Try again</button></p>`
         : mat.state !== 'ready' ? html`<div className="skeleton mt-skel"></div>`
-        : tab === 'templates' ? html`<${ManageTemplates} initialFamily=${p.family} />`
-        : tab === 'create' ? html`<${BuilderView} params=${p} embedded=${true} />`
-        : tab === 'generated' ? html`<${GeneratedDocs} />`
+        : tab === 'templates' && Templates ? html`<${Templates} params=${p} />`
+        : tab === 'legacy' ? html`<${ManageTemplates} initialFamily=${p.family} />`
+        : tab === 'create' ? html`<div><button className="btn btn-quiet btn-sm mt-back" onClick=${() => set('studio')}><${Icon} name="back" size=${16} /> Creative Studio</button><${BuilderView} params=${p} embedded=${true} /></div>`
         : tab === 'results' ? html`<${PilotResults} />`
-        : tab === 'studio' && Studio ? html`<${Studio} params=${p} />`
-        : html`<${Library} />`}
+        : tab === 'library' ? html`<${Library} params=${p} />`
+        : Studio ? html`<${Studio} key=${p.k || p.from || p.adapt || p.category || 'studio'} params=${p} />` : null}
     </div>`;
   }
+  function PilotResultsView(){
+    const mat = useMat();
+    return html`<div className="view mt-view"><header><p className="eyebrow">Settings</p><h1>Pilot Results</h1><p className="muted">How the Impact Materials pilot is going against its three goals: message consistency, time saved, and engagement.</p></header>
+      ${mat.state === 'ready' ? html`<${PilotResults} />` : mat.state === 'missing' ? html`<${SetupNotice} />` : html`<div className="skeleton mt-skel"></div>`}</div>`;
+  }
 
-  /* ---------- Materials Library ---------- */
-  function Library(){
-    const {nav, isAdmin, openSheet} = useApp();
-    const mat = useMat(); const m = mat.model;
-    const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [aud, setAud] = useState(''); const [typ, setTyp] = useState(''); const [range, setRange] = useState('');
-    const [treeSel, setTreeSel] = useState(null);
+  /* ---------- Materials Library: everything in one list, filtered by type ---------- */
+  const STATUS_LABEL = {draft: ['Draft', 'neutral'], in_review: ['In review', 'purple'], approved: ['Approved', 'good'], archived: ['Archived', 'outline']};
+  function libraryRows(mat, brand){
+    const m = mat.model; const rows = [];
+    (mat.materials || []).forEach(x => {
+      const t = m.typ.get(x.material_type_id); const a = m.aud.get(x.audience_id) || (t && m.aud.get(t.audience_id));
+      const files = (x.output || {}).files || [];
+      rows.push({key: 'm' + x.id, kind: 'template', x, id: x.id, title: x.title, cat: categoryOfType(t), typeName: t ? t.name : 'Material', aud: audienceOfOld(a ? a.name : ''), audLabel: a ? m.audPath(a.id) : '', program: asStr((x.settings || {}).program), period: asStr((x.settings || {}).period), at: x.updated_at || x.created_at, created: x.created_at, status: x.status, by: x.created_by, pages: (x.output || {}).pages || files.filter(f => f.kind === 'png').length || 0, thumb: (x.output || {}).thumb, files, canva: (x.output || {}).canva});
+    });
+    ((brand && brand.state === 'ready' && brand.creative) || []).forEach(x => {
+      const b = x.brief || {}; const files = (x.output || {}).files || []; const cat = categoryOfCreative(x); const aud = normAudience(b.audience);
+      const png = files.find(f => f.kind === 'png' && f.page === 1) || files.find(f => f.kind === 'png');
+      rows.push({key: 'c' + x.id, kind: 'creative', x, id: x.id, title: x.title, cat, typeName: cat ? catById(cat).label : creativeKindLabel(b.kind), aud, audLabel: b.audienceText || (audById(aud) || {}).label || '', program: ((b.focus || {}).programs || []).join(', '), period: (b.period || {}).label || '', at: x.updated_at || x.created_at, created: x.created_at, status: x.status, by: x.created_by, pages: (x.output || {}).pages || files.filter(f => f.kind === 'png').length || 0, thumb: png && png.path, files});
+    });
+    return rows.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  }
+  function Library({params}){
+    const app = useApp(); const {nav, isAdmin} = app;
+    const mat = useMat();
+    const p = params || {};
+    const all = libraryRows(mat, app.brand);
+    const [cat, setCat] = useState(p.cat || '');
+    const [q, setQ] = useState(''); const [aud, setAud] = useState(''); const [prog, setProg] = useState(''); const [period, setPeriod] = useState(''); const [range, setRange] = useState(''); const [status, setStatus] = useState(''); const [by, setBy] = useState('');
     const [menu, setMenu] = useState('');
     useEffect(() => { if (!menu) return; const c = e => { if (!e.target.closest('.mt-menu-wrap')) setMenu(''); }; document.addEventListener('click', c); return () => document.removeEventListener('click', c); }, [menu]);
     const since = range ? new Date(Date.now() - (+range) * 864e5).toISOString() : '';
-    const audIds = id => { const out = [id]; m.children(id).forEach(c => out.push(...audIds(c.id))); return out; };
-    const list = (mat.materials || []).filter(x => (!status ? x.status !== 'archived' : x.status === status) && (!aud || audIds(aud).includes(x.audience_id)) && (!typ || x.material_type_id === typ) && (!treeSel || x.family_id === treeSel) && (!since || x.created_at >= since) && (!q || (x.title + ' ' + ((m.typ.get(x.material_type_id) || {}).name || '')).toLowerCase().includes(q.toLowerCase())));
-    const audOpts = m.audiences.filter(a => a.active);
-    return html`<div className="mt-lib">
-      <aside className="card mt-panel mt-treepanel"><h2>Templates & Materials</h2>
-        ${treeSel ? html`<button className="btn btn-quiet btn-sm" onClick=${() => setTreeSel(null)}>Show all materials</button>` : html`<p className="small muted">Pick a template to see the materials made with it.</p>`}
-        <${TemplateTree} m=${m} q="" selected=${treeSel} onSelect=${f => setTreeSel(f.id)} showVersions=${true} admin=${isAdmin} onAdd=${t => nav('template-edit', {mode: 'new', typeId: t.id})} />
-      </aside>
-      <section className="mt-libmain">
-        <div className="mt-libhead"><div><h2>Materials Library</h2><p className="small muted">Browse, manage, and update your generated materials.</p></div>
-          <label className="mt-search"><${Icon} name="search" size=${18} /><input className="input" id="lib-q" placeholder="Search materials…" value=${q} onChange=${e => setQ(e.target.value)} aria-label="Search materials" /></label></div>
-        <div className="filter-bar mt-filters"><span className="filter-label">Filter by:</span>
-          <label className="ins-filter"><select className="select" aria-label="Audience" value=${aud} onChange=${e => { setAud(e.target.value); setTyp(''); }}><option value="">All audiences</option>${audOpts.map(a => html`<option key=${a.id} value=${a.id}>${m.audPath(a.id)}</option>`)}</select></label>
-          <label className="ins-filter"><select className="select" aria-label="Material type" value=${typ} onChange=${e => setTyp(e.target.value)}><option value="">All material types</option>${m.types.filter(t => !aud || audIds(aud).includes(t.audience_id)).map(t => html`<option key=${t.id} value=${t.id}>${t.name}</option>`)}</select></label>
-          <label className="ins-filter"><select className="select" aria-label="Date" value=${range} onChange=${e => setRange(e.target.value)}><option value="">Any date</option><option value="30">Last 30 days</option><option value="92">Last 3 months</option><option value="366">Last 12 months</option></select></label>
-          <label className="ins-filter"><select className="select" id="lib-status" aria-label="Status" value=${status} onChange=${e => setStatus(e.target.value)}><option value="">All statuses</option>${MAT_STATUS.map(s => html`<option key=${s.id} value=${s.id}>${s.label}</option>`)}</select></label>
-        </div>
-        ${!list.length ? html`<div className="empty"><${Icon} name="layers" size=${34} /><h3>${(mat.materials || []).length ? 'No materials match' : 'No materials yet'}</h3><p className="muted">${(mat.materials || []).length ? 'Try other filters.' : m.families.some(f => m.currentVersion(f) && m.currentVersion(f).config_status === 'approved') ? 'Create your first donor summary, proposal or one-pager from approved stories and data.' : isAdmin ? 'Start by adding a template under Manage Templates.' : 'Materials appear here once an administrator adds templates.'}</p>
-          <button className="btn btn-primary" onClick=${() => nav('materials', {tab: 'create'})}><${Icon} name="plus" size=${18} /> Create New Material</button></div>`
-        : html`<div className="mt-table" role="table" aria-label="Materials">
-          <div className="mt-tr mt-th" role="row"><span role="columnheader">Material</span><span role="columnheader">Audience</span><span role="columnheader">Material type</span><span role="columnheader">Template (version)</span><span role="columnheader">Status</span><span role="columnheader">Created</span><span></span></div>
-          ${list.map(x => { const v = m.ver.get(x.template_version_id); const t = m.typ.get(x.material_type_id); const a = m.aud.get(x.audience_id);
-            return html`<div className="mt-tr card" role="row" key=${x.id} data-id=${x.id}>
-              <button className="mt-cell-main" onClick=${() => nav('material', {id: x.id})}><${Thumb} bucket="materials" path=${(x.output || {}).thumb} alt="" fallback="doc" /><span><strong>${x.title}</strong><small className="muted clamp2">${((x.content || {}).intro || {}).text || ((x.settings || {}).period ? 'Reporting period: ' + x.settings.period : '')}</small></span></button>
-              <span data-label="Audience"><span className="pill tone-teal">${a ? a.name : ''}</span></span>
-              <span data-label="Material type" className="small">${t ? t.name : ''}</span>
-              <span data-label="Template" className="small">${v ? m.versionLabel(v) : ''}${v && m.isDefault(m.fam.get(v.family_id)) && m.currentVersion(m.fam.get(v.family_id)) === v ? ' (Default)' : ''}</span>
-              <span data-label="Status"><${MatStatus} status=${x.status} /></span>
-              <span data-label="Created" className="small muted">${fmtDate(x.created_at)}<br />${who(x.created_by)}</span>
-              <span className="mt-menu-wrap"><button className="icon-btn mt-dots" aria-label=${'Actions for ' + x.title} aria-expanded=${menu === x.id} onClick=${e => { e.stopPropagation(); setMenu(menu === x.id ? '' : x.id); }}><${Icon} name="dots" /></button>
-                ${menu === x.id ? html`<${ActionMenu} x=${x} close=${() => setMenu('')} />` : null}</span>
-            </div>`; })}
-        </div>`}
-      </section>
+    const review = all.filter(r => !r.cat);
+    const list = all.filter(r => (cat === 'review' ? !r.cat : !cat || r.cat === cat) && (!status ? r.status !== 'archived' : r.status === status) && (!aud || r.aud === aud) && (!prog || r.program.includes(prog)) && (!period || r.period === period) && (!by || r.by === by) && (!since || String(r.created) >= since) && (!q || (r.title + ' ' + r.typeName + ' ' + r.audLabel).toLowerCase().includes(q.toLowerCase())));
+    const uniqOf = k => [...new Set(all.map(r => r[k]).filter(Boolean))];
+    const programs = [...new Set(all.flatMap(r => r.program.split(', ')).filter(Boolean))];
+    const count = id => all.filter(r => (id ? r.cat === id : true) && r.status !== 'archived').length;
+    return html`<section className="mt-lib2">
+      <div className="mt-cattabs" role="tablist" aria-label="Material type">
+        <button type="button" role="tab" aria-selected=${!cat} className="mt-cattab" id="lib-all" onClick=${() => setCat('')}>All Materials <small>${count('')}</small></button>
+        ${CATEGORIES.map(c => html`<button key=${c.id} type="button" role="tab" aria-selected=${cat === c.id} className=${'mt-cattab tone-' + c.tone} id=${'lib-' + c.id} onClick=${() => setCat(c.id)}>${c.plural} <small>${count(c.id)}</small></button>`)}
+        ${review.length ? html`<button type="button" role="tab" aria-selected=${cat === 'review'} className="mt-cattab review" id="lib-review" onClick=${() => setCat('review')}>Needs review <small>${review.length}</small></button>` : null}
+      </div>
+      <div className="mt-libbar">
+        <label className="mt-search"><${Icon} name="search" size=${18} /><input className="input" id="lib-q" placeholder="Search materials…" value=${q} onChange=${e => setQ(e.target.value)} aria-label="Search materials" /></label>
+        <label className="ins-filter"><select className="select" id="lib-aud" aria-label="Intended audience" value=${aud} onChange=${e => setAud(e.target.value)}><option value="">All audiences</option>${AUDIENCES.map(a => html`<option key=${a.id} value=${a.id}>${a.label}</option>`)}</select></label>
+        ${programs.length ? html`<label className="ins-filter"><select className="select" aria-label="Program" value=${prog} onChange=${e => setProg(e.target.value)}><option value="">All programs</option>${programs.map(x => html`<option key=${x} value=${x}>${x}</option>`)}</select></label>` : null}
+        ${uniqOf('period').length ? html`<label className="ins-filter"><select className="select" aria-label="Reporting period" value=${period} onChange=${e => setPeriod(e.target.value)}><option value="">Any reporting period</option>${uniqOf('period').map(x => html`<option key=${x} value=${x}>${x}</option>`)}</select></label>` : null}
+        <label className="ins-filter"><select className="select" aria-label="Date created" value=${range} onChange=${e => setRange(e.target.value)}><option value="">Any date</option><option value="30">Last 30 days</option><option value="92">Last 3 months</option><option value="366">Last 12 months</option></select></label>
+        <label className="ins-filter"><select className="select" id="lib-status" aria-label="Status" value=${status} onChange=${e => setStatus(e.target.value)}><option value="">All statuses</option>${MAT_STATUS.map(s => html`<option key=${s.id} value=${s.id}>${s.label}</option>`)}</select></label>
+        ${uniqOf('by').length > 1 ? html`<label className="ins-filter"><select className="select" aria-label="Created by" value=${by} onChange=${e => setBy(e.target.value)}><option value="">Anyone</option>${uniqOf('by').map(x => html`<option key=${x} value=${x}>${who(x)}</option>`)}</select></label>` : null}
+      </div>
+      ${cat === 'review' ? html`<p className="notice small">These were made before the four material types and don't clearly fit one. They are kept exactly as they are. ${isAdmin ? 'Assign older material types under Manage Templates › Needs review.' : ''}</p>` : null}
+      ${!list.length ? html`<div className="empty mt-empty2"><${Icon} name="folder" size=${34} /><h3>${all.length ? 'No materials match' : 'No materials yet'}</h3><p className="muted">${all.length ? 'Try other filters.' : 'Materials you generate and save appear here.'}</p>
+          <button className="btn btn-primary" onClick=${() => nav('materials', {tab: 'studio', category: catById(cat) ? cat : undefined})}><${Icon} name="plus" size=${18} /> Create ${catById(cat) ? catById(cat).label : 'Material'}</button></div>`
+        : html`<div className="mt-grid2" role="list" aria-label="Materials">${list.map(r => { const S = STATUS_LABEL[r.status] || STATUS_LABEL.draft; const c = catById(r.cat);
+            return html`<article key=${r.key} role="listitem" className="mt-item card" data-id=${r.id} data-kind=${r.kind}>
+              <button className="mt-item-main" onClick=${() => nav(r.kind === 'creative' ? 'creative' : 'material', {id: r.id})}>
+                <span className="mt-item-thumb"><${Thumb} bucket="materials" path=${r.thumb} alt="" fallback="doc" /></span>
+                <span className="mt-item-text"><span className=${'mt-item-type' + (c ? ' tone-' + c.tone : ' review')}>${c ? c.label : 'Needs review · ' + r.typeName}</span><strong>${r.title}</strong>
+                  <small className="muted">${[r.audLabel, c && r.typeName !== c.label ? r.typeName : '', r.period].filter(Boolean).join(' · ')}</small>
+                  <small className="muted">${r.pages ? r.pages + ' ' + (r.cat === 'slide_deck' ? 'slide' : 'page') + (r.pages === 1 ? '' : 's') + ' · ' : ''}Updated ${fmtDate(r.at)} · ${who(r.by)}</small></span>
+              </button>
+              <span className="mt-item-foot"><${Pill} tone=${S[1]} dot=${true}>${S[0]}<//>
+                <span className="mt-menu-wrap"><button className="icon-btn mt-dots" aria-label=${'Actions for ' + r.title} aria-expanded=${menu === r.key} onClick=${e => { e.stopPropagation(); setMenu(menu === r.key ? '' : r.key); }}><${Icon} name="dots" /></button>
+                  ${menu === r.key ? (r.kind === 'creative' ? html`<${CreativeMenu} r=${r} close=${() => setMenu('')} />` : html`<${ActionMenu} x=${r.x} close=${() => setMenu('')} />`) : null}</span></span>
+            </article>`; })}</div>`}
+    </section>`;
+  }
+  /* actions on a Creative Studio material, by permission */
+  function CreativeMenu({r, close}){
+    const app = useApp(); const {nav, isAdmin, showToast, openSheet} = app; const mat = useMat();
+    const x = r.x; const me = String((window.__platform && window.__platform.email) || '').toLowerCase(); const mine = x.created_by === me || isAdmin;
+    const item = (icon, label, fn, dis, id) => html`<button type="button" role="menuitem" id=${id} className="mt-menu-item" disabled=${dis} onClick=${() => { close(); fn(); }}><${Icon} name=${icon} size=${18} />${label}</button>`;
+    const get = async f => { try { window.open(await mat.api.fileUrl('materials', f.path, f.name), '_blank', 'noopener'); } catch (e) { showToast(e.message); } };
+    const setStatus = async (status, msg) => { try { await app.brand.api.update('creative_materials', x.id, {status, history: (x.history || []).concat([{at: new Date().toISOString(), by: me, action: status}])}); await app.brand.reload(); showToast(msg); } catch (e) { showToast(e.message); } };
+    const del = () => openSheet(c => html`<${ConfirmSheet} close=${c} title="Delete this draft?" body=${'"' + x.title + '" is removed from the library. This can\'t be undone.'} confirmLabel="Delete draft" onConfirm=${async () => { c(); try { await app.brand.api.remove('creative_materials', x.id); await app.brand.reload(); showToast('Draft deleted.'); } catch (e) { showToast(e.message); } }} />`);
+    const pdf = r.files.find(f => f.kind === 'pdf'), pptx = r.files.find(f => f.kind === 'pptx'), png = r.files.find(f => f.kind === 'png');
+    return html`<div className="mt-menu" role="menu">
+      ${item('eye', 'Open', () => nav('creative', {id: x.id}))}
+      ${r.cat ? item('edit', 'Edit', () => nav('materials', {tab: 'studio', from: x.id, keep: 1}), !(x.status === 'draft' && mine)) : null}
+      ${r.cat ? item('copy', 'Duplicate and adapt', () => nav('materials', {tab: 'studio', adapt: x.id}), false, 'menu-adapt') : null}
+      ${item('refresh', 'Regenerate', () => nav('materials', {tab: 'studio', from: x.id}))}
+      ${pdf ? item('download', 'Export PDF', () => get(pdf)) : null}${pptx ? item('download', 'Export PowerPoint', () => get(pptx)) : null}${png ? item('download', 'Export PNG', () => get(png)) : null}
+      ${item('archive', 'Archive', () => setStatus('archived', 'Archived.'), !(x.status === 'approved' ? isAdmin : mine) || x.status === 'archived')}
+      ${x.status === 'draft' && mine ? item('trash', 'Delete draft', del) : null}
     </div>`;
   }
   /* actions shared by the library menu and the material page */
@@ -146,6 +194,7 @@ export function createMaterialsUI(ui){
       ${item('copy', 'Duplicate', a.duplicate)}
       ${item('refresh', 'Regenerate', a.regenerate)}
       ${isAdmin ? item('layers', 'Update Template', a.updateTemplate, false, 'menu-update-template') : null}
+      ${item('archive', 'Archive', () => a.setStatus('archived', 'Archived.'), !a.mine || x.status === 'archived')}
     </div>`;
   }
   function RegenerateSheet({close, x, onPick}){
@@ -787,5 +836,5 @@ export function createMaterialsUI(ui){
     return {items, recent, when};
   }
 
-  return {MaterialsView, MaterialView, BuilderView, TemplateEditor, ContentBankView, CanvaView, homeSignals, buildModel, Thumb};
+  return {MaterialsView, MaterialView, BuilderView, TemplateEditor, ContentBankView, CanvaView, PilotResultsView, homeSignals, buildModel, Thumb};
 }

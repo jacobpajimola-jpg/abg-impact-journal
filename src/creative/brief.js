@@ -6,6 +6,7 @@
  *   buildContent   the content object the layout system places
  * Nothing in a finished material comes from outside these sources: statistics and quotes are placed exactly as stored. */
 import { storyUse, mediaUse, statInfo, VERIFICATION, reviewStatus } from '../materials/content.js';
+import { CATEGORIES, catById, AUDIENCES, audById, normAudience, audienceFromText, KIND_CATEGORY, LAYOUTS, templateSettings } from './categories.js';
 
 export const KINDS = [
   {id: 'donor_summary', label: 'Donor impact summary', direction: 'donor', format: 'letter', layout: 'onepager', channel: 'print', audience: 'donors'},
@@ -23,7 +24,7 @@ export const KINDS = [
 ];
 export const AUDIENCE_LABELS = {donors: 'Individual donors and foundations', schools: 'Schools and teachers', corporate: 'Corporate partners', community: 'Community councils and neighbors', artists: 'Artists and volunteers', general: 'General audiences'};
 export const DIRECTIONS = ['editorial', 'story', 'promo', 'donor'];
-export const kindById = id => KINDS.find(k => k.id === id) || KINDS[0];
+export const kindById = id => { const c = catById(id); if (c) return {id: c.id, label: c.label, direction: 'donor', format: c.format, layout: c.id, channel: c.format === 'slide' ? 'presentation' : 'print', audience: 'general', pages: c.defaultLength}; return KINDS.find(k => k.id === id) || KINDS[0]; };
 
 const MONTH = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const iso = d => d.toISOString().slice(0, 10);
@@ -43,18 +44,24 @@ export function periodFrom(text, now){
   return null;
 }
 /* keyword fallback when the AI isn't available */
+export function categoryFromText(t){
+  const has = (...w) => w.some(x => t.includes(x));
+  if (has('slide', 'deck', 'presentation', 'powerpoint', 'keynote', 'present to')) return 'slide_deck';
+  if (has('partnership packet', 'packet', 'proposal', 'sponsorship', 'partner with', 'partnership overview', 'prospectus')) return 'partnership_packet';
+  if (has('one-pager', 'one pager', 'single page', 'single-page', 'flyer', 'handout', 'leave-behind', 'overview sheet', 'fact sheet')) return 'one_pager';
+  if (has('report', 'summary', 'annual', 'quarterly', 'year in review', 'impact')) return 'impact_report';
+  return '';
+}
 export function heuristicBrief(text){
   const t = String(text || '').toLowerCase();
   const has = (...w) => w.some(x => t.includes(x));
-  let kind = has('carousel') ? 'carousel' : has('testimonial', 'quote graphic') ? 'testimonial' : has('spotlight') ? 'spotlight' : has('social', 'instagram', 'post') ? 'social_post'
-    : has('portfolio') ? 'portfolio' : has('proposal') ? 'proposal' : has('deck', 'presentation', 'slides') ? 'presentation' : has('flyer', 'handout', 'advert') ? 'flyer'
-    : has('overview', 'one-page organizational', 'about abg') ? 'overview' : has('annual report', 'quarterly', 'impact report') ? 'impact_report' : has('fundrais', 'appeal', 'campaign') ? 'fundraising' : 'donor_summary';
-  const k = kindById(kind);
-  const pm = t.match(/(\d+|one|two|three|four|five|six|seven|eight|ten)[\s-]+(page|slide|frame)/); const pages = pm ? (WORDNUM[pm[1]] || +pm[1]) : (k.pages || 1);
-  const audience = has('donor', 'funder', 'foundation') ? 'donors' : has('school', 'teacher', 'lausd', 'principal') ? 'schools' : has('corporate', 'sponsor', 'company') ? 'corporate' : has('council', 'neighbor', 'community') ? 'community' : has('artist', 'volunteer') ? 'artists' : k.audience;
+  const category = categoryFromText(t) || 'impact_report';
+  const c = catById(category);
+  const pm = t.match(/(\d+|one|two|three|four|five|six|seven|eight|ten|twelve)[\s-]+(page|slide)/); const pages = pm ? (WORDNUM[pm[1]] || +pm[1]) : 0;
+  const audience = audienceFromText(t);
   const programs = []; [['mural', 'LA Street Art Initiative'], ['street art', 'LA Street Art Initiative'], ['garden', 'Urban Farming'], ['farm', 'Urban Farming'], ['wellness', 'Arts + Wellness'], ['futures rewired', 'Futures Rewired'], ['technology', 'Futures Rewired'], ['penpal', 'PenPal Art Share']].forEach(([w, p]) => { if (t.includes(w) && !programs.includes(p)) programs.push(p); });
-  const keywords = (t.match(/\b(murals?|gardens?|youth|engagement|performance|theater|music|wellness|artists?|community|schools?|lausd|technology)\b/g) || []).filter((v, i, a) => a.indexOf(v) === i);
-  return {kind, audience, purpose: '', format: k.format, pages: Math.max(1, Math.min(pages, k.format === 'letter' ? 2 : 10)), period: periodFrom(t), focus: {programs, keywords, projects: []}, direction: k.direction, title: ''};
+  const keywords = (t.match(/\b(murals?|gardens?|youth empowerment|youth|engagement|community engagement|performance|theater|music|wellness|artists?|community|schools?|lausd|technology|outcomes|belonging|leadership)\b/g) || []).filter((v, i, a) => a.indexOf(v) === i);
+  return {category, kind: category, audience: audience || '', audienceText: '', purpose: '', format: c.format, pages: pages || 0, period: periodFrom(t), focus: {programs, keywords, projects: []}, direction: '', title: '', instructions: ''};
 }
 export function parsePrompt(text, today){
   return `A staff member at Arts Bridging the Gap (ABG) asked for a marketing material. Work out what they want.
@@ -62,35 +69,51 @@ export function parsePrompt(text, today){
 Request: ${JSON.stringify(String(text || '').slice(0, 1500))}
 Today: ${today}
 
-Material kinds (use the id): ${KINDS.map(k => k.id + ' = ' + k.label).join('; ')}.
-Audiences: ${Object.keys(AUDIENCE_LABELS).join(', ')}.
-Creative directions: editorial (partnership proposals, portfolios, professional presentations, annual reports), story (youth stories, artist spotlights, social graphics, testimonials), promo (flyers, program ads, outreach, handouts), donor (donor updates, fundraising, impact reports, foundation communications).
+Material types (use the id): ${CATEGORIES.map(c => c.id + ' = ' + c.label + ' (' + c.formatLabel + ')').join('; ')}.
+Audiences (use the id when one fits): ${AUDIENCES.map(a => a.id + ' = ' + a.label).join('; ')}. If the audience is more specific (a named school, company or foundation), also describe it in audienceText.
 ABG programs: LA Street Art Initiative (murals), Urban Farming (gardens), Arts + Wellness, Futures Rewired (immersive technology), PenPal Art Share.
 
 Reply with JSON only:
-{"kind": "<kind id>", "audience": "<audience>", "purpose": "<one short sentence>", "pages": <number of pages, slides or frames; 1 if not stated>,
- "period": {"label": "<as the person said it, e.g. the past three months>", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD"} or null,
+{"category": "<material type id>", "audience": "<audience id or empty>", "audienceText": "<the audience in the person's words, or empty>", "purpose": "<what the material should accomplish, one short sentence>",
+ "pages": <number of pages or slides if stated, else 0>,
+ "period": {"label": "<as the person said it, e.g. the past year>", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD"} or null,
  "focus": {"programs": ["<program names from the list>"], "keywords": ["<topics to emphasize>"], "projects": ["<named projects or murals>"]},
- "direction": "<editorial|story|promo|donor>", "title": "<short working title for the material>"}`;
+ "tone": "<the tone this audience and purpose call for, a few words>", "title": "<short working title>"}`;
 }
-export function cleanBrief(b, text){
+/* fills in what wasn't said: length, direction, format and title follow the material type and audience */
+export function cleanBrief(b, text, preset){
   const base = heuristicBrief(text);
   const out = Object.assign({}, base);
   if (b && typeof b === 'object') {
-    if (KINDS.some(k => k.id === b.kind)) out.kind = b.kind;
-    if (AUDIENCE_LABELS[b.audience]) out.audience = b.audience;
-    if (typeof b.purpose === 'string') out.purpose = b.purpose.slice(0, 200);
-    if (DIRECTIONS.includes(b.direction)) out.direction = b.direction;
-    if (b.pages && isFinite(+b.pages)) out.pages = Math.max(1, Math.min(10, Math.round(+b.pages)));
+    const cat = catById(b.category) ? b.category : KIND_CATEGORY[b.kind];
+    if (cat) out.category = cat;
+    if (audById(b.audience)) out.audience = b.audience; else if (b.audience) out.audience = normAudience(b.audience);
+    if (typeof b.audienceText === 'string') out.audienceText = b.audienceText.slice(0, 160);
+    if (typeof b.purpose === 'string') out.purpose = b.purpose.slice(0, 240);
+    if (typeof b.tone === 'string') out.tone = b.tone.slice(0, 120);
+    if (b.pages && isFinite(+b.pages)) out.pages = Math.round(+b.pages);
     if (b.period && /^\d{4}-\d{2}-\d{2}$/.test(b.period.from || '') && /^\d{4}-\d{2}-\d{2}$/.test(b.period.to || '') && b.period.from <= b.period.to) out.period = {from: b.period.from, to: b.period.to, label: String(b.period.label || '').slice(0, 60) || (b.period.from + ' to ' + b.period.to)};
     if (b.focus) out.focus = {programs: (b.focus.programs || []).map(String).slice(0, 4), keywords: (b.focus.keywords || []).map(String).slice(0, 8), projects: (b.focus.projects || []).map(String).slice(0, 6)};
     if (typeof b.title === 'string') out.title = b.title.slice(0, 120);
   }
-  const k = kindById(out.kind);
-  out.format = k.format; out.layout = k.layout; out.channel = k.channel;
-  if (k.format === 'letter') out.pages = Math.min(out.pages || 1, 2);
-  if (!out.title) out.title = k.label + (out.period ? ' – ' + out.period.label : '');
-  out.request = String(text || '').slice(0, 1500);
+  if (preset) Object.keys(preset).forEach(k => { if (preset[k] !== undefined && preset[k] !== '' && preset[k] !== null) out[k] = preset[k]; });
+  return finishBrief(out, text);
+}
+export function finishBrief(out, text, guide){
+  const c = catById(out.category) || CATEGORIES[0];
+  out.category = c.id; out.kind = c.id; out.format = c.format; out.layout = c.id;
+  out.channel = c.format === 'slide' ? 'presentation' : 'print';
+  if (!out.audience && out.audienceText) out.audience = audienceFromText(out.audienceText);
+  if (!out.audience) out.audience = 'general';
+  const a = audById(out.audience) || audById('general');
+  const ts = templateSettings(guide, c.id);
+  out.pages = Math.max(1, Math.min(c.maxLength, Math.round(+out.pages || ts.defaultLength || c.defaultLength)));
+  if (c.id === 'one_pager') out.pages = 1;
+  out.direction = out.direction || (c.id === 'slide_deck' ? (ts.style || 'editorial') : c.id === 'one_pager' ? a.direction : c.id === 'partnership_packet' ? 'editorial' : 'donor');
+  out.tone = out.tone || a.tone;
+  out.focus = out.focus || {programs: [], keywords: [], projects: []};
+  if (!out.title) out.title = c.label + (out.audienceText ? ' for ' + out.audienceText : a.id !== 'general' ? ' for ' + a.label.toLowerCase() : '') + (out.period ? ' – ' + out.period.label : '');
+  if (text !== undefined) out.request = String(text || '').slice(0, 1500);
   return out;
 }
 
@@ -100,6 +123,17 @@ const inPeriod = (dateIso, p) => !p || !dateIso || (dateIso.slice(0, 10) >= p.fr
 const storyDate = s => (s.eventDate && s.eventDate.iso) || s.createdAt || '';
 /* stat keys that measure the same thing: same normalized label/title words */
 const statTopic = s => norm(s.title || s.label).replace(/\b(the|of|a|an|our|abg|total|number)\b/g, '').replace(/\s+/g, ' ').trim();
+/* staff notes left inside a record ("…: confirm", "(the description says …)", "TBD") are never printed;
+   the field is left out and the material gets a check asking staff to confirm it */
+const NOTE_RE = /\b(confirm|verify|tbd|to be confirmed|double[- ]check|needs? (review|checking))\b\s*[.?!]*\s*$|\(\s*(the )?(description|record|caption) says\b|\?\?|^\s*listed as\b/i;
+export function isStaffNote(v){ return typeof v === 'string' && NOTE_RE.test(v); }
+function cleanProject(p){
+  const unconfirmed = [];
+  ['location', 'size', 'year', 'artist', 'partner', 'materials'].forEach(k => { if (isStaffNote(p[k])) { unconfirmed.push(k); p[k] = ''; } });
+  if (unconfirmed.length) p.unconfirmed = unconfirmed;
+  return p;
+}
+
 /* app: {stories, metrics, mat, h}; lib: {assets, testimonials, projects, assetSrc} */
 export function gather(app, lib, brief){
   const {stories, metrics, mat, h} = app;
@@ -129,8 +163,13 @@ export function gather(app, lib, brief){
   const photos = [];
   (mat.content || []).filter(c => c.kind === 'media' && c.status === 'approved').forEach(c => { const u = mediaUse(c, channel); if (u.allowed) photos.push({id: 'media:' + c.id, origin: 'bank', title: c.title, alt: c.media_alt || c.title, src: {bucket: 'materials', path: c.media_path}, tags: [], program: c.program || '', identifiable: !!c.identifiable}); });
   (lib.assets || []).filter(a => /^photos-|^portraits/.test(a.category) && (a.status || 'active') === 'active').forEach(a => { const u = assetUse(a, channel); if (u.allowed) photos.push({id: 'asset:' + a.id, origin: 'brand', assetId: a.id, title: a.title, alt: a.title, src: lib.assetSrc(a), w: a.width, h: a.height, tags: a.tags || [], program: a.program || '', category: a.category, identifiable: !!a.identifiable, portrait: a.category === 'portraits'}); });
-  const projects = (lib.projects || []).filter(p => p.status !== 'archived').map(p => Object.assign({}, p, {photoAsset: (lib.assets || []).find(a => a.id === p.photo_asset_id) || null}));
-  return {stats, conflicts, quotes, stories: storiesOk, photos, projects, counts, channel};
+  const projects = (lib.projects || []).filter(p => p.status !== 'archived').map(p => cleanProject(Object.assign({}, p, {photoAsset: (lib.assets || []).find(a => a.id === p.photo_asset_id) || null})));
+  /* students per program in the period, counted with the journal's rules (for charts) */
+  const progs = [...new Set(inP.map(s => s.program).filter(Boolean))];
+  const byProgram = progs.map(p => ({program: p, students: h.journalCounts(inP.filter(s => s.program === p)).students})).filter(x => x.students > 0).sort((a, b) => b.students - a.students);
+  const partners = [...new Set(projects.map(p => String(p.partner || '').trim()).filter(Boolean))];
+  const messaging = (mat.content || []).filter(c => c.kind === 'messaging' && c.status === 'approved' && c.category !== 'disclosure').map(c => ({id: 'msg:' + c.id, category: c.category, title: c.title || '', body: c.body || '', program: c.program || '', audiences: c.audience_ids || []}));
+  return {stats, conflicts, quotes, stories: storiesOk, photos, projects, counts, channel, byProgram, byProgramLabel: label, partners, messaging};
 }
 export function assetUse(a, channel){
   const blocks = [];
@@ -146,23 +185,30 @@ export function select(brief, src, opts){
   const o = opts || {};
   const words = [].concat(brief.focus.keywords || [], brief.focus.programs || []).map(norm).join(' ').split(' ').filter(w => w.length > 3);
   const rel = (...txt) => { const t = norm(txt.join(' ')); return words.reduce((n, w) => n + (t.includes(w.replace(/s$/, '')) ? 1 : 0), 0); };
-  const wantMap = {donor_summary: 3, impact_report: 4, fundraising: 3, flyer: 2, overview: 3, social_post: 1, carousel: 2, testimonial: 0, spotlight: 2, portfolio: 0, proposal: 3, presentation: 4}; const want = brief.kind in wantMap ? wantMap[brief.kind] : 3;
+  const cat = catById(brief.category) ? brief.category : null; const pg = brief.pages || 1;
+  const amounts = cat === 'impact_report' ? {stats: Math.min(8, pg >= 3 ? 6 : 4), quotes: pg >= 3 ? 3 : 2, projects: pg >= 3 ? 2 : pg === 2 ? 1 : 0, stories: pg >= 3 ? 2 : 1, photos: 8}
+    : cat === 'partnership_packet' ? {stats: pg >= 3 ? 4 : 3, quotes: 2, projects: pg >= 4 ? 3 : 2, stories: pg >= 4 ? 1 : 0, photos: 8}
+    : cat === 'slide_deck' ? {stats: 4, quotes: pg >= 8 ? 2 : 1, projects: pg >= 10 ? 3 : pg >= 6 ? 2 : 1, stories: pg >= 8 ? 1 : 0, photos: 8}
+    : cat === 'one_pager' ? {stats: brief.direction === 'story' ? 1 : 3, quotes: brief.direction === 'donor' ? 2 : 1, projects: brief.direction === 'editorial' ? 1 : 0, stories: brief.direction === 'promo' ? 0 : 1, photos: 4} : null;
+  const wantMap = {donor_summary: 3, impact_report: 4, fundraising: 3, flyer: 2, overview: 3, social_post: 1, carousel: 2, testimonial: 0, spotlight: 2, portfolio: 0, proposal: 3, presentation: 4}; const want = amounts ? amounts.stats : brief.kind in wantMap ? wantMap[brief.kind] : 3;
   const stats = src.stats.filter(s => !s.conflict && !(o.exclude || []).includes(s.id) && !(s.review && s.review.due))
     .map(s => ({s, score: (VER_RANK[s.verification] || 1) * 2 + rel(s.title, s.label, s.program) * 3 + (s.origin === 'bank' ? 2 : 0) - (s.origin === 'metric' ? 3 : 0)}))
     .sort((a, b) => b.score - a.score).map(x => x.s);
   /* a figure picked by staff despite a conflict is used exactly as recorded, and the choice is noted */
   const chosenStats = (o.statIds ? o.statIds.map(id => src.stats.find(s => s.id === id)).filter(Boolean).map(s => s.conflict ? Object.assign({}, s, {chosen: true, others: src.conflicts.filter(c => c.options.some(x => x.id === s.id)).flatMap(c => c.options.filter(x => x.id !== s.id))}) : s) : stats.slice(0, want));
-  const quoteMap = {testimonial: 1, social_post: 1, carousel: 2, spotlight: 1, donor_summary: 2, impact_report: 3, fundraising: 2, flyer: 1, overview: 1, proposal: 1, presentation: 1, portfolio: 0}; const quoteN = brief.kind in quoteMap ? quoteMap[brief.kind] : 1;
+  const quoteMap = {testimonial: 1, social_post: 1, carousel: 2, spotlight: 1, donor_summary: 2, impact_report: 3, fundraising: 2, flyer: 1, overview: 1, proposal: 1, presentation: 1, portfolio: 0}; const quoteN = amounts ? amounts.quotes : brief.kind in quoteMap ? quoteMap[brief.kind] : 1;
   const quotes = (o.quoteIds ? o.quoteIds.map(id => src.quotes.find(q => q.id === id)).filter(Boolean)
     : src.quotes.map(q => ({q, score: rel(q.text, q.program, q.descriptor) * 3 + (q.origin === 'story' ? 2 : 0) + (brief.audience === 'artists' && /artist/i.test(q.descriptor) ? 3 : 0) + (inPeriod(q.date, brief.period) && q.date ? 1 : 0)})).sort((a, b) => b.score - a.score).map(x => x.q)).slice(0, quoteN);
   const projWords = (brief.focus.projects || []).map(norm);
   const projects = (o.projectIds ? o.projectIds.map(id => src.projects.find(p => p.id === id)).filter(Boolean)
     : src.projects.map(p => ({p, score: (projWords.some(w => norm(p.name).includes(w) || w.includes(norm(p.name))) ? 10 : 0) + rel(p.name, p.description, p.program, p.partner) + (+String(p.year).slice(-4) || 0) / 10000})).sort((a, b) => b.score - a.score).map(x => x.p))
-    .slice(0, brief.kind === 'portfolio' ? Math.max(1, brief.pages || 1) : brief.kind === 'presentation' || brief.kind === 'proposal' ? 2 : 0);
+    .slice(0, amounts ? amounts.projects : brief.kind === 'portfolio' ? Math.max(1, brief.pages || 1) : brief.kind === 'presentation' || brief.kind === 'proposal' ? 2 : 0);
   const photoScore = p => rel(p.title, (p.tags || []).join(' '), p.program) * 3 + (p.origin === 'bank' ? 1 : 0) + (p.category === 'photos-murals' && /mural|art/.test(words.join(' ')) ? 2 : 0) - (p.portrait ? 6 : 0);
-  const photos = (o.photoIds ? o.photoIds.map(id => src.photos.find(p => p.id === id)).filter(Boolean) : src.photos.filter(p => !p.portrait).map(p => ({p, s: photoScore(p)})).sort((a, b) => b.s - a.s).map(x => x.p)).slice(0, 4);
-  const story = brief.kind === 'testimonial' ? null : (o.storyId ? src.stories.find(s => s.id === o.storyId) : src.stories.map(s => ({s, score: rel(s.title, s.summary, s.program) + (inPeriod(s.date, brief.period) && s.date ? 1 : 0)})).sort((a, b) => b.score - a.score).map(x => x.s)[0]) || null;
-  return {stats: chosenStats, quotes, projects, photos, story, conflicts: src.conflicts};
+  const photos = (o.photoIds ? o.photoIds.map(id => src.photos.find(p => p.id === id)).filter(Boolean) : src.photos.filter(p => !p.portrait).map(p => ({p, s: photoScore(p)})).sort((a, b) => b.s - a.s).map(x => x.p)).slice(0, amounts ? amounts.photos : 4);
+  const rankedStories = src.stories.map(s => ({s, score: rel(s.title, s.summary, s.program) + (inPeriod(s.date, brief.period) && s.date ? 1 : 0)})).sort((a, b) => b.score - a.score).map(x => x.s);
+  const stories = brief.kind === 'testimonial' ? [] : o.storyIds ? o.storyIds.map(id => src.stories.find(s => s.id === id)).filter(Boolean) : o.storyId ? [src.stories.find(s => s.id === o.storyId)].filter(Boolean) : rankedStories.slice(0, amounts ? amounts.stories : 1);
+  const story = stories[0] || null;
+  return {stats: chosenStats, quotes, projects, photos, story, stories, conflicts: src.conflicts, byProgram: src.byProgram || [], byProgramLabel: src.byProgramLabel || '', partners: src.partners || [], messaging: src.messaging || []};
 }
 
 /* ---------- words ---------- */
@@ -183,7 +229,7 @@ export function copyPrompt(brief, sel, guide, direction, messaging){
     mission: guide.voice.mission, taglines: guide.voice.taglines,
   };
   const slots = SLOTS[direction] || SLOTS.donor;
-  return `Write the words for an Arts Bridging the Gap (ABG) ${(kindById(brief.kind).label || '').toLowerCase()} for ${AUDIENCE_LABELS[brief.audience] || 'a general audience'}.
+  return `Write the words for an Arts Bridging the Gap (ABG) ${(kindById(brief.kind).label || '').toLowerCase()} for ${brief.audienceText || (audById(brief.audience) || {}).label || AUDIENCE_LABELS[brief.audience] || 'a general audience'}.${brief.tone ? '\nTone: ' + brief.tone + '.' : ''}${brief.instructions ? '\nStaff instructions (a source you may use): ' + JSON.stringify(brief.instructions) : ''}
 Purpose: ${brief.purpose || 'share ABG’s impact'}. ${brief.period ? 'Reporting period: ' + brief.period.label + '.' : ''} Focus: ${[].concat(brief.focus.programs || [], brief.focus.keywords || []).join(', ') || 'ABG’s work overall'}.
 Creative direction: ${D.name} (${D.traits.slice(0, 3).join('; ')}).
 
@@ -224,6 +270,12 @@ export function allowedNumbers(sel, brief, extra){
   sel.stats.forEach(s => { add(s.value); add(s.label); add(s.period); });
   sel.quotes.forEach(q => { add(q.text); add(q.descriptor); });
   if (sel.story) { add(sel.story.title); add(sel.story.summary); }
+  (sel.stories || []).forEach(st => { add(st.title); add(st.summary); });
+  (sel.byProgram || []).forEach(x => { add(String(x.students)); add(x.program); });
+  if (sel.byProgramLabel) add(sel.byProgramLabel);
+  (sel.partners || []).forEach(add);
+  (sel.messaging || []).forEach(m => { add(m.title); add(m.body); });
+  if (brief.instructions) add(brief.instructions);
   sel.projects.forEach(p => { add(p.name); add(p.year); add(p.size); add(p.description); add(p.location); });
   if (brief.period) add(brief.period.label);
   (extra || []).forEach(add); add(String(new Date().getFullYear()));
@@ -258,7 +310,23 @@ export function buildContent(brief, sel, copy, guide, photoSrc){
     story: sel.story && copy.storyBody ? {title: copy.storyTitle || sel.story.title, body: copy.storyBody, ref: 'S1'} : null,
     sections: (copy.sections || []).map(s => ({title: s.title, body: s.body, ref: (s.refs || [])[0]})),
     stats, quotes, photos, projects, project: projects[0] || null,
-    cta: {text: copy.cta, url: brief.audience === 'donors' || /fundrais|donor/.test(brief.kind) ? guide.contact.donateUrl : guide.contact.website},
+    cta: {text: copy.cta, url: /donor|foundation/.test(brief.audience || '') || /fundrais|donor/.test(brief.kind) ? guide.contact.donateUrl : guide.contact.website},
     sourcesNote: notes.length ? 'Sources: ' + notes.join('; ') + '.' : '',
   };
+}
+
+/* content for the Impact Report, Partnership Packet and Slide Deck layouts */
+export function buildCategoryContent(brief, sel, copy, guide, photoSrc, plan){
+  const c = catById(brief.category); const aud = audById(brief.audience);
+  const st = copy.sectionTitles || {};
+  const first = (copy.stories || [])[0];
+  const base = buildContent(brief, sel, {headline: copy.headline, kicker: copy.kicker, intro: copy.intro || copy.statement || copy.summary, cta: copy.cta, highlights: copy.highlights, introTitle: st.mission, statsTitle: st.stats || st.highlights || st.impact, storyTitle: first && first.title, storyBody: first && first.body, sections: []}, guide, photoSrc);
+  base.layout = c.id; base.kind = c.id; base.category = c.id;
+  base.kicker = copy.kicker || c.label;
+  base.plan = plan; base.copy = copy;
+  base.storiesFull = (copy.stories || []).map(s => { const src = (sel.stories || [])[+String(s.ref).slice(1) - 1]; return src ? {ref: s.ref, title: s.title || src.title, body: s.body} : null; }).filter(Boolean);
+  base.byProgram = sel.byProgram || []; base.byProgramLabel = sel.byProgramLabel || '';
+  base.partners = sel.partners || [];
+  base.forLine = brief.audienceText ? 'Prepared for ' + brief.audienceText : aud && aud.id !== 'general' ? 'Prepared for ' + aud.label.toLowerCase() : '';
+  return base;
 }

@@ -31,8 +31,10 @@ export function quoteRuns(text, highlights, base, hl){
   if (at < t.length) runs.push(Object.assign({text: t.slice(at)}, base));
   return runs;
 }
-const q = s => '“' + String(s || '').replace(/^["“”\s]+|["“”\s]+$/g, '') + '”';
+export const q = s => '“' + String(s || '').replace(/^["“”\s]+|["“”\s]+$/g, '') + '”';
 
+import { flowDoc, deckSlides } from './flow.js';
+export { T, logo, decor, photoEl, block, contactLine };
 export function compose(C, brand, ts, opts){
   const o = opts || {};
   const fmt = FORMATS[o.format] || FORMATS.letter;
@@ -43,12 +45,30 @@ export function compose(C, brand, ts, opts){
   const A = key => brand.asset(key);
   const ctx = {C, G, D, P, r, fmt, ts, A, id, dir, o};
   const kind = C.layout || 'onepager';
+  /* the four foundational templates */
+  if (kind === 'impact_report' || kind === 'partnership_packet') return fitFlow(ctx);
+  if (kind === 'slide_deck') return deckSlides(ctx, {coverSlide, statsSlide, quoteSlide, projectSlide, ctaSlide});
   if (o.format === 'slide') return slides(ctx, kind);
   if (o.format === 'square' || o.format === 'portrait45') return social(ctx, kind);
   if (dir === 'donor') return donorLetter(ctx);
   if (dir === 'promo') return promoLetter(ctx);
   if (dir === 'editorial') return editorialLetter(ctx);
   return storyLetter(ctx);
+}
+
+/* letters keep to the requested length: if the measured layout runs over, the least important optional section goes */
+function fitFlow(ctx){
+  const target = ctx.o.pages || 1;
+  let plan = (ctx.C.plan || []).slice(); let pages; const dropped = [];
+  for (let guard = 0; guard < 10; guard++) {
+    pages = flowDoc(Object.assign({}, ctx, {C: Object.assign({}, ctx.C, {plan})}));
+    if (pages.length <= target) break;
+    const cand = plan.filter(p => !p.required && !['closing', 'next_steps', 'cover'].includes(p.id)).sort((a, b) => a.priority - b.priority)[0];
+    if (!cand) break;
+    plan = plan.filter(p => p !== cand); dropped.push(cand.id);
+  }
+  pages.meta = {plan, dropped, target};
+  return pages;
 }
 
 /* ---------- small builders ---------- */

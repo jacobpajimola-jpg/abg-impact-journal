@@ -55,7 +55,10 @@ export async function renderPdf(pages, ts, loadImage, meta){
     if (p.bg) page.drawRectangle({x: 0, y: 0, width: p.w, height: p.h, color: hex(p.bg)});
     for (const e of p.els) {
       try {
-        if (e.type === 'rect') {
+        if (e.type === 'rect' && e.slant) {
+          /* ABG's angled bar: square left end, rising top edge, slanted right end */
+          page.drawSvgPath('M0,' + (e.h * 0.24) + ' L' + e.w + ',0 L' + (e.w - Math.min(e.h * 0.9, e.w * 0.03 + e.h * 0.4)) + ',' + e.h + ' L0,' + e.h + ' Z', {x: e.x, y: H - e.y, color: hex(e.fill), opacity: e.opacity});
+        } else if (e.type === 'rect') {
           const r = e.radius || 0;
           if (r) page.drawSvgPath(roundRectPath(e.w, e.h, r), {x: e.x, y: H - e.y, color: e.fill ? hex(e.fill) : undefined, opacity: e.opacity, borderColor: e.stroke ? hex(e.stroke) : undefined, borderWidth: e.stroke ? (e.strokeWidth || 1) : 0, borderOpacity: e.opacity});
           else page.drawRectangle({x: e.x, y: H - e.y - e.h, width: e.w, height: e.h, color: e.fill ? hex(e.fill) : undefined, opacity: e.opacity, borderColor: e.stroke ? hex(e.stroke) : undefined, borderWidth: e.stroke ? (e.strokeWidth || 1) : 0});

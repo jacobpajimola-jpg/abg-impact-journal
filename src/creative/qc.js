@@ -23,7 +23,7 @@ export function checkMaterial(pages, laid, ctx){
   const minBody = print ? 8 : ctx.format === 'slide' ? 13 : 22;
   const tinyAt = print ? 6.5 : ctx.format === 'slide' ? 10 : 18;
   const G = ctx.guide;
-  const palette = new Set([].concat(G.colors.core, G.colors.editorial, G.colors.support, G.colors.textOnLight || []).map(c => c.hex.toUpperCase()).concat(Object.values(G.directions).flatMap(d => Object.values(d.palette).concat(d.panels || [], d.overlays || [])).map(x => String(x).toUpperCase()), ['#E1F2FA', '#FDF0DC', '#F0E1EE', '#7A2E70', '#6E5A6C', '#55525C', '#F7F5EF', '#000000', '#166C96', '#3B2A3A']));
+  const palette = new Set([].concat(G.colors.core, G.colors.editorial, G.colors.support, G.colors.textOnLight || []).map(c => c.hex.toUpperCase()).concat(Object.values(G.directions).flatMap(d => Object.values(d.palette).concat(d.panels || [], d.overlays || [])).map(x => String(x).toUpperCase()), ['#E1F2FA', '#FDF0DC', '#F0E1EE', '#7A2E70', '#6E5A6C', '#55525C', '#F7F5EF', '#000000', '#166C96', '#3B2A3A', '#8A3880', '#7A4506', '#FFF4D6', '#E6F7F1', '#F4E9F3', '#E4F2FA', '#FDF1DF', '#FCE9FB', '#E3E1DC', '#1C1A22']));
   pages.forEach((p, pi) => {
     const L = new Map((laid[pi] || []).map(x => [x.id, x]));
     const pg = pages.length > 1 ? ' (page ' + (pi + 1) + ')' : '';

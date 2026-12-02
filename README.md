@@ -200,7 +200,7 @@ The staff workspace is the **ABG Impact Hub**. The Impact Journal (capturing sto
 **Capture impact once. Communicate it in many ways.** The design comes from Canva. The AI only fills the content areas the design marks as fillable, using approved content. Staff review everything before a document is made, and an administrator approves it before it goes out.
 
 ### Navigation
-The sidebar is grouped: **Home**, **Impact Materials** (Creative Studio, Materials Library, Create New Material, Manage Templates, Generated Documents, Pilot Results), **Stories** (Capture a Story, Story Library, Interview Guide), **Impact Insights** (Impact Metrics, Program Analytics, Source Comparison), **Community** (Community Submissions, Invite Contributors, Submission Review) and **Settings** (User Management, Content Bank, Brand Library, Canva Integration, System Settings). Every earlier page is still there.
+The sidebar is grouped: **Home**, **Impact Materials** (one page with three tabs: Creative Studio, Materials Library, Manage Templates), **Stories** (Capture a Story, Story Library, Interview Guide), **Impact Insights** (Impact Metrics, Program Analytics, Source Comparison), **Community** (Community Submissions, Invite Contributors, Submission Review) and **Settings** (User Management, Content Bank, Brand Library, Canva Integration, Pilot Results, System Settings). Every earlier page is still there: Create New Material is inside the Studio ("Use an uploaded template"), and Generated Documents are in the Materials Library.
 
 On phones, the bottom bar has Home, Materials, Capture, Stories and Insights, and **Menu** (top right) opens the full navigation, including Settings.
 
@@ -222,6 +222,8 @@ On phones, the bottom bar has Home, Materials, Capture, Stories and Insights, an
    - the plan's five audiences: it renames "Community Stakeholders" to "Community Councils" and adds "Artists & Volunteers" with three material types. A new install from materials.sql already has these.
 
    Until it runs, everything else keeps working: Content Bank items save without the owner and dates, and Pilot Results asks for the update before recording outreach.
+
+   Then run [`supabase/materials-consolidate.sql`](supabase/materials-consolidate.sql) (safe to run again). It adds a `category` to every material type (Impact Report, Partnership Packet, Slide Deck or One-Pager), fills it from the type's name, and lists the types it could not place. Nothing is deleted or renamed. Until it runs, the app works out the category from the name in the same way; types it can't place (for example thank-you cards) show under **Needs review** in the library and can be assigned in Manage Templates.
 2. **Canva (optional; uploads of PDF and PowerPoint templates work without it):**
    1. At [canva.com/developers](https://www.canva.com/developers/integrations/connect-api), create an integration for Canva's REST API.
    2. Turn on these scopes: `design:content:read design:content:write design:meta:read asset:read asset:write`.
@@ -272,7 +274,7 @@ Both kinds of template appear in one library, organized as **Audience → Materi
 
 Approved versions never change, and every document keeps the exact version it was made with. To use a newer design on an older document, use **Regenerate**: it makes a new material and leaves the original untouched. **Edit content** changes only that document's text. **Update Template** changes the reusable design for future documents.
 
-### Making a material (Create New Material)
+### Making a material from an uploaded template (Creative Studio › Use an uploaded template)
 1. Audience
 2. Material type
 3. Template (the default is preselected; variations can be chosen)
@@ -313,7 +315,7 @@ Nothing is ever emailed, posted or published automatically.
 
 Only administrators change the Content Bank.
 
-### Pilot Results (Impact Materials › Pilot Results)
+### Pilot Results (Settings › Pilot Results)
 The three measures from the pilot plan:
 - **Message consistency:** the share of generated materials whose statistics all came from approved Content Bank figures or Impact Journal counts (target 90%).
 - **Time saved:** the typical active time spent building a material in the Material Builder (counting stops after 3 minutes without activity), compared with a by-hand baseline (target 50% less).
@@ -325,6 +327,17 @@ It also shows materials generated and approved, typical time from first draft to
 Administrators can download everything as one ZIP from **Impact Reports › Exports › Full backup**: every table they can read (stories, settings, Content Bank, templates, materials, community submissions, activity) and the template, image and generated files. Audio recordings are not included. The free Supabase plan keeps no backups, so download it regularly and keep it where only ABG staff can open it.
 
 ## Brand Library and Creative Studio
+
+### Four material types
+Everything the Studio makes is one of four types, each with one template and many layouts:
+- **Impact Report** (multi-page, letter): outcomes, statistics, stories and projects
+- **Partnership Packet** (multi-page, letter): who ABG is, impact, projects, opportunities, next steps
+- **Slide Deck** (16:9): title, mission, programs, impact, testimonials, case studies, closing
+- **One-Pager** (single page): four compositions (colorful, editorial, story, donor)
+
+Audience is a setting, not a folder: individual donors, major donors, foundations, corporate partners, schools and teachers, community councils, artists and volunteers, the general public, or a custom description. The Studio picks sections for the audience, purpose, period and length, and leaves out any section it has nothing verified to say about (the result lists what it left out and why). Partnership opportunities, benefits and process are written only from staff instructions or the brand guide's messaging; with none, the packet shows a marked placeholder that blocks approval. Staff notes left inside a record (such as "…: confirm") are never printed; the material gets a check instead.
+
+**Manage Templates** has the four templates: turn layouts on or off, choose the cover, style, accent color and default length, upload a design reference or a replacement, preview with clearly marked sample content, and publish (a new brand guide version; saved materials keep the version they were made with).
 
 **Creative Studio** (Impact Materials › Creative Studio) turns a plain-language request into a designed draft, for example: *"Create a two-page donor impact summary highlighting our mural programs and youth engagement over the past three months."* It:
 1. reads the request (material, audience, purpose, format, number of pages, reporting period, focus) with Claude, or by keywords when Claude isn't available;
@@ -389,6 +402,7 @@ npm run dev
 - `supabase/materials.sql`: Impact Materials tables, access rules, triggers and storage buckets
 - `supabase/deck-alignment.sql`: Content Bank owners and review dates, outreach results, the five audiences
 - `supabase/brand.sql`: Brand Library and Creative Studio tables, access rules and the private brand bucket
+- `supabase/materials-consolidate.sql`: the four-category field on material types
 - `src/brand/`: Brand Library (guide data, kit import, reference analysis, screens)
 - `src/creative/`: Creative Studio (request parsing and sources, layout system, PDF / PowerPoint rendering, checks, screens)
 - `scripts/build-canva.mjs`: bundles the `canva` function into one file for the Supabase editor
