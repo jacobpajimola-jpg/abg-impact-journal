@@ -81,6 +81,11 @@ export function planSections(brief, sel, guide){
     if (kw(brief, /outcome|result|measur/) && (id === 'outcomes' || id === 'stats_summary' || id === 'data_viz')) p += 3;
     if (kw(brief, /stor|voice|youth|student/) && (id === 'stories' || id === 'testimonial' || id === 'testimonials')) p += 2;
     if (kw(brief, /partner/) && (id === 'partnerships' || id === 'opportunities')) p += 2;
+    /* visual direction from Creative References: a small nudge, below audience emphasis and staff wording */
+    const rs = brief.refStyle || {};
+    if (rs.photo && /photo|gallery|case_study/.test(id)) p += Math.min(2, rs.photo);
+    if (rs.stats && /stats|data_viz|chart|outcomes/.test(id)) p += Math.min(2, rs.stats);
+    if (rs.stories && /stor|testimonial/.test(id)) p += Math.min(2, rs.stories);
     if (av === 'placeholder') p -= 1;
     cands.push({id, title: TITLES[id] || id, priority: required.has(id) || id === 'cover' ? 100 : p, placeholder: av === 'placeholder', required: required.has(id) || id === 'cover' || id === 'title'});
   });

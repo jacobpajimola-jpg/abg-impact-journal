@@ -4,6 +4,8 @@
 // Optional: ANTHROPIC_MODEL (default claude-sonnet-5-5), ANTHROPIC_MODEL_FAST (default claude-haiku-5-5),
 //   ANTHROPIC_WORKSPACE_ID (needed only when the API key isn't scoped to a workspace)
 // The function checks the caller's sign-in itself, so it works whether or not "Verify JWT" is on.
+// Optional "images": up to 10 JPEG/PNG/WebP images (base64) that Claude looks at with the last message, used to
+// analyze the pages of Creative References. Replies include vision: true so the app knows images were read.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const CORS = {
@@ -39,7 +41,7 @@ Deno.serve(async (req) => {
   const key = Deno.env.get('ANTHROPIC_API_KEY');
   if (!key) return json({error: 'ANTHROPIC_API_KEY is not set in Edge Function secrets', code: 'sampling_disabled'}, 500);
 
-  let body: {input?: unknown; tier?: string; json?: boolean};
+  let body: {input?: unknown; tier?: string; json?: boolean; images?: {media_type?: string; data?: string}[]};
   try { body = await req.json(); } catch { return json({error: 'Invalid request body'}, 400); }
 
   const input = body.input;
@@ -48,6 +50,14 @@ Deno.serve(async (req) => {
   else if (Array.isArray(input) && input.length) messages = input.map((m: {role?: string; content?: unknown}) => ({role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content ?? '')}));
   else return json({error: 'Missing input'}, 400);
   if (JSON.stringify(messages).length > 300000) return json({error: 'Input too large', code: 'prompt_too_large'}, 413);
+  // page images for reference analysis go with the last message, before its text
+  const images = (Array.isArray(body.images) ? body.images : []).filter(i => i && typeof i.data === 'string' && /^image\/(jpeg|png|webp)$/.test(String(i.media_type))).slice(0, 10);
+  if (images.reduce((t, i) => t + i.data.length, 0) > 8_000_000) return json({error: 'Images too large', code: 'prompt_too_large'}, 413);
+  const apiMessages: {role: string; content: unknown}[] = messages.map(m => ({role: m.role, content: m.content}));
+  if (images.length) {
+    const last = apiMessages[apiMessages.length - 1];
+    last.content = images.map(i => ({type: 'image', source: {type: 'base64', media_type: i.media_type, data: i.data}})).concat([{type: 'text', text: String(last.content)}]);
+  }
 
   const quick = body.tier === 'quick';
   const model = quick ? (Deno.env.get('ANTHROPIC_MODEL_FAST') || 'claude-haiku-5-5') : (Deno.env.get('ANTHROPIC_MODEL') || 'claude-sonnet-5-5');
@@ -60,7 +70,7 @@ Deno.serve(async (req) => {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers,
-    body: JSON.stringify({model, max_tokens: quick ? 1000 : 12000, system, messages}),
+    body: JSON.stringify({model, max_tokens: quick ? 1000 : 12000, system, messages: apiMessages}),
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
@@ -75,5 +85,5 @@ Deno.serve(async (req) => {
   // diagnostics only: note replies that were cut off or don't look like JSON (no student text is logged)
   if (data.stop_reason === 'max_tokens') console.error('Claude reply hit max_tokens', {model, outputTokens: data.usage && data.usage.output_tokens});
   else if (body.json && !/^\s*(```(json)?\s*)?[[{]/.test(text)) console.error('Claude reply did not start with JSON', {model, stop: data.stop_reason, length: text.length});
-  return json({text, truncated: data.stop_reason === 'max_tokens', refused: data.stop_reason === 'refusal'});
+  return json({text, truncated: data.stop_reason === 'max_tokens', refused: data.stop_reason === 'refusal', vision: true, images: images.length});
 });

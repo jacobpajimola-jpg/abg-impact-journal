@@ -195,18 +195,27 @@ function parseJsonLoose(text){
 export function makeSample(sb, url, anonKey){
   async function run(input, opts, json){
     opts = opts || {};
-    const r = await callFunction(sb, url, anonKey, 'ai', {input, tier: opts.modelTier || 'default', json: !!json}, opts.signal);
+    const body = {input, tier: opts.modelTier || 'default', json: !!json};
+    if (opts.images && opts.images.length) body.images = opts.images;
+    const r = await callFunction(sb, url, anonKey, 'ai', body, opts.signal);
     if (r.refused) throw {code: 'refused', message: 'Claude declined this request'};
     const text = String(r.text || '');
     if (!text.trim()) throw {code: 'empty_completion', message: 'Empty reply'};
     if (opts.onText) { try { opts.onText({text, delta: text}); } catch (e) {} }
-    return {text, truncated: !!r.truncated, modelTierApplied: opts.modelTier || 'default'};
+    return {text, truncated: !!r.truncated, modelTierApplied: opts.modelTier || 'default', vision: !!r.vision && (r.images || 0) > 0};
   }
   const sample = (input, opts) => run(input, opts, false);
   sample.json = async (input, opts) => {
     const r = await run(input, opts, true);
     if (r.truncated) throw {code: 'invalid_json', message: 'The reply was cut short', text: r.text};
     return parseJsonLoose(r.text);
+  };
+  /* JSON reply about text plus page images; vision says whether the server actually looked at the images
+     (an older ai function ignores them, and the app then keeps the analysis as text only) */
+  sample.vision = async (input, images, opts) => {
+    const r = await run(input, Object.assign({}, opts, {images}), true);
+    if (r.truncated) throw {code: 'invalid_json', message: 'The reply was cut short', text: r.text};
+    return {json: parseJsonLoose(r.text), vision: r.vision};
   };
   sample.limits = async () => ({maxPromptBytes: 262144});
   return sample;
@@ -446,7 +455,8 @@ export function makeBrand(sb){
   return Object.freeze({
     async load(){
       const [documents, assets, testimonials, projects, guides] = await Promise.all([all('brand_documents', 'created_at'), all('brand_assets', 'created_at'), all('brand_testimonials', 'created_at'), all('brand_projects', 'created_at'), all('brand_guides', 'version_no')]);
-      return {documents, assets, testimonials, projects, guides};
+      const probe = await sb.from('reference_chunks').select('id').limit(1);
+      return {documents, assets, testimonials, projects, guides, refsReady: !probe.error};
     },
     creative: async () => { const {data, error} = await sb.from('creative_materials').select('*').order('created_at', {ascending: false}).limit(500); if (error) err(error); return data || []; },
     save: async (table, row) => { const {error} = await sb.from(table).upsert(row); if (error) err(error); return row; },
@@ -455,6 +465,11 @@ export function makeBrand(sb){
     remove: async (table, id) => { const {error} = await sb.from(table).delete().eq('id', id); if (error) err(error); },
     async upload(path, data, type){ const {error} = await sb.storage.from('brand').upload(path, data, {contentType: type, upsert: false}); if (error && !/exists|Duplicate/i.test(error.message || '')) err(error); return path; },
     async brandFile(path){ const {data, error} = await sb.storage.from('brand').download(path); if (error) err(error); return new Uint8Array(await data.arrayBuffer()); },
+    /* Creative References: short searchable notes about each reference (supabase/creative-references.sql) */
+    async refsReady(){ const {error} = await sb.from('reference_chunks').select('id').limit(1); return !error; },
+    async chunks(docIds){ if (!docIds.length) return []; const {data, error} = await sb.from('reference_chunks').select('id,document_id,kind,content,page,as_of,meta').in('document_id', docIds).limit(2000); if (error) err(error); return data || []; },
+    async searchRefs(q, kinds, docIds, lim){ const {data, error} = await sb.rpc('search_references', {q, kinds: kinds || null, doc_ids: docIds && docIds.length ? docIds : null, lim: lim || 40}); if (error) throw error; return Array.isArray(data) ? data : []; },
+    async replaceChunks(docId, rows){ const {error: e1} = await sb.from('reference_chunks').delete().eq('document_id', docId); if (e1) err(e1); for (let i = 0; i < rows.length; i += 200) { const {error} = await sb.from('reference_chunks').insert(rows.slice(i, i + 200).map(r => Object.assign({document_id: docId}, r))); if (error) err(error); } },
     async brandUrl(path, name){ const {data, error} = await sb.storage.from('brand').createSignedUrl(path, 600, name ? {download: name} : undefined); if (error) err(error); return data.signedUrl; },
   });
 }

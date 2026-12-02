@@ -33,7 +33,7 @@ export function createBrandUI(ui){
       <header className="page-head row-between"><div><p className="eyebrow mt-eyebrow">Settings</p><h1>Brand Library</h1><p className="muted">ABG's reference documents, design system and approved assets. The Creative Studio uses the published guide (version ${cur.version || 'built-in'}).</p></div>
         ${isAdmin ? html`<div className="row-btns"><button className="btn btn-ghost" id="bl-import" onClick=${() => openSheet(close => html`<${ImportSheet} close=${close} />`)}><${Icon} name="upload" size=${18} /> Import brand kit</button></div>` : null}</header>
       ${empty ? html`<div className="notice"><p><strong>The library is empty.</strong> ${isAdmin ? 'Import the starter brand kit (abg-brand-kit.zip) to add the five reference sets, 117 assets, testimonials, project facts and the first brand guide.' : 'An administrator can import the starter brand kit.'}</p></div>` : null}
-      <${PageTabs} label="Brand Library" value=${tab} onChange=${setTab} tabs=${[{id: 'guide', label: 'Brand guide'}, {id: 'references', label: 'References (' + (brand.documents || []).filter(d => d.status !== 'archived').length + ')'}, {id: 'assets', label: 'Assets (' + (brand.assets || []).filter(a => a.status !== 'archived').length + ')'}, {id: 'testimonials', label: 'Testimonials'}, {id: 'projects', label: 'Projects'}, {id: 'versions', label: 'Versions'}]} />
+      <${PageTabs} label="Brand Library" value=${tab} onChange=${setTab} tabs=${[{id: 'guide', label: 'Brand guide'}, {id: 'references', label: 'References (' + (brand.documents || []).filter(d => d.status !== 'removed' && d.status !== 'archived').length + ')'}, {id: 'assets', label: 'Assets (' + (brand.assets || []).filter(a => a.status !== 'archived').length + ')'}, {id: 'testimonials', label: 'Testimonials'}, {id: 'projects', label: 'Projects'}, {id: 'versions', label: 'Versions'}]} />
       ${tab === 'guide' ? html`<${GuideView} cur=${cur} />` : tab === 'references' ? html`<${References} />` : tab === 'assets' ? html`<${Assets} />` : tab === 'testimonials' ? html`<${Testimonials} />` : tab === 'projects' ? html`<${Projects} />` : html`<${Versions} />`}
     </div>`;
   }
@@ -108,12 +108,13 @@ export function createBrandUI(ui){
 
   /* ---------- references ---------- */
   function References(){
-    const {isAdmin, openSheet, showToast} = useApp(); const brand = useBrand();
+    const {isAdmin, openSheet, showToast, nav} = useApp(); const brand = useBrand();
     const [showArchived, setShowArchived] = useState(false);
-    const docs = (brand.documents || []).filter(d => showArchived || d.status !== 'archived');
+    const docs = (brand.documents || []).filter(d => d.status !== 'removed' && (showArchived || d.status !== 'archived'));
     const open = async d => { const f = (d.files || [])[0]; if (!f) return; try { window.open(await brand.api.brandUrl(f.path, f.name), '_blank', 'noopener'); } catch (e) { showToast(e.message); } };
     return html`<div className="bl-refs">
-      <div className="row-between"><label className="check small"><input type="checkbox" checked=${showArchived} onChange=${e => setShowArchived(e.target.checked)} /> Show archived</label>${isAdmin ? html`<button className="btn btn-primary btn-sm" id="bl-add-ref" onClick=${() => openSheet(close => html`<${RefSheet} close=${close} />`)}><${Icon} name="plus" size=${16} /> Add reference</button>` : null}</div>
+      <p className="notice small" id="bl-refs-moved">References now live in <strong>Impact Materials › Creative References</strong>, where the AI analyzes each one and the Studio uses the most relevant for every new material. <button className="link-btn" onClick=${() => nav('materials', {tab: 'references'})}>Open Creative References</button></p>
+      <div className="row-between"><label className="check small"><input type="checkbox" checked=${showArchived} onChange=${e => setShowArchived(e.target.checked)} /> Show archived</label>${isAdmin ? html`<button className="btn btn-primary btn-sm" id="bl-add-ref" onClick=${() => brand.refsReady ? nav('materials', {tab: 'references'}) : openSheet(close => html`<${RefSheet} close=${close} />`)}><${Icon} name="plus" size=${16} /> Add reference</button>` : null}</div>
       ${!docs.length ? html`<p className="small muted">No reference documents yet.</p>` : null}
       <div className="bl-refgrid">${docs.map(d => html`<article className=${'card bl-ref' + (d.status === 'archived' ? ' off' : '')} key=${d.id}>
         <${BThumb} path=${(d.previews || [])[0]} alt=${'First page of ' + d.title} className="bl-refimg" />

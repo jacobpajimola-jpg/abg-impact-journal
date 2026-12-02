@@ -10,7 +10,7 @@ const OLD_KINDS = {donor_summary: 'Donor impact summary', fundraising: 'Fundrais
 const creativeKindLabel = k => OLD_KINDS[k] || 'Material';
 
 export function createMaterialsUI(ui){
-  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h, Studio, Templates} = ui;
+  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h, Studio, Templates, References} = ui;
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16); }));
   const useMat = () => useApp().mat;
   const who = email => { const e = String(email || ''); if (!e || e === 'system') return 'ABG'; const n = e.split('@')[0].split(/[._-]/)[0]; return n ? n.charAt(0).toUpperCase() + n.slice(1) : e; };
@@ -47,7 +47,7 @@ export function createMaterialsUI(ui){
     /* older links: Create New Material is part of the Studio, Generated Documents part of the library */
     const tab = tab0 === 'generated' ? 'library' : tab0;
     const set = t => nav('materials', {tab: t});
-    const TABS = [['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'folder'], ['templates', 'Manage Templates', 'grid']];
+    const TABS = [['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'folder'], ['templates', 'Manage Templates', 'grid'], ['references', 'Creative References', 'books']];
     const sub = {studio: 'Choose a material type or describe what you need. The Studio writes and designs it from verified Impact Journal data, approved stories and the Brand Library.', library: 'Every material you have generated, saved, imported or edited, in one place.', templates: 'The four foundational templates every material is made from.', create: 'Make a material from an uploaded or Canva template.', results: 'How the pilot is going against its three goals: message consistency, time saved, and engagement.', legacy: 'Older audience-specific templates, kept for reference and for use in the Studio.'}[tab] || '';
     return html`<div className="view mt-view">
       <div className="mt-head">
@@ -60,6 +60,7 @@ export function createMaterialsUI(ui){
       ${mat.state === 'missing' ? html`<${SetupNotice} />` : mat.state === 'error' ? html`<p className="error">Couldn't load Impact Materials. Check your connection. <button className="btn btn-quiet btn-sm" onClick=${mat.reload}>Try again</button></p>`
         : mat.state !== 'ready' ? html`<div className="skeleton mt-skel"></div>`
         : tab === 'templates' && Templates ? html`<${Templates} params=${p} />`
+        : tab === 'references' && References ? html`<${References} />`
         : tab === 'legacy' ? html`<${ManageTemplates} initialFamily=${p.family} />`
         : tab === 'create' ? html`<div><button className="btn btn-quiet btn-sm mt-back" onClick=${() => set('studio')}><${Icon} name="back" size=${16} /> Creative Studio</button><${BuilderView} params=${p} embedded=${true} /></div>`
         : tab === 'results' ? html`<${PilotResults} />`
@@ -74,7 +75,7 @@ export function createMaterialsUI(ui){
   }
 
   /* ---------- Materials Library: everything in one list, filtered by type ---------- */
-  const STATUS_LABEL = {draft: ['Draft', 'neutral'], in_review: ['In review', 'purple'], approved: ['Approved', 'good'], archived: ['Archived', 'outline']};
+  const STATUS_LABEL = {draft: ['Draft', 'neutral'], in_review: ['In review', 'purple'], approved: ['Approved', 'good'], archived: ['Archived', 'outline'], references: 'Reports, decks, flyers, brand assets and writing the AI learns from. The Studio picks the most relevant ones for every new material.'};
   function libraryRows(mat, brand){
     const m = mat.model; const rows = [];
     (mat.materials || []).forEach(x => {

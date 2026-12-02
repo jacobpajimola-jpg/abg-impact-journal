@@ -1674,6 +1674,9 @@ const REDUCED = (() => { try { return window.matchMedia('(prefers-reduced-motion
 
 /* ================= icons ================= */
 const ICONS = {
+  books: '<path d="M5 4h3v16H5z"/><path d="M10 4h3v16h-3z"/><path d="m15.2 4.6 2.9-.8 3.9 15.4-2.9.8z"/>',
+  star: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+  cloudup: '<path d="M7 18a4.5 4.5 0 0 1-.8-8.9A6 6 0 0 1 17.8 8 4.5 4.5 0 0 1 17 18"/><path d="M12 12v8"/><path d="m8.8 15 3.2-3.2 3.2 3.2"/>',
   handshake: '<path d="M2.5 12.5 6 9l3 1.2L12.4 8h3.1l3 2.4 3-1.4"/><path d="m21.5 9-3.4 6.1-2 1.2"/><path d="m2.5 12.5 4.2 4.6c.7.8 1.9.8 2.6.1l.5-.5.6.6c.7.7 1.8.7 2.5 0l3.7-3.7"/><path d="m9.7 11.4 2.6 2.6c.6.6 1.6.6 2.2 0 .6-.6.6-1.6 0-2.2L12.4 8"/>',
   present: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>',
   page: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h4"/>',
@@ -6492,7 +6495,7 @@ const MAT_HELPERS = {isTest, isCommunity, reportable, externalName, externalEvid
   audienceEmphasis: tag => ((byId(AUDIENCES, tag) || {}).emphasis || ''), aiErrorMessage, interviewDrafts: () => ivDrafts().length};
 const BR = createBrandUI({html, useState, useEffect, useMemo, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc});
 const CR = createCreativeUI({html, useState, useEffect, useMemo, useRef, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS});
-const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, Studio: CR.CreativeStudio, Templates: CR.ManageTemplates});
+const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, Studio: CR.CreativeStudio, Templates: CR.ManageTemplates, References: CR.CreativeReferences});
 function AnalyticsView(){ return html`<${ProgramAnalytics} />`; }
 function initialRoute(){
   let h = '';

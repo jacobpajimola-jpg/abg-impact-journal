@@ -228,6 +228,9 @@ On phones, the bottom bar has Home, Materials, Capture, Stories and Insights, an
    Until it runs, everything else keeps working: Content Bank items save without the owner and dates, and Pilot Results asks for the update before recording outreach.
 
    Then run [`supabase/materials-consolidate.sql`](supabase/materials-consolidate.sql) (safe to run again). It adds a `category` to every material type (Impact Report, Partnership Packet, Slide Deck or One-Pager), fills it from the type's name, and lists the types it could not place. Nothing is deleted or renamed. Until it runs, the app works out the category from the name in the same way; types it can't place (for example thank-you cards) show under **Needs review** in the library and can be assigned in Manage Templates.
+
+   Then run [`supabase/creative-references.sql`](supabase/creative-references.sql) (safe to run again) for **Creative References**: it adds what the AI learned and how staff want each reference used to `brand_documents`, a searchable `reference_chunks` table with a `search_references` full-text search, and lets the private `brand` bucket store PowerPoint and Word files. Nothing is deleted. Until it runs, the tab shows a setup note and references already in the Brand Library keep guiding new materials.
+   To let the AI look at page images (not just text), redeploy the `ai` Edge Function with the current [`supabase/functions/ai/index.ts`](supabase/functions/ai/index.ts). Until then, uploads are analyzed from their text, fonts and colors and marked **Partly analyzed**; choose **Reprocess** after the update.
 2. **Canva (optional; uploads of PDF and PowerPoint templates work without it):**
    1. At [canva.com/developers](https://www.canva.com/developers/integrations/connect-api), create an integration for Canva's REST API.
    2. Turn on these scopes: `design:content:read design:content:write design:meta:read asset:read asset:write`.
@@ -332,6 +335,15 @@ Administrators can download everything as one ZIP from **Impact Reports › Expo
 
 ## Brand Library and Creative Studio
 
+### Creative References (Impact Materials › Creative References)
+A living library of ABG documents the AI learns from: impact reports, proposals, decks, flyers, grant applications, donor letters, brand guidelines, program descriptions, logos, photographs and writing examples (PDF, PPTX, DOCX, PNG or JPG, up to 50 MB each, several at once).
+- **Upload:** administrators drop files in. Each original is kept in the private `brand` bucket. The browser reads the text, fonts, colors and page images (the first 12 pages of a PDF; for PowerPoint and Word, the theme and embedded images). The AI then analyzes the text and images: visual design, writing and voice, organizational knowledge, facts with their dates, testimonials (word for word only) and document structure. It assigns categories, a period and a one-line description of what the document contributes.
+- **Stored notes:** what was learned is saved as short notes in `reference_chunks` (with page references and dates), plus passages of the document's own words. These are searchable and are what the Studio retrieves; whole documents are never sent with every request.
+- **Organize:** seven categories (Design & Branding, Voice & Messaging, Organizational Knowledge, Programs & Partnerships, Stories & Testimonials, Photography & Graphic Assets, Other). A reference can be in several; staff can change them, and their edits survive reprocessing. Each reference can be used for visual design, writing and tone, organizational information and/or approved factual content, marked **preferred**, and preferred for particular material types.
+- **Manage:** preview pages, rename, download, replace the file (the old version is archived), reprocess, archive or remove (hidden and never used; the file is kept). Staff who aren't administrators can browse and download.
+- **In the Studio:** for each material, the Studio picks the most relevant references by material type, audience, purpose, tone, programs and wording, preferring preferred references, and retrieves only their most relevant notes. Staff can choose references in the form, or name them in the request ("the visual style of the LAUSD deck and the messaging from our most recent foundation proposal"). The result shows **References used** and why. Saved materials record the references they used.
+- **Priority and accuracy:** 1. staff instructions, 2. the published brand guide and approved messaging, 3. verified Impact Journal data, 4. references, 5. general judgment. Facts from a reference are treated as historical and are never offered as current unless staff mark it an approved factual source, and even then they keep their date. Figures that differ from the brand guide, verified program figures or another reference are flagged for review. Sensitive references are never a source of facts or stories. Graphics found in a file go to the Brand Library; anything that may show a person stays unusable until its consent is reviewed. References never change the brand guide or the four templates; visual references only nudge which of a template's own layouts are chosen.
+
 ### Four material types
 Everything the Studio makes is one of four types, each with one template and many layouts:
 - **Impact Report** (multi-page, letter): outcomes, statistics, stories and projects
@@ -407,6 +419,7 @@ npm run dev
 - `supabase/deck-alignment.sql`: Content Bank owners and review dates, outreach results, the five audiences
 - `supabase/brand.sql`: Brand Library and Creative Studio tables, access rules and the private brand bucket
 - `supabase/materials-consolidate.sql`: the four-category field on material types
+- `supabase/creative-references.sql`: Creative References (reference notes, search, PPTX and DOCX storage)
 - `src/brand/`: Brand Library (guide data, kit import, reference analysis, screens)
 - `src/creative/`: Creative Studio (request parsing and sources, layout system, PDF / PowerPoint rendering, checks, screens)
 - `scripts/build-canva.mjs`: bundles the `canva` function into one file for the Supabase editor

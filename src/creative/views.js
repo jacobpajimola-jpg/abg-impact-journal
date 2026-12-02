@@ -9,6 +9,8 @@ import { FORMATS } from './compose.js';
 const engine = () => import('./engine.js');
 import { currentGuide, assetResolver, assetSrc, BUILTIN } from '../brand/library.js';
 import { VERIFICATION } from '../materials/content.js';
+import { retrieveReferences, matchReference, activeRefs, processReference } from './references.js';
+import { createReferencesUI } from './refviews.js';
 
 const EXAMPLES = [
   'Create a two-page donor impact summary highlighting our mural programs and youth engagement over the past three months.',
@@ -18,6 +20,7 @@ const EXAMPLES = [
 ];
 export function createCreativeUI(ui){
   const {html, useState, useEffect, useMemo, useRef, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h} = ui;
+  const RF = createReferencesUI(ui);
   const useLib = () => { const {brand} = useApp(); return brand && brand.state === 'ready' ? brand : {documents: [], assets: [], testimonials: [], projects: [], guides: [], creative: []}; };
   const who = e => { const n = String(e || '').split('@')[0].split(/[._-]/)[0]; return n ? n.charAt(0).toUpperCase() + n.slice(1) : 'ABG'; };
   const STATUS = {draft: ['Draft', 'neutral'], in_review: ['In review', 'purple'], approved: ['Approved', 'good'], archived: ['Archived', 'outline']};
@@ -49,7 +52,8 @@ export function createCreativeUI(ui){
   }
   /* the few things staff may want to say; everything is optional except the type */
   function BriefForm({init, onGenerate, onCancel, busy, adaptFrom}){
-    const {settings, mat} = useApp(); const lib = useLib();
+    const {settings, mat, openSheet} = useApp(); const lib = useLib();
+    const refList = activeRefs(lib.documents || []); const refCount = refList.length;
     const [b, setB] = useState(() => Object.assign({category: 'impact_report', audience: '', audienceText: '', purpose: '', instructions: '', pages: 0, focus: {programs: [], keywords: [], projects: []}}, init || {}));
     const [pc, setPc] = useState(codeOfPeriod(init && init.period)); const [from, setFrom] = useState((init && init.period && init.period.from) || ''); const [to, setTo] = useState((init && init.period && init.period.to) || '');
     const [custom, setCustom] = useState(!!(init && init.audienceText && !init.audience));
@@ -77,7 +81,8 @@ export function createCreativeUI(ui){
       <label className="cs-field"><span className="cs-label">What would you like to communicate? <small>Optional</small></span><textarea className="textarea" id="cs-instructions" rows="3" placeholder="e.g. Highlight youth empowerment, mural projects, and meaningful community outcomes. Partnership levels: …" value=${b.instructions} onChange=${e => set('instructions', e.target.value)}></textarea>
         <small className="muted">Anything you write here is a source the Studio may use, such as partnership opportunities, benefits or plans.</small></label>
       ${programs.length || projects.length ? html`<div className="cs-field"><span className="cs-label">Programs or projects to feature <small>Optional</small></span><div className="chips">${programs.map(p => html`<button key=${'p' + p} type="button" className=${'chip' + ((b.focus.programs || []).includes(p) ? ' on' : '')} aria-pressed=${(b.focus.programs || []).includes(p)} onClick=${() => togFocus('programs', p)}>${p}</button>`)}${projects.slice(0, 12).map(x => html`<button key=${'j' + x.id} type="button" className=${'chip' + ((b.focus.projects || []).includes(x.name) ? ' on' : '')} aria-pressed=${(b.focus.projects || []).includes(x.name)} onClick=${() => togFocus('projects', x.name)}>${x.name}</button>`)}</div></div>` : null}
-      <div className="cs-ai"><${Icon} name="spark" size=${20} /><div><strong>AI will customize the rest</strong><p className="small">Content, tone, relevant stories, verified statistics, approved photography, which sections to include, and the page layouts. Nothing is invented: it only uses verified records, approved stories and the Brand Library.</p></div></div>
+      ${refCount ? html`<div className="cs-field cs-refs"><span className="cs-label">References <small>Optional</small></span><div className="cs-refs-row"><span className="small">${(b.refs || []).length ? (b.refs || []).map(r => (refList.find(d => d.id === r.id) || {}).title).filter(Boolean).join(', ') : 'Chosen automatically from ' + refCount + ' reference' + (refCount === 1 ? '' : 's') + ' in Creative References'}</span><button type="button" className="btn btn-quiet btn-sm" id="cs-refs" onClick=${() => openSheet(close => html`<${RF.RefPickerSheet} picks=${b.refs || []} close=${close} onSave=${v => set('refs', v)} />`)}><${Icon} name="books" size=${15} /> ${(b.refs || []).length ? 'Change' : 'Choose references'}</button></div></div>` : null}
+      <div className="cs-ai"><${Icon} name="spark" size=${20} /><div><strong>AI will customize the rest</strong><p className="small">Content, tone, relevant stories, verified statistics, approved photography, which sections to include, and the page layouts. Nothing is invented: it only uses verified records, approved stories, the Brand Library and your Creative References (for style and background, never as current figures).</p></div></div>
       <div className="row-btns end">${onCancel ? html`<button className="btn btn-ghost" onClick=${onCancel}>Back</button>` : null}<button className="btn btn-primary" id="cs-generate" disabled=${!!busy} onClick=${go}><${Icon} name="spark" size=${18} /> Generate ${c.label}</button></div>
     </section>`;
   }
@@ -100,32 +105,39 @@ export function createCreativeUI(ui){
     const libFor = () => ({assets: lib.assets || [], testimonials: (lib.testimonials || []).map(t => Object.assign({}, t, {docTitle: ((lib.documents || []).find(d => d.id === t.document_id) || {}).title})), projects: lib.projects || [], assetSrc});
     useEffect(() => { if (from && state.stage === 'idle') { if (p.keep) { const brief = finishBrief(Object.assign({}, from.brief, {category: categoryOfCreative(from) || 'one_pager'}), from.request || '', G); setBusy('Opening the draft…'); run({brief, seed: from.seed || 1, picks: (from.sources || {}).picks || {}, copy: from.copy}); } else regenerateFrom(from); } }, [from && from.id]);
     const messaging = () => (mat.content || []).filter(c => c.kind === 'messaging' && c.status === 'approved' && c.category !== 'disclosure');
-    const refsNote = cat => { const refs = (lib.documents || []).filter(d => d.status !== 'archived' && (d.preferred_for || []).some(x => x === cat || KIND_CATEGORY[x] === cat) && ((d.analysis || {}).strengths || []).length); return refs.length ? 'Learn from ABG’s preferred references for this type of material (their approach, not their facts):\n' + refs.map(d => '- ' + d.title + ': ' + d.analysis.strengths.join('; ')).join('\n') : ''; };
 
     async function parse(text){
       const today = new Date().toISOString().slice(0, 10);
       if (!caps.sample) return finishBrief(cleanBrief(null, text), text, G);
-      try { return finishBrief(cleanBrief(await caps.sample.json(parsePrompt(text, today), {modelTier: 'quick'}), text), text, G); } catch (e) { return finishBrief(cleanBrief(null, text), text, G); }
+      const refsAvail = activeRefs(lib.documents || []);
+      const refTail = refsAvail.length ? '\n\nCreative References in the library (titles): ' + JSON.stringify(refsAvail.slice(0, 60).map(d => d.title)) + '\nIf the request asks to use one of them, add to your JSON: "references": [{"title": "<the title as listed>", "use": "design|voice|knowledge"}] (design for visual style or layout, voice for messaging, tone or writing, knowledge for information). Otherwise "references": [].' : '';
+      try {
+        const raw = await caps.sample.json(parsePrompt(text, today) + refTail, {modelTier: 'quick'});
+        const b = finishBrief(cleanBrief(raw, text), text, G);
+        const named = (Array.isArray(raw && raw.references) ? raw.references : []).map(r => { const d = refsAvail.find(x => x.title.toLowerCase() === String(r && r.title || '').toLowerCase()) || matchReference(String(r && r.title || ''), refsAvail); return d && ['design', 'voice', 'knowledge'].includes(r.use) ? {id: d.id, use: r.use, phrase: d.title} : null; }).filter(Boolean);
+        if (named.length) b.refs = named;
+        return b;
+      } catch (e) { return finishBrief(cleanBrief(null, text), text, G); }
     }
     /* one-pagers: the existing compositions and their words */
-    async function writeOnePager(brief, sel, direction){
+    async function writeOnePager(brief, sel, direction, refs){
       const msgs = messaging();
       if (!caps.sample) return fallbackCopy(brief, sel, G, msgs);
-      const slots = SLOTS[direction] || SLOTS.donor; const extra = refsNote('one_pager'); const tail = extra ? '\n\n' + extra : '';
+      const slots = SLOTS[direction] || SLOTS.donor; const extra = refs && refs.note; const tail = extra ? '\n\n' + extra : '';
       let raw = await caps.sample.json(copyPrompt(brief, sel, G, direction, msgs) + tail);
       let c = cleanCopy(raw, sel, slots);
-      const allowed = allowedNumbers(sel, brief, msgs.map(m => m.body));
+      const allowed = allowedNumbers(sel, brief, msgs.map(m => m.body).concat((refs && refs.factNumbers) || []));
       const bad = slots.flatMap(k => k === 'sections' ? (c.sections || []).flatMap(s => badNumbers(s.title + ' ' + s.body, allowed)) : badNumbers(c[k], allowed));
       if (bad.length) { try { raw = await caps.sample.json(copyPrompt(brief, sel, G, direction, msgs) + tail + '\n\nIMPORTANT: your last answer used numbers that are not in the sources (' + bad.join(', ') + '). Remove them.'); c = cleanCopy(raw, sel, slots); } catch (e) {} }
       return c;
     }
     /* reports, packets and decks: words for the planned sections */
     const allCopyText = c => [c.headline, c.kicker, c.summary, c.projectsIntro, c.partnerships, c.future, c.intro, c.offeringsIntro, c.impact, c.nextSteps, c.cta, c.closing, c.statement].concat(c.outcomes || [], (c.stories || []).map(s => s.title + ' ' + s.body), (c.opportunities || []).map(o => o.title + ' ' + o.body), c.benefits || [], (c.process || []).map(o => o.title + ' ' + o.body), Object.values(c.sectionTitles || {}));
-    async function writeSections(brief, sel, plan){
+    async function writeSections(brief, sel, plan, refs){
       if (!caps.sample) return fallbackSectionCopy(brief, sel, G);
-      const prompt = sectionPrompt(brief, sel, G, plan, refsNote(brief.category));
+      const prompt = sectionPrompt(brief, sel, G, plan, refs && refs.note);
       let c = cleanSectionCopy(await caps.sample.json(prompt), sel, plan);
-      const allowed = allowedNumbers(sel, brief, messaging().map(m => m.body));
+      const allowed = allowedNumbers(sel, brief, messaging().map(m => m.body).concat((refs && refs.factNumbers) || []));
       const bad = [...new Set(allCopyText(c).flatMap(t => badNumbers(t, allowed)))];
       if (bad.length) { try { c = cleanSectionCopy(await caps.sample.json(prompt + '\n\nIMPORTANT: your last answer used numbers that are not in the sources (' + bad.join(', ') + '). Remove them.'), sel, plan); } catch (e) {} }
       return c;
@@ -137,19 +149,23 @@ export function createCreativeUI(ui){
         setBusy('Finding verified data, approved stories and photos…');
         const src = gather(Object.assign({}, app, {h}), libFor(), brief);
         const sel = select(brief, src, next.picks || {});
+        /* Creative References: the most relevant notes for this material (kept when only the layout changes) */
+        let refs = next.refs && next.copy ? next.refs : null;
+        if (!refs) { setBusy('Finding the most relevant Creative References…'); try { refs = await retrieveReferences({brief, docs: lib.documents || [], api: (app.brand && app.brand.api) || {chunks: async () => []}}); } catch (e) { refs = {used: [], note: '', factNumbers: [], style: {}, conflicts: []}; } }
+        brief.refStyle = refs.style || {};
         let copy = next.copy; let content; let plan = [];
         if (brief.category === 'one_pager') {
-          if (!copy) { setBusy(caps.sample ? 'Writing from the selected sources…' : 'Assembling approved text…'); copy = await writeOnePager(brief, sel, direction); }
+          if (!copy) { setBusy(caps.sample ? 'Writing from the selected sources…' : 'Assembling approved text…'); copy = await writeOnePager(brief, sel, direction, refs); }
           content = buildContent(brief, sel, copy, G, assetSrc);
         } else {
           plan = planSections(brief, sel, G);
-          if (!copy) { setBusy(caps.sample ? 'Choosing sections and writing from the selected sources…' : 'Assembling approved text…'); copy = await writeSections(brief, sel, plan); }
+          if (!copy) { setBusy(caps.sample ? 'Choosing sections and writing from the selected sources…' : 'Assembling approved text…'); copy = await writeSections(brief, sel, plan, refs); }
           plan = settlePlan(plan, copy, sel);
           content = buildCategoryContent(brief, sel, copy, G, assetSrc, plan);
         }
         const {produce} = await engine();
         const result = await produce({content, brief, sel, copy, guide: G, direction, seed: next.seed, assetFor: asset, api: apiFor(app), assetsById, logoSizes, onStep: setBusy});
-        setState({stage: 'ready', brief, direction, src, sel, copy, content, seed: next.seed, picks: next.picks || {}, result, plan: result.plan && result.plan.length ? result.plan : plan, dropped: result.dropped || []});
+        setState({stage: 'ready', brief, direction, src, sel, copy, content, seed: next.seed, picks: next.picks || {}, refs, result, plan: result.plan && result.plan.length ? result.plan : plan, dropped: result.dropped || []});
         setStage('result');
       } catch (e) { console.error(e); setErr((e && e.message) || "The material couldn't be made. Try again."); }
       setBusy('');
@@ -190,6 +206,7 @@ export function createCreativeUI(ui){
         const row = {id, title: asStr(state.content.headline).slice(0, 200) || catById(state.brief.category).label, request: state.brief.request, brief, direction: state.direction, format: state.brief.format, guide_id: cur.id, guide_version: cur.version, seed: state.seed,
           copy: state.copy, sources: {stats: state.sel.stats, quotes: state.sel.quotes.map(q => Object.assign({}, q, {portrait: q.portrait ? {id: q.portrait.id, title: q.portrait.title} : null})), photos: state.sel.photos, projects: state.sel.projects.map(x => Object.assign({}, x, {photoAsset: x.photoAsset ? {id: x.photoAsset.id, title: x.photoAsset.title} : null})), story: state.sel.story, stories: state.sel.stories, byProgram: state.sel.byProgram, conflicts: state.src.conflicts, picks: state.picks},
           composition: {pages: r.pages, content: state.content}, checks: r.checks, output: {files, pages: r.pages.length, generatedAt: new Date().toISOString()}, history: [{at: new Date().toISOString(), by: me, action: 'created'}], status: 'draft', regenerated_from: from ? from.id : adaptFrom ? adaptFrom.id : null, created_by: me};
+        row.sources = Object.assign({}, row.sources, {references: ((state.refs || {}).used || []).map(u => ({id: u.id, title: u.title, uses: u.uses, why: u.why, period: u.period}))});
         const me2 = me;
         if (from && p.keep && from.status === 'draft' && (from.created_by === me2 || isAdmin)) {
           /* editing a draft updates it in place; its earlier files stay in storage */
@@ -241,6 +258,7 @@ export function createCreativeUI(ui){
             <button className="btn btn-quiet btn-sm" id="cs-edit-brief" onClick=${() => { setBriefInit(st.brief); setStage('brief'); }}><${Icon} name="edit" size=${14} /> Change the details</button></section>
           ${st.brief.category !== 'one_pager' ? html`<section className="card mt-panel"><h3>Layouts used</h3><ol className="small cs-plan">${(st.plan || []).map(x => html`<li key=${x.id}>${(st.copy.sectionTitles || {})[x.id] || x.title}${x.placeholder ? html` <span className="pill tone-orange">Needs staff input</span>` : null}</li>`)}</ol>
             ${omitted.length || (st.dropped || []).length ? html`<p className="small muted">Left out: ${omitted.map(l => l.label + ((st.dropped || []).includes(l.id) ? ' (to fit the length)' : (ts0.off || []).includes(l.id) ? ' (switched off in Manage Templates)' : ' (nothing verified to say for this audience)')).join('; ')}.</p>` : null}</section>` : null}
+          <${RF.RefsUsed} refs=${st.refs} />
           <section className="card mt-panel"><h3>Sources used</h3>
             ${st.sel.stats.map((s, i) => html`<p className="small cs-src" key=${s.id}><b>T${i + 1} ${s.value}</b> ${s.label}<small className="muted">${s.source}${s.period ? ' · ' + s.period : ''} · ${(VERIFICATION.find(v => v.id === s.verification) || {}).short || s.verification}</small></p>`)}
             ${st.sel.quotes.map((q, i) => html`<p className="small cs-src" key=${q.id}><b>Q${i + 1}</b> “${trunc(q.text, 90)}” <small className="muted">${q.speaker}${q.descriptor ? ', ' + q.descriptor : ''} · ${q.origin === 'story' ? 'approved story quote' : 'reference testimonial approved for reuse'}</small></p>`)}
@@ -398,7 +416,7 @@ export function createCreativeUI(ui){
     const tog = id => setS(x => { const off = new Set(x.off || []); if (off.has(id)) off.delete(id); else off.add(id); return Object.assign({}, x, {off: [...off]}); });
     const m = mat && mat.model;
     const legacy = m ? m.families.filter(f => categoryOfType(m.typ.get(f.material_type_id)) === cat) : [];
-    const refs = (lib.documents || []).filter(d => d.status !== 'archived' && (d.preferred_for || []).some(x => x === cat || KIND_CATEGORY[x] === cat));
+    const refs = (lib.documents || []).filter(d => d.status === 'active' && (d.preferred_for || []).some(x => x === cat || KIND_CATEGORY[x] === cat));
     const brandReady = app.brand && app.brand.state === 'ready';
     async function publish(status){
       setBusy(status === 'published' ? 'Publishing…' : 'Saving…');
@@ -411,12 +429,17 @@ export function createCreativeUI(ui){
       setBusy('');
     }
     async function upload(file){
-      if (!file) return; setBusy('Uploading the design reference…');
+      if (!file) return; setBusy('Uploading and analyzing the design reference…');
       try {
-        const key = cat + '-ref-' + Date.now().toString(36); const path = 'documents/' + key + '/' + file.name.replace(/[^\w.\-]+/g, '-');
-        await app.brand.api.upload(path, file, file.type || 'application/octet-stream');
-        await app.brand.api.insert('brand_documents', [{key, title: file.name.replace(/\.[a-z0-9]+$/i, ''), role: cat === 'partnership_packet' || cat === 'slide_deck' ? 'editorial' : cat === 'impact_report' ? 'donor' : 'promo', purpose: 'Design reference for the ' + c.label + ' template', files: [{path, name: file.name, mime: file.type, size: file.size}], preferred_for: [cat], status: 'active'}]);
-        await app.brand.reload(); showToast('Design reference added. The Studio learns from it for every ' + c.label + '.');
+        if (app.brand.refsReady) {
+          const r = await processReference({file, api: app.brand.api, sample: app.caps && app.caps.sample, guide: G, metrics: app.metrics || [], docs: lib.documents || [], assets: lib.assets || [], onStep: setBusy});
+          await app.brand.api.update('brand_documents', r.id, {preferred: true, preferred_for: [cat], uses: ['design'], analysis: Object.assign({}, r.analysis, {editedFields: ['preferred', 'uses', 'preferred_for']}), updated_at: new Date().toISOString()});
+        } else {
+          const key = cat + '-ref-' + Date.now().toString(36); const path = 'documents/' + key + '/' + file.name.replace(/[^\w.\-]+/g, '-');
+          await app.brand.api.upload(path, file, file.type || 'application/octet-stream');
+          await app.brand.api.insert('brand_documents', [{key, title: file.name.replace(/\.[a-z0-9]+$/i, ''), role: cat === 'partnership_packet' || cat === 'slide_deck' ? 'editorial' : cat === 'impact_report' ? 'donor' : 'promo', purpose: 'Design reference for the ' + c.label + ' template', files: [{path, name: file.name, mime: file.type, size: file.size}], preferred_for: [cat], status: 'active'}]);
+        }
+        await app.brand.reload(); showToast('Design reference added to Creative References as a preferred visual reference for every ' + c.label + '.');
       } catch (e) { showToast(e.message); }
       setBusy('');
     }
@@ -473,5 +496,5 @@ export function createCreativeUI(ui){
     </div>`;
   }
 
-  return {CreativeStudio, CreativeMaterialView, ManageTemplates: ManageFour};
+  return {CreativeStudio, CreativeMaterialView, ManageTemplates: ManageFour, CreativeReferences: RF.CreativeReferences};
 }
