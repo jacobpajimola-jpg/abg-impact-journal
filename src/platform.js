@@ -470,6 +470,23 @@ export function makeBrand(sb){
     async chunks(docIds){ if (!docIds.length) return []; const {data, error} = await sb.from('reference_chunks').select('id,document_id,kind,content,page,as_of,meta').in('document_id', docIds).limit(2000); if (error) err(error); return data || []; },
     async searchRefs(q, kinds, docIds, lim){ const {data, error} = await sb.rpc('search_references', {q, kinds: kinds || null, doc_ids: docIds && docIds.length ? docIds : null, lim: lim || 40}); if (error) throw error; return Array.isArray(data) ? data : []; },
     async replaceChunks(docId, rows){ const {error: e1} = await sb.from('reference_chunks').delete().eq('document_id', docId); if (e1) err(e1); for (let i = 0; i < rows.length; i += 200) { const {error} = await sb.from('reference_chunks').insert(rows.slice(i, i + 200).map(r => Object.assign({document_id: docId}, r))); if (error) err(error); } },
+    /* Creative Studio knowledge and editing (supabase/creative-studio.sql) */
+    async sitePages(){ const {data, error} = await sb.from('site_pages').select('*'); if (error) err(error); return data || []; },
+    async sitePut(row){ const {error} = await sb.from('site_pages').upsert(row); if (error) err(error); return row; },
+    async siteSync(){ const {data, error} = await sb.from('site_sync').select('*').eq('id', 'main').maybeSingle(); if (error) err(error); return data || null; },
+    async siteSyncPut(patch){ const {error} = await sb.from('site_sync').upsert(Object.assign({id: 'main'}, patch)); if (error) err(error); },
+    async siteMedia(){ const {data, error} = await sb.from('site_media').select('*'); if (error) err(error); return data || []; },
+    async siteMediaPut(row){ const {error} = await sb.from('site_media').upsert(row); if (error) err(error); return row; },
+    /* the official website, read through ABG's own /api/site proxy (signed-in staff only) */
+    async siteFetch(op, url){
+      const {data: s} = await sb.auth.getSession(); const tok = s && s.session && s.session.access_token;
+      const r = await fetch('/api/site?op=' + encodeURIComponent(op) + (url ? '&url=' + encodeURIComponent(url) : ''), {headers: tok ? {Authorization: 'Bearer ' + tok} : {}, cache: 'no-store'});
+      let body = null; try { body = await r.json(); } catch (e) { throw new Error('The website reader is not available here (HTTP ' + r.status + ').'); }
+      if (!r.ok && !body.status) throw new Error(body.error || 'The website reader failed (HTTP ' + r.status + ').');
+      return body;
+    },
+    async versions(materialId){ const {data, error} = await sb.from('creative_versions').select('*').eq('material_id', materialId).order('n', {ascending: false}).limit(200); if (error) err(error); return data || []; },
+    async versionAdd(row){ const {error} = await sb.from('creative_versions').insert(row); if (error) err(error); return row; },
     async brandUrl(path, name){ const {data, error} = await sb.storage.from('brand').createSignedUrl(path, 600, name ? {download: name} : undefined); if (error) err(error); return data.signedUrl; },
   });
 }

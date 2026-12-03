@@ -272,5 +272,5 @@ export function createBrandUI(ui){
       ${res ? html`<p className="mt-ok small"><${Icon} name="check" size=${16} /> Added ${res.documents} documents, ${res.assets} assets, ${res.testimonials} testimonials, ${res.projects} projects${res.guide ? ' and guide version 1' : ''}. ${res.skipped ? res.skipped + ' were already in the library.' : ''}</p>` : null}
       <div className="row-btns end"><button className="btn btn-primary" onClick=${close}>Done</button></div></div>`;
   }
-  return {BrandLibraryView, BThumb, useUrl};
+  return {BrandLibraryView, BThumb, useUrl, GuideView, Assets};
 }

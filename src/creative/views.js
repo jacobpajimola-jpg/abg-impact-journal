@@ -497,5 +497,5 @@ export function createCreativeUI(ui){
     </div>`;
   }
 
-  return {CreativeStudio, CreativeMaterialView, ManageTemplates: ManageFour, CreativeReferences: RF.CreativeReferences};
+  return {CreativeStudio, CreativeMaterialView, ManageTemplates: ManageFour, CreativeReferences: RF.CreativeReferences, RefPickerSheet: RF.RefPickerSheet, RefsUsed: RF.RefsUsed, useLib, apiFor, saveBlob};
 }

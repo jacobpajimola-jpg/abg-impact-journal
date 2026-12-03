@@ -4,6 +4,7 @@ import { PALETTE_ART, PALETTE_ART_VIEWBOX } from './ui/art.js';
 import { createMaterialsUI } from './materials/views.js';
 import { createBrandUI } from './brand/views.js';
 import { createCreativeUI } from './creative/views.js';
+import { createStudioUI } from './studio/views.js';
 import { kindById } from './creative/brief.js';
 import { catById, categoryOfCreative, categoryOfType, CATEGORIES as CREATIVE_CATS } from './creative/categories.js';
 import { buildModel } from './materials/model.js';
@@ -1674,6 +1675,11 @@ const REDUCED = (() => { try { return window.matchMedia('(prefers-reduced-motion
 
 /* ================= icons ================= */
 const ICONS = {
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>',
+  up: '<path d="m6 15 6-6 6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
   books: '<path d="M5 4h3v16H5z"/><path d="M10 4h3v16h-3z"/><path d="m15.2 4.6 2.9-.8 3.9 15.4-2.9.8z"/>',
   star: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
   cloudup: '<path d="M7 18a4.5 4.5 0 0 1-.8-8.9A6 6 0 0 1 17.8 8 4.5 4.5 0 0 1 17 18"/><path d="M12 12v8"/><path d="m8.8 15 3.2-3.2 3.2 3.2"/>',
@@ -6614,7 +6620,8 @@ const MAT_HELPERS = {isTest, isCommunity, reportable, externalName, externalEvid
   audienceEmphasis: tag => ((byId(AUDIENCES, tag) || {}).emphasis || ''), aiErrorMessage, interviewDrafts: () => ivDrafts().length};
 const BR = createBrandUI({html, useState, useEffect, useMemo, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc});
 const CR = createCreativeUI({html, useState, useEffect, useMemo, useRef, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS});
-const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, Studio: CR.CreativeStudio, Templates: CR.ManageTemplates, References: CR.CreativeReferences});
+const SD = createStudioUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS, CR, BR});
+const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, Studio: SD.StudioHome, Templates: CR.ManageTemplates, References: CR.CreativeReferences, Resources: SD.ResourcesView});
 function AnalyticsView(){ return html`<${ProgramAnalytics} />`; }
 function initialRoute(){
   let h = '';
@@ -6798,7 +6805,7 @@ function App(){
       case 'canva': content = html`<${M.CanvaView} key=${route.key} />`; break;
       case 'pilot-results': content = html`<${M.PilotResultsView} key=${route.key} />`; break;
       case 'brand': content = html`<${BR.BrandLibraryView} key=${route.key} params=${p} />`; break;
-      case 'creative': content = html`<${CR.CreativeMaterialView} key=${p.id} id=${p.id} />`; break;
+      case 'creative': content = html`<${SD.StudioEditor} key=${p.id} id=${p.id} />`; break;
       case 'analytics': content = html`<${AnalyticsView} key=${route.key} />`; break;
       case 'guide': content = html`<${GuideView} key=${route.key} />`; break;
       case 'submissions': content = html`<${SubmissionsView} key=${route.key} tab=${p.tab} />`; break;
