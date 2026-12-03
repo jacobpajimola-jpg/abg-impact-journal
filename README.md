@@ -395,6 +395,15 @@ Before step 1 the Studio still works with the built-in guide and the graphics in
 - **Canva tokens:** encrypted, and readable only by the `canva` function.
 - **Community contributors:** no access to any of it.
 
+## Visual design: Artistic Editorial Minimalism
+
+The interface is mostly clean software (white and warm off-white surfaces, near-black text, hairline borders, small radii, no gradients or heavy shadows), with ABG's brand carried by the official palette-B logo, Anton for page titles, section headings, primary actions and large statistics, Poppins for everything else, and a few approved artistic marks.
+
+- **Tokens** live at the end of `src/styles.css` (`--ed-*` for surfaces, text, lines, tints, radii, spacing and states; `--art-*` for the artistic assets). Older tokens (`--bg`, `--ink`, `--hub-*`, `--r-*`) are mapped onto them, with dark-theme values.
+- **Artistic assets** come only from ABG's own graphics in `public/brand`. `public/brand/art/stroke-sweep.png` and `stroke-dry.png` are straightened crops of ABG's teal and orange brushstrokes, used as CSS masks so each mark takes the color of its context. Corner accents use the original brushstroke and lavender arrow files.
+- **Where art appears:** the painted underline under each page title (most expressive on Home and in Materials, short and quiet in Impact Insights and Settings), one accent per Home action card, and empty states. Never behind text, always `aria-hidden` and `pointer-events: none`.
+- **Reusable pieces** in `src/journal.js`: `ArtMark`, `ActionCard`, `StatCard`, `HubMatCard`. `DocFrame` (materials) and `DocPreview` (Studio) show a material's first page at its true proportions: letter pages portrait, decks 16:9. Studio documents are laid out live from their saved structure.
+
 ## End of the semester
 Export everything from **Impact Reports** (CSV and Markdown files) and give the files to ABG. You can then pause or delete the Supabase project and the Cloudflare site, and revoke the API keys.
 

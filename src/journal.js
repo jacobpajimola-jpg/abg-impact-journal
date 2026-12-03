@@ -2812,19 +2812,42 @@ function muralFigure(mat){
   const values = uniq(rows.map(r => asStr(r.stat_value).trim()));
   return {value: asStr(rows[0].stat_value).trim(), period: asStr(rows[0].stat_period), differs: values.length > 1};
 }
+/* ---- reusable Hub pieces (Artistic Editorial Minimalism): artistic marks, action cards, stat cards, publication cards ---- */
+/* an approved ABG brush mark, purely decorative: never interactive, never read aloud, never behind text */
+function ArtMark({kind, className}){ return html`<span className=${'art-mark art-' + kind + (className ? ' ' + className : '')} aria-hidden="true"></span>`; }
+function ActionCard({id, tone, icon, title, text, accent, to, disabled}){
+  const {nav} = useApp();
+  return html`<button className=${'hub-act hub-act-' + tone} id=${id} disabled=${disabled} onClick=${() => nav(to[0], to[1])}>
+    ${accent && accent !== 'underline' ? html`<${ArtMark} kind=${accent} />` : null}
+    <span className="hub-act-ic"><${Icon} name=${icon} size=${34} /></span>
+    <span className="hub-act-body"><span className=${'hub-act-title' + (accent === 'underline' ? ' art-under' : '')}>${title}</span><span className="hub-act-text">${text}</span></span>
+    <span className="hub-act-go" aria-hidden="true"><${Icon} name="arrow" size=${20} /></span></button>`;
+}
+function StatCard({id, icon, tone, value, label, sub, onClick}){
+  return html`<button className="hub-stat" id=${id} onClick=${onClick}>
+    <span className=${'hub-stat-ic hub-' + tone}><${Icon} name=${icon} size=${22} /></span>
+    <b className="tnum hub-stat-n">${value}</b>
+    <span className="hub-stat-label">${label}</span>${sub ? html`<small className="hub-stat-sub">${sub}</small>` : null}</button>`;
+}
+const MAT_STATUS_TONE = {draft: 'neutral', in_review: 'purple', approved: 'good', archived: 'outline'};
+const MAT_STATUS_TEXT = {draft: 'Draft', in_review: 'In review', approved: 'Approved', archived: 'Archived'};
 function HubMatCard({r}){
   const {nav} = useApp();
   const [open, setOpen] = useState(false); const ref = useRef(null);
   useDismiss(ref, open, () => setOpen(false));
   const go = to => { setOpen(false); nav(to[0], to[1]); };
-  return html`<div className="hub-mat" ref=${ref} data-id=${r.key}>
-    <button className="hub-mat-main" onClick=${() => go(r.to)}>
-      <span className="hub-mat-thumb">${M && M.Thumb ? html`<${M.Thumb} bucket="materials" path=${r.thumb} alt="" fallback="image" />` : null}</span>
-      <span className="hub-mat-text"><strong>${r.title}</strong><small>${r.kind}</small></span>
+  const c = catById(r.cat);
+  const to = r.kind === 'creative' ? ['creative', {id: r.id}] : ['material', {id: r.id}];
+  const meta = [c ? c.label : r.typeName, r.pages ? r.pages + ' ' + (r.cat === 'slide_deck' ? 'slide' : 'page') + (r.pages === 1 ? '' : 's') : ''].filter(Boolean).join(' · ');
+  return html`<article className="hub-doc" ref=${ref} data-id=${r.key}>
+    <button className="hub-doc-main" onClick=${() => go(to)} aria-label=${'Open ' + r.title}>
+      ${M && M.DocFrame ? html`<${M.DocFrame} r=${r} />` : null}
+      <span className="hub-doc-text"><strong>${r.title}</strong><small>${meta}</small></span>
     </button>
-    <button className="hub-mat-more" aria-label=${'More options for ' + r.title} aria-haspopup="menu" aria-expanded=${open} onClick=${() => setOpen(o => !o)}><${Icon} name="dots" size=${22} /></button>
-    ${open ? html`<div className="pop-menu hub-mat-menu" role="menu"><button role="menuitem" onClick=${() => go(r.to)}><${Icon} name="eye" size=${18} /> Open</button><button role="menuitem" onClick=${() => go(r.lib)}><${Icon} name="layers" size=${18} /> Show in ${r.libName}</button></div>` : null}
-  </div>`;
+    <div className="hub-doc-foot"><${Pill} tone=${MAT_STATUS_TONE[r.status] || 'neutral'} dot=${true}>${MAT_STATUS_TEXT[r.status] || 'Draft'}<//><small className="hub-doc-date">Edited ${fmtDate(r.at)}</small>
+      <button className="hub-mat-more" aria-label=${'More options for ' + r.title} aria-haspopup="menu" aria-expanded=${open} onClick=${() => setOpen(o => !o)}><${Icon} name="dots" size=${20} /></button></div>
+    ${open ? html`<div className="pop-menu hub-mat-menu" role="menu"><button role="menuitem" onClick=${() => go(to)}><${Icon} name="eye" size=${18} /> Open</button><button role="menuitem" onClick=${() => go(['materials', {tab: 'library'}])}><${Icon} name="layers" size=${18} /> Show in Materials Library</button></div>` : null}
+  </article>`;
 }
 function HomeView(){
   const app = useApp();
@@ -2840,49 +2863,39 @@ function HomeView(){
   const roles = staffImpactStats(list).summary.paidOpportunitiesDocumented;
   const murals = muralFigure(mat);
   const num = n => storiesLoaded ? Number(n).toLocaleString() : '–';
-  const tile = (id, icon, tone, value, label, sub, to) => html`<button className="hub-stat" id=${id} onClick=${() => nav(to[0], to[1])}>
-    <span className=${'hub-stat-ic hub-' + tone}>${icon.startsWith('/') ? html`<img className="hub-stat-img" src=${icon} alt="" />` : html`<${Icon} name=${icon} size=${46} />`}</span>
-    <span className="hub-stat-text"><b className="tnum">${value}</b><span className="hub-stat-label">${label}</span>${sub ? html`<small>${sub}</small>` : null}</span></button>`;
-  const act = (id, tone, icon, l1, l2, to, disabled) => html`<button className=${'hub-act hub-act-' + tone} id=${id} disabled=${disabled} onClick=${() => nav(to[0], to[1])}>
-    <span className="hub-act-ic"><${Icon} name=${icon} size=${64} /></span>
-    <span className="hub-act-title">${l1}<br />${l2}</span>
-    <span className="hub-act-go" aria-hidden="true"><${Icon} name="arrow" size=${24} /></span></button>`;
-  /* recent materials: template materials and Creative Studio materials together, newest first */
-  const typ = id => mat && mat.model && mat.model.typ ? mat.model.typ.get(id) : null;
-  const recent = [].concat(
-    ((mat && mat.materials) || []).filter(x => x.status !== 'archived').map(x => ({key: 'm' + x.id, at: x.updated_at || x.created_at, title: x.title, kind: (catById(categoryOfType(typ(x.material_type_id))) || typ(x.material_type_id) || {}).label || (typ(x.material_type_id) || {}).name || 'Material', thumb: (x.output || {}).thumb, to: ['material', {id: x.id}], lib: ['materials', {tab: 'library'}], libName: 'Materials Library'})),
-    ((brand && brand.state === 'ready' && brand.creative) || []).filter(x => x.status !== 'archived').map(x => { const png = ((x.output || {}).files || []).find(f => f.kind === 'png'); return {key: 'c' + x.id, at: x.updated_at || x.created_at, title: x.title, kind: (catById(categoryOfCreative(x)) || {label: kindById((x.brief || {}).kind).label.replace(/\s*\(.*\)$/, '')}).label, thumb: png && png.path, to: ['creative', {id: x.id}], lib: ['materials', {tab: 'studio'}], libName: 'Creative Studio'}; })
-  ).sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 3);
+  /* recent materials: template materials and Creative Studio documents together, newest first */
+  const recent = M && M.libraryRows ? M.libraryRows(mat || {}, brand).filter(r => r.status !== 'archived').slice(0, 3) : [];
   const matsLoading = !mat || (mat.state && mat.state === 'loading');
+  const muralSub = murals ? (murals.differs ? 'Figures differ: check the Content Bank' : murals.period ? (/\d/.test(murals.period) ? 'As of ' + murals.period : murals.period) : 'Content Bank') : 'Add it in the Content Bank';
   return html`<div className="view home hub-home">
     <header className="hub-hello">
       <p className="hub-kicker">ABG Impact Hub</p>
-      <h1 className="hub-h1">Welcome back${first ? html`, <span className="hub-name">${first}.<svg className="hub-swash" viewBox="0 0 200 22" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M6 15 C 52 6, 128 3, 194 9" /><path d="M30 18 C 80 11, 140 9, 178 12" /></svg></span>` : '.'}</h1>
+      <h1 className="hub-h1">Welcome back${first ? ', ' + first : ''}.</h1>
       <p className="hub-lede">Create, organize, and share arts materials that drive impact.</p>
     </header>
     ${readOnly ? html`<p className="notice small"><strong>View-only access.</strong> Ask for Editor access to add stories.</p>` : null}
     <div className="hub-acts">
-      ${act('home-materials', 'blue', 'image', 'Create', 'Material', ['materials', {tab: 'studio'}])}
-      ${act('home-capture', 'coral', 'openbook', 'Capture', 'a Story', ['interview'], readOnly)}
-      ${act('home-library', 'gray', 'users', 'Explore', 'the Library', ['library'])}
+      <${ActionCard} id="home-materials" tone="turquoise" icon="image" title="Create Material" text="Bring your ideas to life." accent="corner-sweep" to=${['materials', {tab: 'studio'}]} />
+      <${ActionCard} id="home-capture" tone="gold" icon="openbook" title="Capture a Story" text="Document the moments that matter." accent="underline" to=${['interview']} disabled=${readOnly} />
+      <${ActionCard} id="home-library" tone="lavender" icon="books" title="Explore the Library" text="Discover your creative work." accent="corner-arrow" to=${['library']} />
     </div>
     ${stories.some(x => x.demo) ? html`<p className="notice small demo-note"><${DemoPill} /> <span>Stories marked Demo are fictional examples. They count here and in Impact Insights so you can explore, but never appear in reports, exports or Impact Materials. <button className="link-btn" onClick=${() => nav('settings')}>Manage demo stories</button></span></p>` : null}
-    <section className="hub-sec" aria-label="Impact at a Glance">
+    <section className="hub-sec hub-glance" aria-label="Impact at a Glance">
       <div className="hub-sec-head"><h2>Impact at a Glance</h2>
-        <label className="hub-range"><${Icon} name="calendar" size=${22} /><select id="glance-range" aria-label="Period" value=${range} onChange=${e => setRange(e.target.value)}>${GLANCE_RANGES.map(r => html`<option key=${r.id} value=${r.id}>${r.label}${r.id === 'py' ? ' (' + programYearRange(0).label + ')' : r.id === 'lpy' ? ' (' + programYearRange(-1).label + ')' : ''}</option>`)}</select><${Icon} name="chev" size=${20} /></label></div>
+        <label className="hub-range"><${Icon} name="calendar" size=${18} /><select id="glance-range" aria-label="Period" value=${range} onChange=${e => setRange(e.target.value)}>${GLANCE_RANGES.map(r => html`<option key=${r.id} value=${r.id}>${r.label}${r.id === 'py' ? ' (' + programYearRange(0).label + ')' : r.id === 'lpy' ? ' (' + programYearRange(-1).label + ')' : ''}</option>`)}</select><${Icon} name="chev" size=${18} /></label></div>
       <div className="hub-stats">
-        ${tile('glance-youth', '/brand/icons-values/icon-expanding-creative-economy.png', 'blue', num(youth), 'Youth Engaged', '', ['library'])}
-        ${tile('glance-murals', '/brand/icons-values/icon-one-child-at-a-time.png', 'coral', murals ? murals.value : '–', 'Murals Created', murals ? (murals.differs ? 'Figures differ: check the Content Bank' : murals.period ? (/\d/.test(murals.period) ? 'As of ' + murals.period : murals.period) : 'Content Bank') : 'Add it in the Content Bank', ['content-bank', {tab: 'statistic'}])}
-        ${tile('glance-roles', '/brand/icons-values/icon-art-for-social-change.png', 'blue', num(roles), 'Artist Opportunities', '', ['insights'])}
-        ${tile('glance-outcomes', 'bars', 'coral', num(outcomes), 'Outcomes Recorded', '', ['insights'])}
+        <${StatCard} id="glance-youth" icon="users" tone="turquoise" value=${num(youth)} label="Youth engaged" onClick=${() => nav('library')} />
+        <${StatCard} id="glance-murals" icon="palette" tone="pink" value=${murals ? murals.value : '–'} label="Murals created" sub=${muralSub} onClick=${() => nav('content-bank', {tab: 'statistic'})} />
+        <${StatCard} id="glance-roles" icon="briefcase" tone="blue" value=${num(roles)} label="Artist opportunities" onClick=${() => nav('insights')} />
+        <${StatCard} id="glance-outcomes" icon="bars" tone="orange" value=${num(outcomes)} label="Outcomes recorded" onClick=${() => nav('insights')} />
       </div>
       <p className="small muted hub-foot">${win ? win.label : 'All time'}, counted like Impact Insights: young people featured in stories, paid roles recorded in staff stories, and outcomes recorded. Murals: the latest approved Content Bank figure.</p>
     </section>
     <section className="hub-sec" aria-label="Recent Materials">
-      <div className="hub-sec-head"><h2>Recent Materials</h2>${recent.length ? html`<button className="hub-viewall" id="home-viewall" onClick=${() => nav('materials', {tab: 'library'})}>View All <${Icon} name="arrow" size=${22} /></button>` : null}</div>
+      <div className="hub-sec-head"><h2>Recent Materials</h2>${recent.length ? html`<button className="hub-viewall" id="home-viewall" onClick=${() => nav('materials', {tab: 'library'})}>View all <${Icon} name="arrow" size=${18} /></button>` : null}</div>
       ${recent.length ? html`<div className="hub-mats">${recent.map(r => html`<${HubMatCard} key=${r.key} r=${r} />`)}</div>`
         : matsLoading ? html`<div className="skeleton"></div>`
-        : html`<div className="hub-empty"><p className="muted">Materials you create show up here.</p><button className="btn btn-primary btn-sm" onClick=${() => nav('materials', {tab: 'studio'})}><${Icon} name="plus" size=${18} /> Create Material</button></div>`}
+        : html`<div className="hub-empty"><${ArtMark} kind="hearts" /><div><p className="hub-empty-title">Your first material starts here.</p><p className="muted">Materials you create show up here.</p></div><button className="btn btn-primary btn-sm" onClick=${() => nav('materials', {tab: 'studio'})}><${Icon} name="plus" size=${18} /> Create Material</button></div>`}
     </section>
   </div>`;
 }
@@ -6621,7 +6634,7 @@ const MAT_HELPERS = {isTest, isCommunity, reportable, externalName, externalEvid
 const BR = createBrandUI({html, useState, useEffect, useMemo, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc});
 const CR = createCreativeUI({html, useState, useEffect, useMemo, useRef, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS});
 const SD = createStudioUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS, CR, BR});
-const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, Studio: SD.StudioHome, Templates: CR.ManageTemplates, References: CR.CreativeReferences, Resources: SD.ResourcesView});
+const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, Studio: SD.StudioHome, Templates: CR.ManageTemplates, References: CR.CreativeReferences, Resources: SD.ResourcesView, StudioPreview: SD.DocPreview});
 function AnalyticsView(){ return html`<${ProgramAnalytics} />`; }
 function initialRoute(){
   let h = '';

@@ -10,7 +10,7 @@ const OLD_KINDS = {donor_summary: 'Donor impact summary', fundraising: 'Fundrais
 const creativeKindLabel = k => OLD_KINDS[k] || 'Material';
 
 export function createMaterialsUI(ui){
-  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h, Studio, Templates, References, Resources} = ui;
+  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h, Studio, Templates, References, Resources, StudioPreview} = ui;
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16); }));
   const useMat = () => useApp().mat;
   const who = email => { const e = String(email || ''); if (!e || e === 'system') return 'ABG'; const n = e.split('@')[0].split(/[._-]/)[0]; return n ? n.charAt(0).toUpperCase() + n.slice(1) : e; };
@@ -91,6 +91,14 @@ export function createMaterialsUI(ui){
     });
     return rows.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   }
+  /* a material's first page at its true proportions: letter pages portrait, decks 16:9. Studio documents are laid out
+     live from their saved structure; template materials show the preview saved with them. */
+  function DocFrame({r, size}){
+    const c = catById(r.cat); const deck = r.cat === 'slide_deck' || (r.x && r.x.format === 'slide');
+    const studio = r.kind === 'creative' && r.x && r.x.composition && r.x.composition.doc && StudioPreview;
+    return html`<span className=${'doc-stage' + (size ? ' doc-stage-' + size : '')} data-format=${deck ? 'slide' : 'letter'}>
+      <span className=${'doc-sheet ' + (deck ? 'is-slide' : 'is-letter')}>${studio ? html`<${StudioPreview} row=${r.x} />` : html`<${Thumb} bucket="materials" path=${r.thumb} alt="" fallback=${c ? c.icon : 'doc'} />`}</span></span>`;
+  }
   function Library({params}){
     const app = useApp(); const {nav, isAdmin} = app;
     const mat = useMat();
@@ -127,7 +135,7 @@ export function createMaterialsUI(ui){
         : html`<div className="mt-grid2" role="list" aria-label="Materials">${list.map(r => { const S = STATUS_LABEL[r.status] || STATUS_LABEL.draft; const c = catById(r.cat);
             return html`<article key=${r.key} role="listitem" className="mt-item card" data-id=${r.id} data-kind=${r.kind}>
               <button className="mt-item-main" onClick=${() => nav(r.kind === 'creative' ? 'creative' : 'material', {id: r.id})}>
-                <span className="mt-item-thumb"><${Thumb} bucket="materials" path=${r.thumb} alt="" fallback="doc" /></span>
+                <${DocFrame} r=${r} />
                 <span className="mt-item-text"><span className=${'mt-item-type' + (c ? ' tone-' + c.tone : ' review')}>${c ? c.label : 'Needs review · ' + r.typeName}</span><strong>${r.title}</strong>
                   <small className="muted">${[r.audLabel, c && r.typeName !== c.label ? r.typeName : '', r.period].filter(Boolean).join(' · ')}</small>
                   <small className="muted">${r.pages ? r.pages + ' ' + (r.cat === 'slide_deck' ? 'slide' : 'page') + (r.pages === 1 ? '' : 's') + ' · ' : ''}Updated ${fmtDate(r.at)} · ${who(r.by)}</small></span>
@@ -838,5 +846,5 @@ export function createMaterialsUI(ui){
     return {items, recent, when};
   }
 
-  return {MaterialsView, MaterialView, BuilderView, TemplateEditor, ContentBankView, CanvaView, PilotResultsView, homeSignals, buildModel, Thumb};
+  return {MaterialsView, MaterialView, BuilderView, TemplateEditor, ContentBankView, CanvaView, PilotResultsView, homeSignals, buildModel, Thumb, DocFrame, libraryRows, STATUS_LABEL};
 }

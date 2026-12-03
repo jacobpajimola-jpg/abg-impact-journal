@@ -133,6 +133,20 @@ export function createStudioUI(ui){
     </svg>`;
   }
 
+  /* a saved Studio document's first page, laid out by the same engine as the editor and the exports (Home, Library) */
+  function DocPreview({row}){
+    const app = useApp(); const lib = useLib();
+    const [ts, setTs] = useState(null);
+    useEffect(() => { let on = true; measurer().then(t => { if (on) setTs(t); }).catch(() => {}); return () => { on = false; }; }, []);
+    const raw = row && row.composition && row.composition.doc;
+    const doc = useMemo(() => { try { return raw ? normalizeDoc(raw) : null; } catch (e) { return null; } }, [raw]);
+    const brand = useMemo(() => brandFor(lib), [lib.assets, lib.guides]);
+    const pages = useMemo(() => { if (!ts || !doc) return null; try { const p = layoutDoc(doc, ts, brand, {auto: false}).pages[0]; return p ? [p] : null; } catch (e) { return null; } }, [ts, doc, brand]);
+    const images = useImages(pages, app.brand && app.brand.api);
+    if (!pages) return html`<span className="doc-pv doc-pv-wait" aria-hidden="true"></span>`;
+    return html`<span className="doc-pv" aria-hidden="true"><${PageSvg} page=${pages[0]} pi=${0} ts=${ts} images=${images} /></span>`;
+  }
+
   /* ---------- saving: drafts autosave; versions are structured documents ---------- */
   async function saveVersion(app, row, doc, kind, note){
     const api = app.brand.api;
@@ -686,5 +700,5 @@ export function createStudioUI(ui){
       <details className="sec" open=${legacy} onToggle=${e => setLegacy(e.target.open)}><summary><span>Template settings from the earlier Studio</span><${Icon} name="chev" size=${18} /></summary><div className="sec-body">${legacy ? html`<${CR.ManageTemplates} params=${params} />` : null}</div></details>
     </section>`;
   }
-  return {StudioHome, StudioEditor, ResourcesView, useSite};
+  return {StudioHome, StudioEditor, ResourcesView, useSite, DocPreview};
 }
