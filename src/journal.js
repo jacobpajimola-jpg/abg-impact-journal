@@ -1920,7 +1920,7 @@ function Sidebar(){
   return html`<aside className="sidebar">
     <button className="side-logo" onClick=${() => nav('home')} aria-label="ABG Impact Hub home"><img className="side-heart" src="/icon-192.png" alt="" width="132" height="132" /></button>
     <${NavTree} />
-    <p className="side-art art-statement" aria-hidden="true"><span>Art</span> <span>changes</span> <span>everything.</span></p>
+    <div className="side-tag" aria-hidden="true"><span className="art-mark art-side-stroke"></span><p className="side-art">Art changes everything.</p></div>
   </aside>`;
 }
 function Avatar({name, photo, big}){
@@ -2815,13 +2815,14 @@ function muralFigure(mat){
 /* ---- reusable Hub pieces (Artistic Editorial Minimalism): artistic marks, action cards, stat cards, publication cards ---- */
 /* an approved ABG brush mark, purely decorative: never interactive, never read aloud, never behind text */
 function ArtMark({kind, className}){ return html`<span className=${'art-mark art-' + kind + (className ? ' ' + className : '')} aria-hidden="true"></span>`; }
-function ActionCard({id, tone, icon, title, text, accent, to, disabled}){
+function ActionCard({id, tone, icon, title, text, brush, to, disabled}){
   const {nav} = useApp();
   return html`<button className=${'hub-act hub-act-' + tone} id=${id} disabled=${disabled} onClick=${() => nav(to[0], to[1])}>
-    ${accent && accent !== 'underline' ? html`<${ArtMark} kind=${accent} />` : null}
-    <span className="hub-act-ic"><${Icon} name=${icon} size=${34} /></span>
-    <span className="hub-act-body"><span className=${'hub-act-title' + (accent === 'underline' ? ' art-under' : '')}>${title}</span><span className="hub-act-text">${text}</span></span>
-    <span className="hub-act-go" aria-hidden="true"><${Icon} name="arrow" size=${20} /></span></button>`;
+    <span className="hub-act-top"><span className="hub-act-ic"><${Icon} name=${icon} size=${30} /></span><span className="hub-act-go" aria-hidden="true"><${Icon} name="arrow" size=${28} /></span></span>
+    <span className="hub-act-title">${title[0]}<br />${title[1]}</span>
+    <span className="hub-act-text">${text}</span>
+    <${ArtMark} kind=${'brush ' + 'art-brush-' + (brush || 'sweep')} />
+  </button>`;
 }
 function StatCard({id, icon, tone, value, label, sub, onClick}){
   return html`<button className="hub-stat" id=${id} onClick=${onClick}>
@@ -2853,7 +2854,6 @@ function HomeView(){
   const app = useApp();
   const {caps, stories: allStoriesShown, storiesLoaded, nav, readOnly, mat, brand} = app;
   const stories = allStoriesShown.filter(reportable);
-  const first = firstNameOf(caps.me && caps.me.name) || firstNameOf(window.__platform && window.__platform.email) || firstNameOf(caps.me && caps.me.email);
   const [range, setRange] = useState(() => lsGet('abg-glance') || 'py');
   useEffect(() => { lsSet('abg-glance', range); }, [range]);
   const win = range === 'py' ? programYearRange(0) : range === 'lpy' ? programYearRange(-1) : null;
@@ -2870,14 +2870,15 @@ function HomeView(){
   return html`<div className="view home hub-home">
     <header className="hub-hello">
       <p className="hub-kicker">ABG Impact Hub</p>
-      <h1 className="hub-h1">Welcome back${first ? ', ' + first : ''}.</h1>
-      <p className="hub-lede">Create, organize, and share arts materials that drive impact.</p>
+      <h1 className="hub-h1"><span>Art changes</span> <span>everything.</span></h1>
+      <p className="hub-sub">Your creative workspace.</p>
+      <p className="hub-lede">Create, organize and share the stories behind our impact.</p>
     </header>
     ${readOnly ? html`<p className="notice small"><strong>View-only access.</strong> Ask for Editor access to add stories.</p>` : null}
     <div className="hub-acts">
-      <${ActionCard} id="home-materials" tone="turquoise" icon="image" title="Create Material" text="Bring your ideas to life." accent="corner-sweep" to=${['materials', {tab: 'studio'}]} />
-      <${ActionCard} id="home-capture" tone="gold" icon="openbook" title="Capture a Story" text="Document the moments that matter." accent="underline" to=${['interview']} disabled=${readOnly} />
-      <${ActionCard} id="home-library" tone="lavender" icon="books" title="Explore the Library" text="Discover your creative work." accent="corner-arrow" to=${['library']} />
+      <${ActionCard} id="home-materials" tone="blue" icon="image" title=${['Create', 'Material']} text="Bring your ideas to life." brush="sweep" to=${['materials', {tab: 'studio'}]} />
+      <${ActionCard} id="home-capture" tone="gold" icon="openbook" title=${['Capture', 'a Story']} text="Document the moments that matter." brush="dry" to=${['interview']} disabled=${readOnly} />
+      <${ActionCard} id="home-library" tone="lavender" icon="books" title=${['Explore', 'the Library']} text="Discover your creative work." brush="sweep" to=${['library']} />
     </div>
     ${stories.some(x => x.demo) ? html`<p className="notice small demo-note"><${DemoPill} /> <span>Stories marked Demo are fictional examples. They count here and in Impact Insights so you can explore, but never appear in reports, exports or Impact Materials. <button className="link-btn" onClick=${() => nav('settings')}>Manage demo stories</button></span></p>` : null}
     <section className="hub-sec hub-glance" aria-label="Impact at a Glance">

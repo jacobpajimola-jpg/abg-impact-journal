@@ -2807,3 +2807,77 @@ h2 .ix-tip-box,dt .ix-tip-box{left:-8px;right:auto}
 .ix-kpi .ix-kpi-n{color:var(--ed-ink)}
 .ix-kpi .ix-kpi-ic{color:var(--k-ink)}
 .ix-kpi .ix-kpi-l{color:var(--ed-ink-2)}
+
+/* ===== Reference direction (Dec 3): "Art changes everything." =====
+   Warm off-white canvas, oversized black ABG type, flat pastel blocks, small dry-brush accents,
+   simple black and outlined buttons. These rules refine the editorial block above. */
+:root{--bg:#FAF8F4;--ed-bg-page:#FAF8F4;--ed-side:#F4F1EB;--hub-side:#F4F1EB;--ed-bg-2:#F4F1EB;
+  --ed-tint-blue:#E4F2FA;--ed-tint-gold:#FDF1DC;--ed-tint-lavender:#F1EAF7;--ed-purple-ink:#8A3880}
+:root[data-theme="dark"]{--ed-bg-page:#141618;--ed-side:#181B1E}
+@media (prefers-color-scheme: dark){:root[data-theme="auto"]{--ed-bg-page:#141618;--ed-side:#181B1E}}
+body,.main{background:var(--bg)}
+@media (min-width:900px){.sidebar{background:var(--ed-side);border-right:0}}
+
+/* buttons: black primary, outlined secondary, modest radius, no shadows */
+.btn{border-radius:10px}
+.btn-primary,.btn-purple,.btn-teal{background:var(--ed-ink);color:var(--ed-bg);border-color:var(--ed-ink);box-shadow:none;border-radius:10px}
+.btn-primary:hover,.btn-purple:hover,.btn-teal:hover{filter:none;background:#2A2B30;border-color:#2A2B30}
+:root[data-theme="dark"] .btn-primary:hover,:root[data-theme="dark"] .btn-purple:hover,:root[data-theme="dark"] .btn-teal:hover{background:#FFFFFF;border-color:#FFFFFF}
+.btn-ghost,.btn-purple-ghost{background:transparent;border:1px solid var(--ed-ink);color:var(--ed-ink)}
+.btn-ghost:hover,.btn-purple-ghost:hover{background:var(--ed-hover)}
+.btn-quiet{color:var(--ed-ink)}
+.btn-quiet:hover{background:var(--ed-hover)}
+.btn:focus-visible{outline:none;box-shadow:var(--ed-focus)}
+
+/* sidebar: the reference's pale turquoise active item and the tagline as a brand moment */
+.side-nav .side-link[aria-current="page"],.side-nav .side-group-head[aria-current],.side-nav .side-group.active > .side-group-head[aria-expanded="true"]{background:#D7F1EA;box-shadow:none;color:var(--ed-ink)}
+:root[data-theme="dark"] .side-nav .side-link[aria-current="page"],:root[data-theme="dark"] .side-nav .side-group-head[aria-current],:root[data-theme="dark"] .side-nav .side-group.active > .side-group-head[aria-expanded="true"]{background:#17362F}
+.side-nav .side-link[aria-current="page"] .ic,.side-nav .side-group.active > .side-group-head .ic{color:var(--ed-ink)}
+.side-tag{position:relative;margin:auto -18px -24px;padding:70px 26px 34px;overflow:hidden}
+.side-tag .side-art{position:relative;z-index:1;margin:0;padding:0;font:700 1.55rem/1.12 var(--font-body);letter-spacing:-.01em;color:var(--ed-ink);width:fit-content}
+.side-tag .side-art::after{content:"";display:block;height:.34em;margin-top:.18em;width:100%;background:var(--abg-orange);-webkit-mask:var(--art-dry) left center/100% 100% no-repeat;mask:var(--art-dry) left center/100% 100% no-repeat;pointer-events:none}
+.art-side-stroke{top:24px;left:-40px;width:210px;height:30px;background:var(--abg-turquoise);-webkit-mask:var(--art-sweep) center/100% 100% no-repeat;mask:var(--art-sweep) center/100% 100% no-repeat;transform:rotate(-17deg);transform-origin:left center}
+.side-tag .side-art::after{height:.26em;width:85%}
+
+/* Home hero: two-line oversized headline, signature turquoise underline, supporting heading and text */
+.hub-home{gap:44px}
+.hub-hello{padding-top:4px}
+.hub-kicker{margin:0 0 18px;font:600 .9rem var(--font-body);letter-spacing:.24em;color:var(--ed-ink)}
+.main .hub-h1{width:fit-content;max-width:100%;margin:0;font-size:clamp(3.4rem,1.6rem + 5.2vw,7rem);line-height:.98;letter-spacing:0;color:var(--ed-ink)}
+.hub-h1 > span{display:block}
+.main .hub-h1::after{height:.3em;margin-top:.14em;width:calc(100% + .05em);margin-left:0;background:var(--abg-turquoise)}
+.hub-sub{margin:34px 0 0;font:600 clamp(1.6rem,1.2rem + 1.2vw,2.4rem)/1.15 var(--font-body);letter-spacing:-.01em;color:var(--ed-ink)}
+.hub-lede{margin:10px 0 0;max-width:60ch;font:400 clamp(1.05rem,.95rem + .35vw,1.3rem)/1.45 var(--font-body);color:var(--ed-ink-2)}
+
+/* Home action cards, as in the reference: icon top-left, arrow top-right, two-line heading, sentence, brush accent */
+.hub-acts{gap:20px}
+.hub-act{display:flex;flex-direction:column;align-items:stretch;gap:0;min-height:0;padding:28px 30px 30px;border:0;border-radius:16px;overflow:hidden;color:var(--ed-ink)}
+.hub-act:hover{border-color:transparent;background-color:var(--act-bg-hover)}
+.hub-act:focus-visible{box-shadow:var(--ed-focus)}
+.hub-act-blue{background:var(--ed-tint-blue);--act-bg-hover:#D8ECF7;--act-ink:var(--abg-blue-ink);--act-acc:var(--abg-blue)}
+.hub-act-gold{background:var(--ed-tint-gold);--act-bg-hover:#FBE8C8;--act-ink:var(--abg-orange-ink);--act-acc:var(--abg-orange)}
+.hub-act-lavender{background:var(--ed-tint-lavender);--act-bg-hover:#E9DEF3;--act-ink:var(--ed-purple-ink);--act-acc:var(--abg-purple)}
+:root[data-theme="dark"] .hub-act{--act-bg-hover:rgba(255,255,255,.06)}
+:root[data-theme="dark"] .hub-act-blue{--act-ink:#7DBBE8}:root[data-theme="dark"] .hub-act-gold{--act-ink:#F2B27A}:root[data-theme="dark"] .hub-act-lavender{--act-ink:#E2A6EC}
+.hub-act-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:38px}
+.hub-act .hub-act-ic{display:grid;color:var(--act-ink)}
+.hub-act .hub-act-ic .ic{width:34px;height:34px;stroke-width:1.6}
+.hub-act .hub-act-go{position:static;display:grid;width:auto;height:auto;border-radius:0;background:none;color:var(--act-ink)}
+.hub-act .hub-act-go .ic{stroke-width:1.8}
+.hub-act:hover .hub-act-go{transform:translateX(3px)}
+.hub-act .hub-act-title{display:block;font-family:var(--font-hub);font-weight:400;text-transform:uppercase;font-size:clamp(2.2rem,1.5rem + 1.6vw,3.3rem);line-height:.98;letter-spacing:.005em;color:var(--ed-ink)}
+.hub-act .hub-act-text{margin-top:16px;max-width:26ch;font:400 1.08rem/1.45 var(--font-body);color:var(--ed-ink-2)}
+.hub-act .art-brush{position:relative;display:block;margin-top:30px;width:min(70%,280px);height:22px;background:var(--act-acc)}
+.art-brush-sweep{-webkit-mask-image:var(--art-sweep);mask-image:var(--art-sweep);-webkit-mask-size:100% 100%;mask-size:100% 100%}
+.art-brush-dry{-webkit-mask-image:var(--art-dry);mask-image:var(--art-dry);-webkit-mask-size:100% 100%;mask-size:100% 100%}
+.hub-act > .art-brush{z-index:0}
+@media (max-width:759px){.hub-act{padding:22px 22px 24px}.hub-act-top{margin-bottom:24px}.hub-act .art-brush{margin-top:22px;height:18px}}
+@media (min-width:760px) and (max-width:1199px){.hub-act .hub-act-title{font-size:clamp(1.9rem,1.2rem + 1.4vw,2.5rem)}}
+
+/* Impact at a Glance and Recent Materials sit on the warm canvas as clean white cards */
+.hub-stat{background:var(--ed-bg);border-color:var(--ed-line)}
+.hub-stat:hover{background:var(--ed-bg);border-color:var(--ed-line-2)}
+.hub-doc .doc-stage,.mt-item-main .doc-stage{background:#F1EEE8}
+:root[data-theme="dark"] .hub-doc .doc-stage,:root[data-theme="dark"] .mt-item-main .doc-stage{background:#202427}
+.ix-kpi{background:var(--ed-bg)}
+.ix-kpi-btn:hover{background:var(--ed-hover)}
