@@ -615,13 +615,13 @@ export function createStudioUI(ui){
   }
 
   /* ================= Brand & Resources ================= */
-  const RTABS = [['website', 'Official ABG Website', 'globe'], ['programs', 'Program Knowledge', 'layers'], ['references', 'Reference Documents', 'books'], ['brand', 'Brand Guidelines', 'palette'], ['media', 'Media Library', 'image'], ['design', 'Design References', 'grid']];
+  const RTABS = [['website', 'Official ABG Website', 'globe'], ['programs', 'Program Knowledge', 'layers'], ['references', 'Reference Documents', 'books'], ['brand', 'Brand Library', 'palette'], ['media', 'Media Library', 'image'], ['design', 'Design References', 'grid']];
   function ResourcesView({params}){
     const {nav} = useApp(); const p = params || {};
-    const sub = p.sub || (p.tab === 'references' ? 'references' : p.tab === 'templates' ? 'design' : 'website');
+    const sub = p.sub === 'library' ? 'brand' : p.sub || (p.tab === 'references' ? 'references' : p.tab === 'templates' ? 'design' : 'website');
     return html`<div className="sd-res">
       <nav className="sd-res-nav" aria-label="Brand and resources">${RTABS.map(([id, label, icon]) => html`<button key=${id} type="button" id=${'sd-res-' + id} aria-current=${sub === id ? 'page' : null} className=${sub === id ? 'on' : ''} onClick=${() => nav('materials', {tab: 'resources', sub: id})}><${Icon} name=${icon} size=${17} /><span>${label}</span></button>`)}</nav>
-      <div className="sd-res-main">${sub === 'website' ? html`<${WebsitePane} />` : sub === 'programs' ? html`<${ProgramsPane} />` : sub === 'references' ? html`<${CR.CreativeReferences} />` : sub === 'brand' ? html`<${BrandPane} />` : sub === 'media' ? html`<${MediaPane} />` : html`<${DesignPane} params=${p} />`}</div>
+      <div className="sd-res-main">${sub === 'website' ? html`<${WebsitePane} />` : sub === 'programs' ? html`<${ProgramsPane} />` : sub === 'references' ? html`<${CR.CreativeReferences} />` : sub === 'brand' ? html`<section className="sd-pane"><${BR.BrandLibraryView} params=${p.brand || {}} embedded=${true} /></section>` : sub === 'media' ? html`<${MediaPane} />` : html`<${DesignPane} params=${p} />`}</div>
     </div>`;
   }
   function SetupNote(){ const {isAdmin} = useApp(); return html`<div className="notice small"><p><strong>Website knowledge isn’t set up on the server yet.</strong></p><p>${isAdmin ? 'Run supabase/creative-studio.sql in the Supabase SQL Editor, then reload.' : 'Ask an administrator to finish the Creative Studio setup.'} Until then the Studio uses the Impact Journal, reference documents and the Brand Library.</p></div>`; }
@@ -675,10 +675,6 @@ export function createStudioUI(ui){
       </article>`)}</div>` : null; })}
       ${kb.quotes.length ? html`<div className="sd-pgroup"><h3>Testimonials published on the website</h3><ul className="small">${kb.quotes.map((q, i) => html`<li key=${i}>“${trunc(q.text, 160)}” <span className="muted">— ${/\bage\s*\d/i.test(q.attribution) ? 'a young person (name not reused in materials)' : q.attribution || 'unattributed'}, ${q.title}</span></li>`)}</ul></div>` : null}
     </section>`;
-  }
-  function BrandPane(){
-    const {nav} = useApp(); const lib = useLib(); const cur = currentGuide(lib);
-    return html`<section className="sd-pane"><header className="sd-pane-head"><div><h2>Brand Guidelines</h2><p className="muted small">The published brand guide every material follows: official logo, colors, the Impact Report typefaces and voice.</p></div><button className="btn btn-ghost btn-sm" onClick=${() => nav('brand', {})}>Open the Brand Library</button></header><${BR.GuideView} cur=${cur} /></section>`;
   }
   function MediaPane(){
     const app = useApp(); const {isAdmin, showToast} = app; const lib = useLib(); const site = useSite();

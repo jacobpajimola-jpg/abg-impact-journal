@@ -47,8 +47,8 @@ export function createMaterialsUI(ui){
     /* older links: Create New Material is part of the Studio, Generated Documents part of the library */
     const tab = tab0 === 'generated' ? 'library' : (tab0 === 'templates' || tab0 === 'references') && Resources ? 'resources' : tab0;
     const set = t => nav('materials', {tab: t});
-    const TABS = Resources ? [['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'folder'], ['resources', 'Brand & Resources', 'books']] : [['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'folder'], ['templates', 'Manage Templates', 'grid'], ['references', 'Creative References', 'books']];
-    const sub = {resources: 'The knowledge and visual assets behind the Creative Studio: the official website, reference documents, programs, brand guidelines, photos and design references.', studio: 'Describe what you need. The Studio finds what ABG knows about it and designs an editable draft.', library: 'Every material you have generated, saved, imported or edited, in one place.', templates: 'The four foundational templates every material is made from.', create: 'Make a material from an uploaded or Canva template.', results: 'How the pilot is going against its three goals: message consistency, time saved, and engagement.', legacy: 'Older audience-specific templates, kept for reference and for use in the Studio.'}[tab] || '';
+    const TABS = Resources ? [['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'folder'], ['bank', 'Content Bank', 'database'], ['resources', 'Brand & Resources', 'books']] : [['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'folder'], ['templates', 'Manage Templates', 'grid'], ['references', 'Creative References', 'books']];
+    const sub = {bank: 'Approved figures, quotes and facts every material draws from.', resources: 'The knowledge and visual assets behind the Creative Studio: the official website, reference documents, programs, brand guidelines, photos and design references.', studio: 'Describe what you need. The Studio finds what ABG knows about it and designs an editable draft.', library: 'Every material you have generated, saved, imported or edited, in one place.', templates: 'The four foundational templates every material is made from.', create: 'Make a material from an uploaded or Canva template.', results: 'How the pilot is going against its three goals: message consistency, time saved, and engagement.', legacy: 'Older audience-specific templates, kept for reference and for use in the Studio.'}[tab] || '';
     return html`<div className="view mt-view">
       <div className="mt-head">
         <header><h1>Impact Materials</h1><p className="muted">${sub}</p></header>
@@ -60,6 +60,7 @@ export function createMaterialsUI(ui){
       ${mat.state === 'missing' ? html`<${SetupNotice} />` : mat.state === 'error' ? html`<p className="error">Couldn't load Impact Materials. Check your connection. <button className="btn btn-quiet btn-sm" onClick=${mat.reload}>Try again</button></p>`
         : mat.state !== 'ready' ? html`<div className="skeleton mt-skel"></div>`
         : tab === 'resources' && Resources ? html`<${Resources} params=${Object.assign({}, p, {sub: p.sub || (tab0 === 'references' ? 'references' : tab0 === 'templates' ? 'design' : undefined)})} />`
+        : tab === 'bank' ? html`<${ContentBankView} params=${p.bank || {}} embedded=${true} />`
         : tab === 'templates' && Templates ? html`<${Templates} params=${p} />`
         : tab === 'references' && References ? html`<${References} />`
         : tab === 'legacy' ? html`<${ManageTemplates} initialFamily=${p.family} />`
@@ -71,7 +72,7 @@ export function createMaterialsUI(ui){
   }
   function PilotResultsView(){
     const mat = useMat();
-    return html`<div className="view mt-view"><header><p className="eyebrow">Settings</p><h1>Pilot Results</h1><p className="muted">How the Impact Materials pilot is going against its three goals: message consistency, time saved, and engagement.</p></header>
+    return html`<div className="view mt-view"><header><p className="eyebrow">Impact Insights</p><h1>Pilot Results</h1><p className="muted">How the Impact Materials pilot is going against its three goals: message consistency, time saved, and engagement.</p></header>
       ${mat.state === 'ready' ? html`<${PilotResults} />` : mat.state === 'missing' ? html`<${SetupNotice} />` : html`<div className="skeleton mt-skel"></div>`}</div>`;
   }
 
@@ -691,7 +692,7 @@ export function createMaterialsUI(ui){
   }
 
   /* ---------- Content Bank ---------- */
-  function ContentBankView({params}){
+  function ContentBankView({params, embedded}){
     const {isAdmin, openSheet, showToast, stories} = useApp();
     const mat = useMat();
     const [tab, setTab] = useState((params || {}).tab || 'messaging');
@@ -703,8 +704,8 @@ export function createMaterialsUI(ui){
     const due = items.filter(c => c.kind !== 'media' && c.status !== 'archived' && reviewStatus(c).due);
     const reviewLine = c => { const rv = reviewStatus(c); const bits = [c.owner ? 'Owner: ' + c.owner : 'No owner recorded', c.last_verified ? 'Verified ' + fmtDate(c.last_verified + 'T12:00:00') : 'Not yet verified', rv.schedule ? 'Re-checked ' + rv.schedule.toLowerCase() + (rv.dueDate ? ' (next by ' + fmtDate(rv.dueDate + 'T12:00:00') + ')' : '') : 'No review schedule']; return html`<small className=${rv.due ? 'mt-block' : 'muted'}>${bits.join(' · ')}</small>`; };
     if (mat.state === 'missing') return html`<div className="view"><header className="page-head"><h1>Content Bank</h1></header><${SetupNotice} /></div>`;
-    return html`<div className="view mt-bank">
-      <header className="page-head"><p className="eyebrow mt-eyebrow">Settings</p><h1>Content Bank</h1><p className="muted">Approved content the Material Builder draws from, so nobody types it again. ${isAdmin ? '' : 'Only administrators can change it.'}</p></header>
+    return html`<div className=${embedded ? "mt-bank mt-bank-embedded" : "view mt-bank"}>
+      ${embedded ? (isAdmin ? null : html`<p className="muted small mt-bank-lede">Only administrators can change the Content Bank.</p>`) : html`<header className="page-head"><p className="eyebrow mt-eyebrow">Impact Materials</p><h1>Content Bank</h1><p className="muted">Approved content the Material Builder draws from, so nobody types it again. ${isAdmin ? '' : 'Only administrators can change it.'}</p></header>`}
       ${due.length ? html`<p className="notice small">${due.length} Content Bank ${due.length === 1 ? 'item is' : 'items are'} due for re-checking: ${due.slice(0, 4).map(c => c.title).join(', ')}${due.length > 4 ? '…' : ''}. Confirm ${due.length === 1 ? 'it is' : 'they are'} still current, then update the verified date.</p>` : null}
       <${PageTabs} label="Content Bank" value=${tab} onChange=${setTab} tabs=${[{id: 'messaging', label: 'Core Messaging'}, {id: 'statistic', label: 'Verified Statistics'}, {id: 'stories', label: 'Approved Stories'}, {id: 'media', label: 'Approved Media'}]} />
       ${tab === 'stories' ? html`<section className="card mt-panel"><h2>Approved stories</h2>
@@ -780,7 +781,7 @@ export function createMaterialsUI(ui){
   }
 
   /* ---------- Canva integration (Settings) ---------- */
-  function CanvaView(){
+  function CanvaView({embedded}){
     const {isAdmin, showToast} = useApp();
     const mat = useMat();
     const [st, setSt] = useState(null); const [busy, setBusy] = useState('');
@@ -788,10 +789,16 @@ export function createMaterialsUI(ui){
     useEffect(() => { if (mat.api) load(); }, []);
     const connect = async () => { setBusy('connect'); try { const r = await mat.api.canva('connect'); window.location.assign(r.url); } catch (e) { showToast(e.message); setBusy(''); } };
     const disconnect = async () => { setBusy('disconnect'); try { await mat.api.canva('disconnect'); await load(); showToast('Canva disconnected.'); } catch (e) { showToast(e.message); } setBusy(''); };
-    return html`<div className="view mt-canvaview">
-      <header className="page-head"><p className="eyebrow mt-eyebrow">Settings</p><h1>Canva integration</h1><p className="muted">Connect ABG's Canva account so editable Canva designs can be used as templates. Uploading PDF or PowerPoint templates works without it.</p></header>
-      <section className="card mt-panel">
-        <h2><span className="mt-canva-dot big">C</span> Connection</h2>
+    const how = html`<ul className="small">
+        <li>An administrator signs in to Canva once, here. Staff never need a Canva account: generating a material uses the connection on the server.</li>
+        <li>For each document, Canva makes a <strong>new copy</strong> of the master design and fills its data fields. The master design is never changed.</li>
+        <li>Only elements connected to <strong>data fields</strong> in Canva can change (in Canva: Apps › Bulk Create or Data autofill, then connect text and images to fields).</li>
+        <li>Canva requires the connected account to be on <strong>Canva Pro, Teams, Enterprise or Canva for Nonprofits</strong> (free for eligible nonprofits), with two-step sign-in turned on.</li>
+        <li>Every generated design is also exported to PDF and saved with the material.</li></ul>`;
+    return html`<div className=${embedded ? 'mt-canvaview mt-canva-embedded' : 'view mt-canvaview'}>
+      ${embedded ? null : html`<header className="page-head"><p className="eyebrow mt-eyebrow">Settings</p><h1>Canva integration</h1><p className="muted">Connect ABG's Canva account so editable Canva designs can be used as templates. Uploading PDF or PowerPoint templates works without it.</p></header>`}
+      <section className=${embedded ? 'mt-canva-conn' : 'card mt-panel'}>
+        ${embedded ? null : html`<h2><span className="mt-canva-dot big">C</span> Connection</h2>`}
         ${!st ? html`<p className="small muted">Checking…</p>` : st.error ? html`<p className="notice small">${st.error}</p>`
           : !st.configured ? html`<p className="notice small">Canva isn't set up on the server yet. Follow the steps below once, then connect.</p>`
           : st.connected ? html`<p className="mt-ok"><${Icon} name="check" size=${18} /> Connected by ${who(st.connectedBy)} on ${fmtDate(st.connectedAt)}.</p>`
@@ -799,18 +806,13 @@ export function createMaterialsUI(ui){
         ${isAdmin && st && st.configured ? html`<div className="row-btns">${st.connected ? html`<button className="btn btn-ghost" onClick=${connect} disabled=${!!busy}>Reconnect</button><button className="btn btn-quiet danger" id="canva-disconnect" onClick=${disconnect} disabled=${!!busy}>Disconnect</button>` : html`<button className="btn btn-primary" id="canva-connect" onClick=${connect} disabled=${!!busy}>${busy === 'connect' ? 'Opening Canva…' : 'Connect Canva'}</button>`}</div>` : null}
         ${!isAdmin ? html`<p className="small muted">Only administrators can connect or disconnect Canva.</p>` : null}
       </section>
-      <section className="card mt-panel"><h2>How it works</h2><ul className="small">
-        <li>An administrator signs in to Canva once, here. Staff never need a Canva account: generating a material uses the connection on the server.</li>
-        <li>For each document, Canva makes a <strong>new copy</strong> of the master design and fills its data fields. The master design is never changed.</li>
-        <li>Only elements connected to <strong>data fields</strong> in Canva can change (in Canva: Apps › Bulk Create or Data autofill, then connect text and images to fields).</li>
-        <li>Canva requires the connected account to be on <strong>Canva Pro, Teams, Enterprise or Canva for Nonprofits</strong> (free for eligible nonprofits), with two-step sign-in turned on.</li>
-        <li>Every generated design is also exported to PDF and saved with the material.</li></ul></section>
-      ${isAdmin ? html`<section className="card mt-panel"><h2>One-time setup</h2><ol className="small mt-setup">
+      ${embedded ? html`<details className="set-help"><summary>How the Canva connection works</summary>${how}</details>` : html`<section className="card mt-panel"><h2>How it works</h2>${how}</section>`}
+      ${isAdmin ? html`<${embedded ? 'details' : 'section'} className=${embedded ? 'set-help' : 'card mt-panel'}>${embedded ? html`<summary>One-time server setup</summary>` : html`<h2>One-time setup</h2>`}<ol className="small mt-setup">
         <li>Go to <a href="https://www.canva.com/developers/integrations/connect-api" target="_blank" rel="noopener">canva.com/developers</a> and create an integration (Canva's REST API).</li>
         <li>Under <strong>Scopes</strong>, turn on: design content (read and write), design metadata (read), assets (read and write)<code className="mt-code">${(st && st.scopes) || 'design:content:read design:content:write design:meta:read asset:read asset:write'}</code></li>
         <li>Under <strong>Authentication</strong>, add this redirect URL:<code className="mt-code" id="canva-redirect">${(st && st.redirectUri) || '<your Supabase project URL>/functions/v1/canva/callback'}</code></li>
         <li>In Supabase, add Edge Function secrets <code>CANVA_CLIENT_ID</code>, <code>CANVA_CLIENT_SECRET</code>, <code>CANVA_TOKEN_KEY</code> (any long random text) and <code>SITE_URL</code>, then deploy the <code>canva</code> function with "Verify JWT" off (see the README).</li>
-        <li>Come back here and press <strong>Connect Canva</strong>.</li></ol></section>` : null}
+        <li>Come back here and press <strong>Connect Canva</strong>.</li></ol></${embedded ? 'details' : 'section'}>` : null}
     </div>`;
   }
 

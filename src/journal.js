@@ -1675,6 +1675,8 @@ const REDUCED = (() => { try { return window.matchMedia('(prefers-reduced-motion
 
 /* ================= icons ================= */
 const ICONS = {
+  database: '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v6c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-6M4.5 11.5v6c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-6"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.01"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>',
@@ -1847,7 +1849,9 @@ const NAV_GROUPS = [
   {id: 'materials', land: 'mat-studio', label: 'Impact Materials', icon: 'layers', flat: true, items: [
     {id: 'mat-studio', label: 'Creative Studio', to: ['materials', {tab: 'studio'}]},
     {id: 'mat-library', label: 'Materials Library', to: ['materials', {tab: 'library'}]},
-    {id: 'mat-templates', label: 'Manage Templates', to: ['materials', {tab: 'templates'}]}]},
+    {id: 'mat-templates', label: 'Manage Templates', to: ['materials', {tab: 'templates'}]},
+    {id: 'content-bank', label: 'Content Bank', to: ['content-bank']},
+    {id: 'brand', label: 'Brand Library', to: ['brand']}]},
   {id: 'stories', land: 'library', label: 'Stories', icon: 'openbook', items: [
     {id: 'interview', label: 'Capture a Story', to: ['interview'], write: true},
     {id: 'library', label: 'Story Library', to: ['library'], badge: 'due'},
@@ -1855,25 +1859,26 @@ const NAV_GROUPS = [
   {id: 'insights', land: 'insights', label: 'Impact Insights', icon: 'chart', items: [
     {id: 'insights', label: 'Impact Overview', to: ['insights']},
     {id: 'analytics', label: 'Program Analytics', to: ['analytics']},
-    {id: 'compare', label: 'Evidence & Verification', to: ['compare']}]},
+    {id: 'compare', label: 'Evidence & Verification', to: ['compare']},
+    {id: 'pilot-results', label: 'Pilot Results', to: ['pilot-results']}]},
   {id: 'community', land: 'submissions', label: 'Community', icon: 'users', items: [
     {id: 'submissions', label: 'Community Submissions', to: ['submissions'], badge: 'subs'},
     {id: 'invite', label: 'Invite Contributors', to: ['invite']},
     {id: 'review', label: 'Submission Review', to: ['submissions', {tab: 'pending_review'}]}]},
-  {id: 'settings', land: 'settings', label: 'Settings', icon: 'cog', items: [
-    {id: 'team', label: 'User Management', to: ['settings', {section: 'team'}]},
-    {id: 'content-bank', label: 'Content Bank', to: ['content-bank']},
-    {id: 'brand', label: 'Brand Library', to: ['brand']},
-    {id: 'canva', label: 'Canva Integration', to: ['canva']},
-    {id: 'pilot-results', label: 'Pilot Results', to: ['pilot-results']},
-    {id: 'settings', label: 'System Settings', to: ['settings']}]},
+  /* Settings: one link; its five areas are the page's own tabs (listed here for search) */
+  {id: 'settings', land: 'settings', label: 'Settings', icon: 'cog', flat: true, items: [
+    {id: 'settings', label: 'Account & Preferences', to: ['settings', {tab: 'account'}]},
+    {id: 'set-organization', label: 'Organization: programs, schools and outcomes', to: ['settings', {tab: 'organization'}]},
+    {id: 'set-team', label: 'Team & Permissions', to: ['settings', {tab: 'team'}], admin: true},
+    {id: 'canva', label: 'Canva Integration', to: ['settings', {tab: 'tools'}]},
+    {id: 'set-data', label: 'Data & Privacy', to: ['settings', {tab: 'data'}]}]},
 ];
 const STORIES_ROUTES = ['library', 'story', 'backlog', 'followups'];
 /* which nav item a route belongs to */
 function navItemOf(route){
   const n = route.name, p = route.params || {};
   if (n === 'home') return 'home';
-  if (n === 'materials') return p.tab === 'results' ? 'pilot-results' : p.tab === 'templates' ? 'mat-templates' : p.tab === 'library' || p.tab === 'generated' ? 'mat-library' : 'mat-studio';
+  if (n === 'materials') return p.tab === 'results' ? 'pilot-results' : p.tab === 'bank' ? 'content-bank' : p.tab === 'resources' && (p.sub === 'brand' || p.sub === 'library') ? 'brand' : p.tab === 'templates' ? 'mat-templates' : p.tab === 'library' || p.tab === 'generated' ? 'mat-library' : 'mat-studio';
   if (n === 'material' || n === 'creative') return 'mat-library';
   if (n === 'builder') return 'mat-studio';
   if (n === 'template-edit') return 'mat-templates';
@@ -1881,7 +1886,7 @@ function navItemOf(route){
   if (n === 'interview' || n === 'record' || n === 'review') return 'interview';
   if (n === 'insights' || n === 'reports') return 'insights';
   if (n === 'submissions' || n === 'submission') return p.tab === 'pending_review' ? 'review' : 'submissions';
-  if (n === 'settings') return p.section === 'team' ? 'team' : 'settings';
+  if (n === 'settings') return 'settings';
   return n;
 }
 function groupOf(itemId){ const g = NAV_GROUPS.find(x => x.id === itemId || (x.items || []).some(i => i.id === itemId)); return g ? g.id : ''; }
@@ -1938,22 +1943,38 @@ function useDismiss(ref, open, close){
   }, [open]);
 }
 function AccountMenu(){
-  const {caps, nav, openSheet} = useApp();
+  const {caps, nav, openSheet, isAdmin} = useApp();
   const me = caps.me || {};
   const email = (window.__platform && window.__platform.email) || me.email || '';
   const shown = asStr(me.name) || firstNameOf(email) || 'Signed in';
   const [open, setOpen] = useState(false); const ref = useRef(null);
+  const portalOk = usePortalAccess();
   useDismiss(ref, open, () => setOpen(false));
   const go = (r, p) => { setOpen(false); nav(r, p); };
+  const preview = () => { setOpen(false); const f = window.__platform && window.__platform.openCommunityPreview; if (f) f(); };
   return html`<div className="acct" ref=${ref}>
     <button className="acct-btn" id="acct-btn" aria-haspopup="menu" aria-expanded=${open} aria-label=${'Account menu for ' + shown} onClick=${() => setOpen(o => !o)}><${Avatar} name=${shown} photo=${me.photo} /><${Icon} name="chev" size=${20} /></button>
     ${open ? html`<div className="pop-menu acct-menu" role="menu">
       <div className="acct-who"><strong>${shown}</strong>${email ? html`<small>${email}</small>` : null}${me.role ? html`<small>${me.role}</small>` : null}</div>
-      <button role="menuitem" onClick=${() => go('settings', {section: 'team'})}><${Icon} name="users" size=${18} /> User Management</button>
-      <button role="menuitem" onClick=${() => go('settings')}><${Icon} name="gear" size=${18} /> System Settings</button>
+      <button role="menuitem" id="acct-settings" onClick=${() => go('settings', {tab: 'account'})}><${Icon} name="user" size=${18} /> Account & Preferences</button>
+      ${isAdmin ? html`<button role="menuitem" id="acct-team" onClick=${() => go('settings', {tab: 'team'})}><${Icon} name="users" size=${18} /> Team & Permissions</button>` : null}
+      ${portalOk ? html`<div className="acct-portal" role="group" aria-label="Portal"><span className="acct-portal-label">Portal</span>
+        <button role="menuitemradio" aria-checked="true" className="acct-portal-on"><${Icon} name="home" size=${18} /> Staff Dashboard <${Icon} name="check" size=${16} /></button>
+        <button role="menuitemradio" aria-checked="false" id="acct-portal-community" onClick=${preview}><${Icon} name="share" size=${18} /> Community Story Portal <small>Preview</small></button></div>` : null}
       ${window.__platform ? html`<button role="menuitem" id="acct-logout" onClick=${() => { setOpen(false); confirmLogout(openSheet); }}><${Icon} name="logout" size=${18} /> Log out</button>` : null}
     </div>` : null}
   </div>`;
+}
+/* Portal switching is offered only when the server says this account may preview the Share Your Story page */
+let portalAccessCache = null;
+function usePortalAccess(){
+  const [ok, setOk] = useState(portalAccessCache === true);
+  useEffect(() => {
+    if (portalAccessCache != null) { setOk(portalAccessCache); return; }
+    const f = window.__platform && window.__platform.canPreviewPortal; if (!f) return;
+    f().then(v => { portalAccessCache = !!v; setOk(!!v); }, () => setOk(false));
+  }, []);
+  return ok;
 }
 /* search across stories, materials and pages */
 function SearchSheet({close}){
@@ -6147,12 +6168,12 @@ function ReportsView({embedded}){
 }
 
 /* ================= settings ================= */
-function ListEditor({title, hint, items, onChange, placeholder, disabled, id}){
+function ListEditor({title, hint, items, onChange, placeholder, disabled, id, bare}){
   const [v, setV] = useState('');
   const add = () => { const t = asStr(v); if (!t) return; if (!items.includes(t)) onChange(items.concat([t])); setV(''); };
-  return html`<section className="card">
-    <h2>${title}</h2>
-    ${hint ? html`<p className="small muted">${hint}</p>` : null}
+  return html`<section className=${bare ? 'set-panel set-chips' : 'card'}>
+    ${bare ? null : html`<h2>${title}</h2>`}
+    ${hint && !bare ? html`<p className="small muted">${hint}</p>` : null}
     <div className="chips">${items.length ? items.map(it => html`<span className="chip static removable" key=${it}>${it}${!disabled ? html`<button type="button" aria-label=${'Remove ' + it} onClick=${() => onChange(items.filter(x => x !== it))}><${Icon} name="close" size=${14} /></button>` : null}</span>`) : html`<span className="small muted">None yet.</span>`}</div>
     ${!disabled ? html`<form className="add-row" onSubmit=${e => { e.preventDefault(); add(); }}><input id=${id} className="input" aria-label=${'Add to ' + title} placeholder=${placeholder} value=${v} onChange=${e => setV(e.target.value)} /><button className="btn btn-ghost" type="submit">Add</button></form>` : null}
   </section>`;
@@ -6305,18 +6326,26 @@ function ManageUsers(){
 function confirmLogout(openSheet){
   openSheet(close => html`<${ConfirmSheet} close=${close} title="Log out of this device?" body="You'll need a sign-in code from your email to get back in on this device. Only log out on a shared or borrowed device. Your other devices stay signed in." confirmLabel="Log out" onConfirm=${async () => { await window.__platform.signOut(); }} />`);
 }
-/* ---------- Settings ---------- */
-const SETTINGS_SECTIONS = [
-  {id: 'profile', label: 'Profile', icon: 'user'},
-  {id: 'portal', label: 'Portal Access', icon: 'swap', portal: true},
-  {id: 'programs', label: 'Programs', icon: 'book'},
-  {id: 'outcomes', label: 'Outcome Categories', icon: 'list'},
-  {id: 'voice', label: 'Interview Voice', icon: 'volume'},
-  {id: 'privacy', label: 'Data & Privacy', icon: 'shield'},
-  {id: 'display', label: 'Display', icon: 'monitor'},
-  {id: 'team', label: 'Manage Users', icon: 'users'},
-  {id: 'demo', label: 'Demo Stories', icon: 'spark'},
+/* ---------- Settings ----------
+   Five areas as tabs; only the selected one is shown. Administrative controls render only for administrators
+   (and every change is checked again on the server). Older links (?section=...) open the right tab. */
+const SETTINGS_TABS = [
+  {id: 'account', label: 'Account & Preferences', short: 'Account'},
+  {id: 'organization', label: 'Organization', short: 'Organization'},
+  {id: 'team', label: 'Team & Permissions', short: 'Team'},
+  {id: 'tools', label: 'Tools & Integrations', short: 'Tools'},
+  {id: 'data', label: 'Data & Administration', short: 'Data', userLabel: 'Data & Privacy'},
 ];
+const SECTION_TAB = {profile: 'account', portal: 'account', voice: 'account', display: 'account', account: 'account', programs: 'organization', communities: 'organization', outcomes: 'organization', team: 'team', users: 'team', canva: 'tools', website: 'tools', privacy: 'data', demo: 'data'};
+function SetBlock({id, title, sub, info, action, children}){
+  return html`<section className="set-block" id=${'sec-' + id} data-sec=${id} aria-labelledby=${'sec-' + id + '-h'}>
+    <div className="set-block-head"><div><h2 id=${'sec-' + id + '-h'}>${title}${info ? html` <${InfoTip} text=${info} label=${title} />` : null}</h2>${sub ? html`<p>${sub}</p>` : null}</div>${action ? html`<div className="set-block-action">${action}</div>` : null}</div>
+    ${children}
+  </section>`;
+}
+function SetRow({label, hint, info, children, id}){
+  return html`<div className="set-row" id=${id}><div className="set-row-text"><strong>${label}${info ? html` <${InfoTip} text=${info} label=${label} />` : null}</strong>${hint ? html`<small>${hint}</small>` : null}</div><div className="set-row-control">${children}</div></div>`;
+}
 const ROLES = ['Program Director', 'Program Coordinator', 'Executive Director', 'Teaching Artist', 'Staff', 'Volunteer', 'Consultant'];
 const THEME_OPTS = [{id: 'light', label: 'Light', hint: 'The standard cream look.'}, {id: 'auto', label: 'Match this device', hint: 'Light or dark, following your phone or computer.'}, {id: 'dark', label: 'Dark', hint: 'Easier on the eyes at night.'}];
 function applyTheme(t){
@@ -6367,8 +6396,8 @@ function ItemRow({color, name, desc, onEdit, onDelete, readOnly, deleteLabel}){
     </span>`}
   </div>`;
 }
-function SettingsView({section}){
-  const {caps, settings, stories, allStories, allStudents, allStaff, safeWrite, readOnly, updateMe, openSheet, showToast, role: myRole, isAdmin} = useApp();
+function SettingsView({section, tab: tab0}){
+  const {caps, settings, stories, allStories, allStudents, allStaff, safeWrite, readOnly, updateMe, openSheet, showToast, role: myRole, isAdmin, nav} = useApp();
   /* application settings (programs, schools, outcome categories, demo data) are for administrators */
   const lock = readOnly || !isAdmin;
   const me = caps.me || {};
@@ -6387,29 +6416,20 @@ function SettingsView({section}){
   const cur = () => latest.current || {};
   const save = patch => { const next = Object.assign({}, cur(), patch, {updatedAt: nowISO()}); latest.current = next; return safeWrite(() => caps.db.doc('config/settings').set(next)); };
 
-  /* Portal Access: shown only when the server says this account may preview the Share Your Story page */
-  const [portalOk, setPortalOk] = useState(false);
-  const [portalPick, setPortalPick] = useState('community');
-  useEffect(() => { const f = window.__platform && window.__platform.canPreviewPortal; if (f) f().then(ok => setPortalOk(!!ok), () => setPortalOk(false)); }, []);
-  const switchPortal = () => { const go = window.__platform && window.__platform.openCommunityPreview; if (portalPick === 'community' && go) go(); };
-
-  /* section navigation: jump to a section, and highlight the one in view */
-  const [active, setActive] = useState('profile');
-  const jumping = useRef(0);
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(es => { if (Date.now() < jumping.current) return; es.forEach(e => { if (e.isIntersecting) setActive(e.target.getAttribute('data-sec')); }); }, {rootMargin: '-25% 0px -65% 0px'});
-    document.querySelectorAll('.set-sec[data-sec]').forEach(el => io.observe(el));
-    return () => io.disconnect();
-  }, []);
-  /* while a jump scrolls past other sections, keep the chosen one highlighted */
-  useEffect(() => { if (section) setTimeout(() => jump(section), 60); }, []);
-  const jump = id => {
-    setActive(id); jumping.current = Date.now() + 2500;
-    const done = () => { jumping.current = 0; setActive(id); };
-    try { window.addEventListener('scrollend', done, {once: true}); } catch (e) {}
-    const el = document.getElementById('sec-' + id); if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'});
+  /* tabs: only the selected area is shown */
+  const tabs = SETTINGS_TABS.map(t => t.id === 'data' && !isAdmin ? Object.assign({}, t, {label: t.userLabel, short: t.userLabel}) : t);
+  const [tab, setTabState] = useState(() => (tab0 && SETTINGS_TABS.some(t => t.id === tab0)) ? tab0 : SECTION_TAB[section] || 'account');
+  const tabRefs = useRef({});
+  const setTab = id => { setTabState(id); try { window.scrollTo({top: 0}); } catch (e) {} };
+  const onTabKey = e => {
+    const i = tabs.findIndex(t => t.id === tab); let j = -1;
+    if (e.key === 'ArrowRight') j = (i + 1) % tabs.length; else if (e.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length; else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = tabs.length - 1;
+    if (j < 0) return; e.preventDefault(); setTab(tabs[j].id); const el = tabRefs.current[tabs[j].id]; if (el) el.focus();
   };
+  /* an older link to a specific section opens its tab and scrolls to it */
+  useEffect(() => { if (section && SECTION_TAB[section]) setTimeout(() => { const el = document.getElementById('sec-' + section); if (el) el.scrollIntoView({block: 'start'}); }, 80); }, []);
+  const portalOk = usePortalAccess();
+  const openPortal = () => { const go = window.__platform && window.__platform.openCommunityPreview; if (go) go(); };
 
   /* profile */
   const parts = asStr(me.name).split(/\s+/);
@@ -6486,138 +6506,140 @@ function SettingsView({section}){
   const chooseTheme = t => { setTheme(t); lsSet('abg-theme', t); applyTheme(t); };
 
 
-  const head = (title, sub, action) => html`<div className="set-card-head"><div><h2>${title}</h2>${sub ? html`<p className="small muted">${sub}</p>` : null}</div>${action || null}</div>`;
-  const addBtn = (label, onClick) => lock ? null : html`<button type="button" className="btn btn-ghost btn-sm" onClick=${onClick}><${Icon} name="plus" size=${16} /> ${label}</button>`;
+  const addBtn = (label, onClick, id) => lock ? null : html`<button type="button" className="btn btn-ghost btn-sm" id=${id} onClick=${onClick}><${Icon} name="plus" size=${16} /> ${label}</button>`;
+  const lockNote = lock ? html`<p className="set-lock small"><${Icon} name="lock" size=${16} /> Only administrators can change these.</p>` : null;
 
-  return html`<div className="view settings2">
-    <header className="ins-hello set-head"><p className="eyebrow">Settings</p><h1>Settings</h1><p className="lede">Manage your profile, program details, interview voice, and how your journal data is organized and used.</p></header>
-    <div className="set-layout">
-      <nav className="set-nav" aria-label="Settings sections">${SETTINGS_SECTIONS.filter(s => !s.portal || portalOk).map(s => s.id === 'team' && !isAdmin ? Object.assign({}, s, {label: 'Your Account', icon: 'user'}) : s).map(s => html`<button key=${s.id} type="button" className="set-link" aria-current=${active === s.id ? 'true' : undefined} onClick=${() => jump(s.id)}><${Icon} name=${s.icon} /><span>${s.label}</span></button>`)}</nav>
-      <div className="set-main">
-
-        <div className="set-sec" id="sec-profile" data-sec="profile"><section className="card set-card">
-          <div className="set-card-head with-rule">
-            <div><h2>Your Profile</h2><p className="small muted">Update your information and role.</p></div>
-            <div className="prof-id"><${Avatar} name=${fullName || me.name} photo=${me.photo} big=${true} /><span className="prof-text"><strong>${fullName || me.name || 'Your name'}</strong><small className="muted">${asStr(role) || 'Add your job title'}</small></span></div>
-            <div className="photo-btns">
-              <label className="btn btn-ghost btn-sm photo-btn"><${Icon} name="camera" size=${17} /> ${me.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" className="sr-only" onChange=${pickPhoto} /></label>
-              ${me.photo ? html`<button type="button" className="btn btn-quiet btn-sm" onClick=${removePhoto}>Remove</button>` : null}
-            </div>
-          </div>
-          <div className="prof-grid">
-            <${Field} label="First name"><input id="set-first" className="input" value=${first} onChange=${e => setFirst(e.target.value)} autoComplete="given-name" /><//>
-            <${Field} label="Last name"><input id="set-last" className="input" value=${last} onChange=${e => setLast(e.target.value)} autoComplete="family-name" /><//>
-            <${Field} label="Email"><input className="input" value=${email} readOnly=${true} aria-readonly="true" title="Your sign-in email" /><//>
-            <${Field} label="Job title"><select id="set-role" className="select" value=${role} onChange=${e => setRole(e.target.value)}><option value="">Choose a job title</option>${roles.map(r => html`<option key=${r} value=${r}>${r}</option>`)}</select><//>
-            <${Field} label=${html`Phone <span className="opt">(optional)</span>`}><input id="set-phone" className="input" type="tel" value=${phone} onChange=${e => setPhone(e.target.value)} placeholder="(213) 555-1234" autoComplete="tel" /><//>
-            <div className="prof-save"><button className="btn btn-primary" disabled=${!asStr(first)} onClick=${saveProfile}>${pSaved ? 'Saved' : 'Save changes'}</button></div>
-          </div>
-          <p className="tiny muted">Your name and role appear in the sidebar, and the greeting uses your first name. Your photo and phone number are visible to the team.</p>
-        </section>
-</div>
-
-        ${portalOk ? html`<div className="set-sec" id="sec-portal" data-sec="portal"><section className="card set-card">
-          ${head('Portal Access', 'Move between the staff dashboard and the public Share Your Story page without signing out.')}
-          <div className="portal-picks" role="radiogroup" aria-label="Portal">
-            <label className=${'portal-pick' + (portalPick === 'staff' ? ' on' : '')}><input type="radio" name="set-portal" id="portal-staff" checked=${portalPick === 'staff'} onChange=${() => setPortalPick('staff')} />
-              <span className="portal-ic tone-teal"><${Icon} name="home" size=${22} /></span>
-              <span className="portal-text"><strong>Staff Dashboard <span className="pill tone-teal">Current portal</span></strong><small>Manage stories, review community submissions, view impact insights, and access authorized administrative functions.</small></span></label>
-            <label className=${'portal-pick' + (portalPick === 'community' ? ' on' : '')}><input type="radio" name="set-portal" id="portal-community" checked=${portalPick === 'community'} onChange=${() => setPortalPick('community')} />
-              <span className="portal-ic tone-purple"><${Icon} name="share" size=${22} /></span>
-              <span className="portal-text"><strong>Community Story Portal <span className="pill tone-purple">Opens in Preview Mode</span></strong><small>Experience the public-facing story submission process as a community member would.</small></span></label>
-          </div>
-          <div className="row-btns"><button type="button" className="btn btn-purple" id="portal-switch" disabled=${portalPick !== 'community'} onClick=${switchPortal}><${Icon} name="swap" size=${18} /> ${portalPick === 'community' ? 'Switch Portal' : "You're in the Staff Dashboard"}</button></div>
-          <p className="tiny muted">You stay signed in, with the same permissions. In Preview Mode, stories you send are saved as tests: they're labeled Test, appear only under Community Submissions › Test submissions, and never count in Impact Insights, totals or exports. Use the Preview menu at the top of the Share Your Story page to come back here, or to exit Preview Mode before sending a real story. Only accounts on the server's preview list see this section, and the server checks again before it accepts a test story.</p>
-        </section></div>` : null}
-
-        <div className="set-sec" id="sec-programs" data-sec="programs">
-          <section className="card set-card">
-            ${head('Programs', 'Manage the ABG programs and activities that appear in the journal.' + (lock ? ' Only administrators can change them.' : ''), addBtn('Add program', () => setEditP('__new')))}
-            <div className="item-list">
-              ${editP === '__new' ? html`<${ItemForm} kind="Program" init=${{color: SWATCHES[programs.length % SWATCHES.length]}} taken=${n => programs.some(p => p.toLowerCase() === n.toLowerCase())} onCancel=${() => setEditP(null)} onSave=${v => saveProgram(null, v)} />` : null}
-              ${programs.map((p, i) => editP === p
-                ? html`<${ItemForm} key=${p} kind="Program" init=${{name: p, desc: (info[p] || {}).desc, color: programColor(settings, p, i)}} taken=${n => n.toLowerCase() !== p.toLowerCase() && programs.some(x => x.toLowerCase() === n.toLowerCase())} onCancel=${() => setEditP(null)} onSave=${v => saveProgram(p, v)} />`
-                : html`<${ItemRow} key=${p} color=${programColor(settings, p, i)} name=${p} desc=${(info[p] || {}).desc} readOnly=${lock} onEdit=${() => setEditP(p)} onDelete=${() => deleteProgram(p)} deleteLabel="Remove" />`)}
-              ${!programs.length && editP !== '__new' ? html`<p className="empty-note">No programs yet. Programs you add are suggested on every story, used as filters, and colored in Impact Insights.</p>` : null}
-            </div>
-          </section>
-          <${ListEditor} id="set-communities" title="Schools and communities" hint="Partner schools, neighborhoods, and community organizations, suggested on every story." items=${settings.communities || []} disabled=${lock} placeholder="e.g. a partner school or neighborhood" onChange=${v => save({communities: v})} />
+  const account = html`
+    <${SetBlock} id="profile" title="Your profile" sub="Manage your personal information." info="Your name and job title appear in the sidebar and the Home greeting. Your photo and phone number are visible to the team.">
+      <div className="set-panel prof-panel">
+        <div className="prof-id">
+          <${Avatar} name=${fullName || me.name} photo=${me.photo} big=${true} />
+          <span className="prof-text"><strong>${fullName || me.name || 'Your name'}</strong><small>${asStr(role) || 'Add your job title'}</small></span>
+          <span className="photo-btns">
+            <label className="btn btn-ghost btn-sm photo-btn"><${Icon} name="camera" size=${16} /> ${me.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" className="sr-only" onChange=${pickPhoto} /></label>
+            ${me.photo ? html`<button type="button" className="btn btn-quiet btn-sm" onClick=${removePhoto}>Remove</button>` : null}
+          </span>
         </div>
-
-        <div className="set-sec" id="sec-outcomes" data-sec="outcomes"><section className="card set-card">
-          ${head('Outcome Categories', 'Customize the outcomes used in Impact Insights charts, filters and story tags.' + (lock ? ' Only administrators can change them.' : ''), addBtn('Add outcome', () => setEditO('__new')))}
-          <div className="item-list">
-            ${editO === '__new' ? html`<${ItemForm} kind="Outcome" withWords=${true} init=${{color: SWATCHES[(outcomes.length + 3) % SWATCHES.length]}} taken=${n => outcomes.some(o => o.label.toLowerCase() === n.toLowerCase())} onCancel=${() => setEditO(null)} onSave=${v => saveOutcome(null, v)} />` : null}
-            ${outcomes.map(o => editO === o.id
-              ? html`<${ItemForm} key=${o.id} kind="Outcome" withWords=${!!o.custom} init=${{name: o.label, desc: o.desc, color: o.color, words: o.words}} taken=${n => n.toLowerCase() !== o.label.toLowerCase() && outcomes.some(x => x.label.toLowerCase() === n.toLowerCase())} onCancel=${() => setEditO(null)} onSave=${v => saveOutcome(o, v)} />`
-              : html`<${ItemRow} key=${o.id} color=${o.color} name=${o.label} desc=${o.desc + (o.custom && o.words && o.words.length ? ' · Matches: ' + o.words.join(', ') : '')} readOnly=${lock} onEdit=${() => setEditO(o.id)} onDelete=${() => deleteOutcome(o)} deleteLabel=${o.custom ? 'Delete' : 'Hide'} />`)}
-          </div>
-          <p className="tiny muted">The standard outcomes are matched automatically from each story's evidence and metrics card.${hiddenN ? ' ' + hiddenN + ' hidden.' : ''} ${changed && !lock ? html`<button type="button" className="link-btn" onClick=${restoreOutcomes}>Restore defaults</button>` : null}</p>
-        </section></div>
-
-        <div className="set-sec" id="sec-voice" data-sec="voice">
-          <section className="card set-card">
-            ${head('Interview Voice', 'Read each interview question aloud so the interview feels like a conversation. Saved on this device.')}
-            ${VOICE.supported ? html`<label className="switch-row"><span><strong>Read interview questions aloud</strong><br /><span className="small muted">Only the question is read, and the voice stops when you press Record. You can also turn it off with the Voice button on any question.</span></span><input id="set-voice" type="checkbox" className="switch" checked=${voiceOn} onChange=${e => setVoice(e.target.checked)} /></label>
-              ${voiceOn ? html`<div className="voice-grid">
-                <div className="field"><span className="field-label">Voice type</span>
-                  <div className="pick-list">
-                    <label className=${'pick' + (engine === 'natural' ? ' on' : '')}><input type="radio" name="set-engine" checked=${engine === 'natural'} onChange=${() => chooseEngine('natural')} /><span><strong>Natural voice</strong> (Groq)<br /><span className="small muted">Sounds like a real person. Takes a moment to load each question. Only the question text is sent to Groq to be spoken.</span></span></label>
-                    <label className=${'pick' + (engine === 'device' ? ' on' : '')}><input type="radio" name="set-engine" checked=${engine === 'device'} onChange=${() => chooseEngine('device')} /><span><strong>This device's voice</strong><br /><span className="small muted">Instant and works offline. Sounds more robotic on some devices.</span></span></label>
-                  </div>
-                </div>
-                <div className="voice-side">
-                  ${engine === 'natural' ? html`<${Field} label="Natural voice"><select id="set-voice-name" className="select" value=${vname} onChange=${e => chooseName(e.target.value)}>${NATURAL_VOICES.map(v => html`<option key=${v.id} value=${v.id}>${v.label}</option>`)}</select><//>` : null}
-                  <div><button type="button" className="btn btn-ghost btn-sm" onClick=${sample}><${Icon} name="volume" size=${16} /> Hear a sample</button></div>
-                  ${sampleNote ? html`<p className="small warn-note">${sampleNote}</p>` : null}
-                </div>
-              </div>` : null}`
-            : html`<p className="small muted">This browser can't read questions aloud.</p>`}
-          </section>
-          <section className="card set-card">
-            ${head('Shortcut to a new interview')}
-            <p className="small">Add <strong>#record</strong> to the end of this app's link and save it to your phone's home screen (Share, then Add to Home Screen on iPhone). It opens straight to a new interview.</p>
-          </section>
+        <div className="prof-grid">
+          <${Field} label="First name"><input id="set-first" className="input" value=${first} onChange=${e => setFirst(e.target.value)} autoComplete="given-name" /><//>
+          <${Field} label="Last name"><input id="set-last" className="input" value=${last} onChange=${e => setLast(e.target.value)} autoComplete="family-name" /><//>
+          <${Field} label="Email address"><input className="input" value=${email} readOnly=${true} aria-readonly="true" title="Your sign-in email can't be changed here" /><//>
+          <${Field} label="Job title"><select id="set-role" className="select" value=${role} onChange=${e => setRole(e.target.value)}><option value="">Choose a job title</option>${roles.map(r => html`<option key=${r} value=${r}>${r}</option>`)}</select><//>
+          <${Field} label=${html`Phone <span className="opt">(optional)</span>`}><input id="set-phone" className="input" type="tel" value=${phone} onChange=${e => setPhone(e.target.value)} placeholder="(213) 555-1234" autoComplete="tel" /><//>
         </div>
-
-        <div className="set-sec" id="sec-privacy" data-sec="privacy"><section className="card set-card">
-          ${head('Data & Privacy', 'How student information is stored, shared and used.')}
-          <ul className="priv-list small">
-            <li>Students are recorded by first name or pseudonym only. The journal never asks for a student's last name. Students who share a first name get separate records.</li>
-            <li>A first name with a school or event can still identify someone. External exports and audience versions use the first name only when publication permission is documented; otherwise they use the story's public alias or "a student".</li>
-            <li>Sensitive experiences, such as gang involvement, stay out of external material unless consent is documented.</li>
-            <li>Only people invited to this app can sign in. Stories, transcripts, and recordings are stored privately in ABG's Supabase project.</li>
-            <li>Recordings are sent to Groq to be transcribed. Story text is sent to Anthropic's Claude API to choose interview questions, write impact stories, find evidence, answer searches, and draft audience versions.</li>
-            <li>AI summaries and drafts are never approved automatically. Only approved stories appear in external exports and reports.</li>
-            <li>Original transcripts are never overwritten. Corrections are saved alongside them.</li>
-            <li>With the natural interview voice, only the question text is sent to Groq to be spoken. With this device's voice, nothing is sent anywhere.</li>
-          </ul>
-        </section></div>
-
-        <div className="set-sec" id="sec-display" data-sec="display"><section className="card set-card">
-          ${head('Display', 'How the journal looks on this device.')}
-          <div className="field"><span className="field-label">Theme</span>
-            <div className="theme-picks" role="radiogroup" aria-label="Theme">${THEME_OPTS.map(t => html`<label key=${t.id} className=${'pick' + (theme === t.id ? ' on' : '')}><input type="radio" name="set-theme" checked=${theme === t.id} onChange=${() => chooseTheme(t.id)} /><span><strong>${t.label}</strong><br /><span className="small muted">${t.hint}</span></span></label>`)}</div>
-          </div>
-        </section></div>
-
-        <div className="set-sec" id="sec-demo" data-sec="demo"><section className="card set-card">
-          ${head('Demo Stories', DEMO_SUMMARY.charAt(0).toUpperCase() + DEMO_SUMMARY.slice(1) + ', named after famous artists, show how recorded stories turn into Impact Insights. Their schools, programs, jobs and outcomes are invented.')}
-          ${demoStories.length ? html`
-            <p className="small">${demoStories.length} demo stor${demoStories.length === 1 ? 'y' : 'ies'} in the journal, each labeled <${DemoPill} />. Their numbers are calculated from the demo records, the same way real stories are.</p>
-            <label className="switch-row"><span><strong>Show demo stories in the journal</strong><br /><span className="small muted">Turn off to hide them everywhere (Overview, Story Library, Impact Insights) without deleting them.</span></span><input id="set-demo-show" type="checkbox" className="switch" checked=${demoShow} disabled=${!isAdmin} onChange=${e => { const v = e.target.checked; setDemoShow(v); setDemo({hidden: !v}); }} /></label>
-            <label className="switch-row"><span><strong>Include demo stories in reports and exports</strong><br /><span className="small muted">Off by default, so fictional stories never end up in donor reports or files. When on, they're marked "[DEMO, fictional]".</span></span><input id="set-demo-exports" type="checkbox" className="switch" checked=${demoExp} disabled=${!isAdmin} onChange=${e => { const v = e.target.checked; setDemoExp(v); setDemo({inExports: v}); }} /></label>
-            ${!isAdmin ? html`<p className="small muted">Only admins can change or remove demo stories.</p>` : html`<div><button className="btn btn-ghost btn-sm danger-text" onClick=${removeDemo}><${Icon} name="trash" size=${16} /> Remove all demo stories</button></div>`}`
-          : html`<p className="small">No demo stories are in the journal.</p>${!isAdmin ? null : html`<div><button className="btn btn-primary btn-sm" disabled=${!!demoBusy} onClick=${loadDemo}>${demoBusy === 'load' ? 'Adding…' : 'Load ' + DEMO_STORIES.length + ' demo stories'}</button></div>`}`}
-        </section></div>
-
-        <div className="set-sec" id="sec-team" data-sec="team"><section className="card set-card">
-          ${isAdmin ? html`${head('Manage Users', 'Invite people, set their role, and remove access. Administrators can do everything; standard users record and work with stories.')}<${ManageUsers} />` : head('Your Account', 'Administrators manage who has access to the journal.')}
-          <div className="acct-row"><span className="small">Signed in as <strong>${email || me.name}</strong> · ${labelOf(ROLE_OPTS, myRole)}. This device stays signed in; log out only on a shared device.</span>${window.__platform ? html`<button className="btn btn-ghost btn-sm" onClick=${() => confirmLogout(openSheet)}><${Icon} name="logout" size=${16} /> Log out</button>` : null}</div>
-        </section></div>
-
       </div>
+      <div className="set-actions"><button className="btn btn-primary" id="set-save-profile" disabled=${!asStr(first)} onClick=${saveProfile}>${pSaved ? 'Saved' : 'Save changes'}</button></div>
+    <//>
+    <${SetBlock} id="display" title="Preferences" sub="Saved on this device.">
+      <div className="set-panel set-rows">
+        <${SetRow} label="Theme" id="set-theme-row">
+          <div className="seg" role="radiogroup" aria-label="Theme">${THEME_OPTS.map(t => html`<label key=${t.id} className=${'seg-opt' + (theme === t.id ? ' on' : '')} title=${t.hint}><input type="radio" name="set-theme" className="sr-only" checked=${theme === t.id} onChange=${() => chooseTheme(t.id)} />${t.id === 'auto' ? 'Match device' : t.label}</label>`)}</div>
+        <//>
+        ${VOICE.supported ? html`
+          <${SetRow} label="Read interview questions aloud" id="sec-voice" info="Only the question is read, and the voice stops when you press Record. You can also turn it off with the Voice button on any question.">
+            <input id="set-voice" type="checkbox" className="switch" aria-label="Read interview questions aloud" checked=${voiceOn} onChange=${e => setVoice(e.target.checked)} />
+          <//>
+          ${voiceOn ? html`<${SetRow} label="Interview voice" info="Natural voice (Groq) sounds like a real person and takes a moment to load each question; only the question text is sent to Groq. This device's voice is instant and works offline.">
+            <div className="set-inline">
+              <select id="set-engine" className="select select-sm" aria-label="Voice type" value=${engine} onChange=${e => chooseEngine(e.target.value)}><option value="natural">Natural voice (Groq)</option><option value="device">This device's voice</option></select>
+              ${engine === 'natural' ? html`<select id="set-voice-name" className="select select-sm" aria-label="Natural voice" value=${vname} onChange=${e => chooseName(e.target.value)}>${NATURAL_VOICES.map(v => html`<option key=${v.id} value=${v.id}>${v.label}</option>`)}</select>` : null}
+              <button type="button" className="btn btn-ghost btn-sm" id="set-voice-sample" onClick=${sample}><${Icon} name="volume" size=${16} /> Hear a sample</button>
+            </div>
+          <//>` : null}
+          ${sampleNote ? html`<p className="small warn-note set-row-note">${sampleNote}</p>` : null}`
+        : html`<${SetRow} label="Read interview questions aloud" hint="This browser can't read questions aloud." />`}
+      </div>
+      <details className="set-help"><summary>Open a new interview from your phone's home screen</summary><p className="small">Add <strong>#record</strong> to the end of this app's link and save it to your home screen (on iPhone: Share, then Add to Home Screen). It opens straight to a new interview.</p></details>
+    <//>
+    ${portalOk ? html`<${SetBlock} id="portal" title="Community Story Portal" info="You stay signed in with the same permissions. In Preview Mode, stories you send are saved as tests: labeled Test, shown only under Community Submissions › Test submissions, and never counted in Impact Insights, totals or exports. Use the Preview menu at the top of the Share Your Story page to come back. You can also switch portals from your profile menu.">
+      <div className="set-panel set-rows"><${SetRow} label="Preview the Share Your Story page" hint="See the public submission process as a community member would."><button type="button" className="btn btn-ghost btn-sm" id="portal-switch" onClick=${openPortal}><${Icon} name="swap" size=${16} /> Open preview</button><//></div>
+    <//>` : null}
+    <${SetBlock} id="account" title="Sign-in">
+      <div className="set-panel set-rows"><${SetRow} label=${email || me.name || 'Signed in'} hint=${labelOf(ROLE_OPTS, myRole) + ' · This device stays signed in. Log out only on a shared device.'}>${window.__platform ? html`<button className="btn btn-ghost btn-sm" id="set-logout" onClick=${() => confirmLogout(openSheet)}><${Icon} name="logout" size=${16} /> Log out</button>` : null}<//></div>
+    <//>`;
+
+  const organization = html`
+    ${lockNote}
+    <${SetBlock} id="programs" title="Programs" sub="The ABG programs and activities suggested on every story and used in Impact Insights." action=${addBtn('Add program', () => setEditP('__new'), 'set-add-program')}>
+      <div className="set-panel item-list">
+        ${editP === '__new' ? html`<${ItemForm} kind="Program" init=${{color: SWATCHES[programs.length % SWATCHES.length]}} taken=${n => programs.some(p => p.toLowerCase() === n.toLowerCase())} onCancel=${() => setEditP(null)} onSave=${v => saveProgram(null, v)} />` : null}
+        ${programs.map((p, i) => editP === p
+          ? html`<${ItemForm} key=${p} kind="Program" init=${{name: p, desc: (info[p] || {}).desc, color: programColor(settings, p, i)}} taken=${n => n.toLowerCase() !== p.toLowerCase() && programs.some(x => x.toLowerCase() === n.toLowerCase())} onCancel=${() => setEditP(null)} onSave=${v => saveProgram(p, v)} />`
+          : html`<${ItemRow} key=${p} color=${programColor(settings, p, i)} name=${p} desc=${(info[p] || {}).desc} readOnly=${lock} onEdit=${() => setEditP(p)} onDelete=${() => deleteProgram(p)} deleteLabel="Remove" />`)}
+        ${!programs.length && editP !== '__new' ? html`<p className="empty-note">No programs yet.</p>` : null}
+      </div>
+    <//>
+    <${SetBlock} id="communities" title="Schools and communities" sub="Partner schools, neighborhoods and organizations, suggested on every story.">
+      <${ListEditor} id="set-communities" bare=${true} title="Schools and communities" items=${settings.communities || []} disabled=${lock} placeholder="Add a school or neighborhood" onChange=${v => save({communities: v})} />
+    <//>
+    <${SetBlock} id="outcomes" title="Outcome categories" sub="The outcomes used in Impact Insights charts, filters and story tags." info=${'The standard outcomes are matched automatically from each story\'s evidence and metrics card. Custom outcomes match the words you list.' + (hiddenN ? ' ' + hiddenN + ' standard outcome' + (hiddenN === 1 ? ' is' : 's are') + ' hidden.' : '')} action=${html`${changed && !lock ? html`<button type="button" className="btn btn-quiet btn-sm" onClick=${restoreOutcomes}>Restore defaults</button>` : null}${addBtn('Add outcome', () => setEditO('__new'), 'set-add-outcome')}`}>
+      <div className="set-panel item-list">
+        ${editO === '__new' ? html`<${ItemForm} kind="Outcome" withWords=${true} init=${{color: SWATCHES[(outcomes.length + 3) % SWATCHES.length]}} taken=${n => outcomes.some(o => o.label.toLowerCase() === n.toLowerCase())} onCancel=${() => setEditO(null)} onSave=${v => saveOutcome(null, v)} />` : null}
+        ${outcomes.map(o => editO === o.id
+          ? html`<${ItemForm} key=${o.id} kind="Outcome" withWords=${!!o.custom} init=${{name: o.label, desc: o.desc, color: o.color, words: o.words}} taken=${n => n.toLowerCase() !== o.label.toLowerCase() && outcomes.some(x => x.label.toLowerCase() === n.toLowerCase())} onCancel=${() => setEditO(null)} onSave=${v => saveOutcome(o, v)} />`
+          : html`<${ItemRow} key=${o.id} color=${o.color} name=${o.label} desc=${o.desc + (o.custom && o.words && o.words.length ? ' · Matches: ' + o.words.join(', ') : '')} readOnly=${lock} onEdit=${() => setEditO(o.id)} onDelete=${() => deleteOutcome(o)} deleteLabel=${o.custom ? 'Delete' : 'Hide'} />`)}
+      </div>
+    <//>`;
+
+  const roleRows = html`<div className="set-panel set-rows set-roles">
+    <${SetRow} label="Admin" hint="Everything a standard user can do, plus managing people, organization settings, integrations, demo stories, and approving photos and materials.">${myRole === 'admin' ? html`<span className="set-you">Your role</span>` : null}<//>
+    <${SetRow} label="Standard user" hint="Record, review, edit and export stories, create materials, and see Impact Insights.">${myRole !== 'admin' ? html`<span className="set-you">Your role</span>` : null}<//>
+  </div>`;
+  const team = isAdmin ? html`
+    <${SetBlock} id="team" title="Team members" sub="Invite people, set their role and remove access." info="Invitations arrive by email with a secure sign-in link. After accepting once, people stay signed in on that device. Every change is checked again on the server and recorded in Recent activity.">
+      <div className="set-panel"><${ManageUsers} /></div>
+    <//>
+    <${SetBlock} id="roles" title="Roles">${roleRows}<//>`
+  : html`<${SetBlock} id="team" title="Your access" sub="Administrators manage who can use the Impact Hub and what they can do.">${roleRows}<//>`;
+
+  const tools = html`
+    <${SetBlock} id="canva" title="Canva" sub="Use editable Canva designs as material templates. PDF and PowerPoint templates work without it.">
+      <div className="set-panel">${M && M.CanvaView ? html`<${M.CanvaView} embedded=${true} />` : null}</div>
+    <//>
+    <${SetBlock} id="website" title="Official ABG website" sub="The Creative Studio reads artsbridgingthegap.org for programs, published figures and photos to review.">
+      <div className="set-panel set-rows"><${SetRow} label="Website knowledge" hint="Refreshed weekly, or on demand.">
+        <button type="button" className="btn btn-ghost btn-sm" id="set-open-website" onClick=${() => nav('materials', {tab: 'resources', sub: 'website'})}>Open in Materials <${Icon} name="arrow" size=${16} /></button><//></div>
+    <//>
+    <${SetBlock} id="services" title="Connected services" sub="Set up on the server; nothing to configure here.">
+      <div className="set-panel set-rows">
+        <${SetRow} label="Groq" hint="Transcribes recordings, and speaks interview questions when the natural voice is on." />
+        <${SetRow} label="Anthropic Claude" hint="Chooses interview questions, writes impact stories, finds evidence, answers searches and drafts materials." />
+        <${SetRow} label="Supabase" hint="Stores stories, transcripts, recordings and materials privately for ABG." />
+      </div>
+    <//>`;
+
+  const data = html`
+    <${SetBlock} id="privacy" title="Data & privacy" sub="Students are recorded by first name only, everything is stored privately, and nothing AI-written is approved automatically.">
+      <details className="set-help set-help-panel"><summary>Read the full privacy practices</summary>
+        <ul className="priv-list small">
+          <li>Students are recorded by first name or pseudonym only. The journal never asks for a student's last name. Students who share a first name get separate records.</li>
+          <li>A first name with a school or event can still identify someone. External exports and audience versions use the first name only when publication permission is documented; otherwise they use the story's public alias or "a student".</li>
+          <li>Sensitive experiences, such as gang involvement, stay out of external material unless consent is documented.</li>
+          <li>Only people invited to this app can sign in. Stories, transcripts, and recordings are stored privately in ABG's Supabase project.</li>
+          <li>Recordings are sent to Groq to be transcribed. Story text is sent to Anthropic's Claude API to choose interview questions, write impact stories, find evidence, answer searches, and draft audience versions.</li>
+          <li>AI summaries and drafts are never approved automatically. Only approved stories appear in external exports and reports.</li>
+          <li>Original transcripts are never overwritten. Corrections are saved alongside them.</li>
+          <li>With the natural interview voice, only the question text is sent to Groq to be spoken. With this device's voice, nothing is sent anywhere.</li>
+        </ul>
+      </details>
+    <//>
+    ${isAdmin ? html`<${SetBlock} id="demo" title="Demo stories" sub="Administration" info=${DEMO_SUMMARY.charAt(0).toUpperCase() + DEMO_SUMMARY.slice(1) + ', named after famous artists, show how recorded stories turn into Impact Insights. Their schools, programs, jobs and outcomes are invented, and each is labeled Demo.'}>
+      <div className="set-panel set-rows">
+        ${demoStories.length ? html`
+          <${SetRow} label="Show demo stories" hint=${demoStories.length + ' in the journal. Turn off to hide them everywhere without deleting them.'}><input id="set-demo-show" type="checkbox" className="switch" aria-label="Show demo stories" checked=${demoShow} onChange=${e => { const v = e.target.checked; setDemoShow(v); setDemo({hidden: !v}); }} /><//>
+          <${SetRow} label="Include in reports and exports" hint='Off by default. When on, they are marked "[DEMO, fictional]".'><input id="set-demo-exports" type="checkbox" className="switch" aria-label="Include demo stories in reports and exports" checked=${demoExp} onChange=${e => { const v = e.target.checked; setDemoExp(v); setDemo({inExports: v}); }} /><//>
+          <${SetRow} label="Remove demo stories" hint="Deletes the demo stories and their demo records. Real stories are not touched."><button className="btn btn-ghost btn-sm danger-text" id="set-demo-remove" onClick=${removeDemo}><${Icon} name="trash" size=${16} /> Remove</button><//>`
+        : html`<${SetRow} label="No demo stories in the journal" hint="Load fictional examples to explore Impact Insights. They never appear in reports or exports."><button className="btn btn-ghost btn-sm" id="set-demo-load" disabled=${!!demoBusy} onClick=${loadDemo}>${demoBusy === 'load' ? 'Adding…' : 'Load ' + DEMO_STORIES.length + ' demo stories'}</button><//>`}
+      </div>
+    <//>` : null}`;
+
+  const panels = {account, organization, team, tools, data};
+  return html`<div className="view settings3">
+    <header className="set-head"><h1>Settings</h1><p className="lede">Manage your account and the way ABG's Impact Hub is set up.</p></header>
+    <div className="set-tabs" role="tablist" aria-label="Settings" onKeyDown=${onTabKey}>
+      ${tabs.map(t => html`<button key=${t.id} type="button" role="tab" id=${'set-tab-' + t.id} ref=${el => { tabRefs.current[t.id] = el; }} aria-selected=${tab === t.id} aria-controls="set-panel" aria-label=${t.label} tabIndex=${tab === t.id ? 0 : -1} className="set-tab" onClick=${() => setTab(t.id)}><span className="set-tab-long">${t.label}</span><span className="set-tab-short">${t.short}</span></button>`)}
     </div>
+    <div className="set-tabpanel" role="tabpanel" id="set-panel" aria-labelledby=${'set-tab-' + tab} key=${tab}>${panels[tab]}</div>
   </div>`;
 }
 
@@ -6810,15 +6832,16 @@ function App(){
       case 'backlog': content = html`<${StoriesView} key=${route.key} tab="list" />`; break;
       case 'followups': content = html`<${StoriesView} key=${route.key} tab="followups" />`; break;
       case 'reports': content = html`<${DashboardView} key=${route.key} tab="reports" />`; break;
-      case 'settings': content = html`<${SettingsView} key=${route.key} section=${p.section} />`; break;
+      case 'settings': content = html`<${SettingsView} key=${route.key} section=${p.section} tab=${p.tab} />`; break;
       case 'materials': content = html`<${M.MaterialsView} key=${route.key} params=${p} />`; break;
       case 'builder': content = html`<${M.MaterialsView} key=${route.key} params=${Object.assign({}, p, {tab: 'create'})} />`; break;
       case 'material': content = html`<${M.MaterialView} key=${p.id} id=${p.id} />`; break;
       case 'template-edit': content = html`<${M.TemplateEditor} key=${route.key} params=${p} />`; break;
-      case 'content-bank': content = html`<${M.ContentBankView} key=${route.key} params=${p} />`; break;
-      case 'canva': content = html`<${M.CanvaView} key=${route.key} />`; break;
+      /* Content Bank and the Brand Library live in Materials; Canva in Settings › Tools & Integrations. The old links still work. */
+      case 'content-bank': content = html`<${M.MaterialsView} key=${route.key} params=${{tab: 'bank', bank: p}} />`; break;
+      case 'canva': content = html`<${SettingsView} key=${route.key} tab="tools" />`; break;
       case 'pilot-results': content = html`<${M.PilotResultsView} key=${route.key} />`; break;
-      case 'brand': content = html`<${BR.BrandLibraryView} key=${route.key} params=${p} />`; break;
+      case 'brand': content = html`<${M.MaterialsView} key=${route.key} params=${{tab: 'resources', sub: 'brand', brand: p}} />`; break;
       case 'creative': content = html`<${SD.StudioEditor} key=${p.id} id=${p.id} />`; break;
       case 'analytics': content = html`<${AnalyticsView} key=${route.key} />`; break;
       case 'guide': content = html`<${GuideView} key=${route.key} />`; break;

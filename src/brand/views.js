@@ -19,18 +19,18 @@ export function createBrandUI(ui){
   const ROLES = {editorial: 'Editorial and Professional', story: 'Human-Centered Storytelling', promo: 'Colorful and Promotional', donor: 'Donor and Impact Reporting', foundation: 'Organization and brand identity', other: 'Other'};
   const MEDIA = {donor_summary: 'Donor impact summaries', impact_report: 'Impact reports', fundraising: 'Fundraising', flyer: 'Program flyers', overview: 'Organizational overviews', social_post: 'Social posts', carousel: 'Carousels', spotlight: 'Spotlights', testimonial: 'Testimonial graphics', portfolio: 'Project portfolios', proposal: 'Partnership proposals', presentation: 'Presentation decks'};
 
-  function BrandLibraryView({params}){
+  function BrandLibraryView({params, embedded}){
     const {isAdmin, openSheet} = useApp();
     const brand = useBrand();
     const [tab, setTab] = useState((params || {}).tab || 'guide');
-    if (brand.state === 'missing') return html`<div className="view"><header className="page-head"><p className="eyebrow mt-eyebrow">Settings</p><h1>Brand Library</h1></header>
+    if (brand.state === 'missing') return html`<div className="view">${embedded ? html`<header className="sd-pane-head"><div><h2>Brand Library</h2></div></header>` : html`<header className="page-head"><p className="eyebrow mt-eyebrow">Impact Materials</p><h1>Brand Library</h1></header>`}
       <div className="notice"><p><strong>The Brand Library isn't set up on the server yet.</strong></p><p className="small">${isAdmin ? 'Run supabase/brand.sql in the Supabase SQL Editor (see the README, "Brand Library"), reload, then import the starter brand kit here.' : 'Ask an administrator to finish the setup.'} The Creative Studio already works with the built-in brand guide and graphics.</p></div>
       <${GuideView} cur=${currentGuide(null)} /></div>`;
     if (brand.state !== 'ready') return html`<div className="view"><div className="skeleton mt-skel"></div></div>`;
     const cur = currentGuide(brand);
     const empty = !(brand.assets || []).length && !(brand.documents || []).length;
-    return html`<div className="view bl-view">
-      <header className="page-head row-between"><div><p className="eyebrow mt-eyebrow">Settings</p><h1>Brand Library</h1><p className="muted">ABG's reference documents, design system and approved assets. The Creative Studio uses the published guide (version ${cur.version || 'built-in'}).</p></div>
+    return html`<div className=${embedded ? "bl-view bl-embedded" : "view bl-view"}>
+      <header className=${embedded ? 'sd-pane-head' : 'page-head row-between'}><div>${embedded ? html`<h2>Brand Library</h2>` : html`<p className="eyebrow mt-eyebrow">Impact Materials</p><h1>Brand Library</h1>`}<p className="muted">ABG's reference documents, design system and approved assets. The Creative Studio uses the published guide (version ${cur.version || 'built-in'}).</p></div>
         ${isAdmin ? html`<div className="row-btns"><button className="btn btn-ghost" id="bl-import" onClick=${() => openSheet(close => html`<${ImportSheet} close=${close} />`)}><${Icon} name="upload" size=${18} /> Import brand kit</button></div>` : null}</header>
       ${empty ? html`<div className="notice"><p><strong>The library is empty.</strong> ${isAdmin ? 'Import the starter brand kit (abg-brand-kit.zip) to add the five reference sets, 117 assets, testimonials, project facts and the first brand guide.' : 'An administrator can import the starter brand kit.'}</p></div>` : null}
       <${PageTabs} label="Brand Library" value=${tab} onChange=${setTab} tabs=${[{id: 'guide', label: 'Brand guide'}, {id: 'references', label: 'References (' + (brand.documents || []).filter(d => d.status !== 'removed' && d.status !== 'archived').length + ')'}, {id: 'assets', label: 'Assets (' + (brand.assets || []).filter(a => a.status !== 'archived').length + ')'}, {id: 'testimonials', label: 'Testimonials'}, {id: 'projects', label: 'Projects'}, {id: 'versions', label: 'Versions'}]} />
