@@ -3,6 +3,7 @@
  * is reported with the section it belongs to and, where possible, a one-click fix. Errors block approval. */
 import { TYPES, textOf } from './schema.js';
 import { contrast } from '../creative/qc.js';
+import { strokeHits } from './art.js';
 
 const NUM_RE = /\d[\d,]*(?:\.\d+)?%?\+?/g;
 export const numKey = s => String(s).replace(/[,+]/g, '').replace(/\.0+$/, '');
@@ -39,7 +40,8 @@ export function checkDoc(doc, laid, ctx){
         if (b.L && b.L.size < min) add('error', 'tiny', pageName + ': text in “' + (secName(e.sec) || e.role) + '” is too small to read (' + b.L.size.toFixed(1) + ' pt).', {sec: e.sec, page: pi});
         let bg = e.bg || p.bg;
         if (e.over === 'overlay') bg = '#3A3840';
-        const r = contrast(e.color || '#000000', bg);
+        /* outlined lettering reads by its outline */
+        const r = e.outline ? Math.max(contrast(e.color || '#000000', bg), contrast(e.outline.color, bg)) : contrast(e.color || '#000000', bg);
         const large = b.L && b.L.size >= (slide ? 36 : 18);
         if (r < (large ? 3 : 4.5)) add('error', 'contrast', pageName + ': “' + String(e.text).slice(0, 30) + '” has too little contrast with its background (' + r.toFixed(1) + ':1).', {sec: e.sec, page: pi});
       }
@@ -47,6 +49,11 @@ export function checkDoc(doc, laid, ctx){
       if (e.type === 'image' && ctx.imageErrors && ctx.imageErrors.has(typeof e.src === 'string' ? e.src : JSON.stringify(e.src))) add('error', 'asset', pageName + ': an image could not be loaded (' + (e.alt || e.role) + '). Replace it.', {sec: e.sec, field: e.field, page: pi});
       if (e.type === 'image' && e.role === 'photo' && e.permission === 'review' && ctx.external !== false) add('error', 'permission', pageName + ': a website photo in “' + secName(e.sec) + '” hasn’t been approved for marketing use yet. Approve it in the Media Library or replace it.', {sec: e.sec, field: e.field, page: pi});
     });
+    /* artistic motifs must never touch text, photos or the logo */
+    const solid = els.map((e, i) => CONTENT(e) ? boxes[i] : null).filter(Boolean);
+    els.forEach(e => { if (e.type === 'path' && e.role === 'motif' && strokeHits(e, solid, 1)) add('error', 'decor', pageName + ': a decorative motif touches text or a photo.', {page: pi}); });
+    /* the official ABG wordmark opens every material */
+    if (pi === 0 && laid.hasLogoAsset && !els.some(e => e.role === 'logo')) add('error', 'brand', pageName + ': the official ABG logo is missing.', {page: 0});
     /* unintended collisions (text over a photo with its overlay, or over its own panel, is intentional) */
     for (let i = 0; i < els.length; i++) {
       const a = els[i]; if (!CONTENT(a)) continue;

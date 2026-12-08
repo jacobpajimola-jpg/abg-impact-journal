@@ -39,6 +39,8 @@ export async function generate(request, hint, ctx, onStep){
     try { brief = mergeInterpretation(brief, await ctx.caps.sample.json(interpretPrompt(request), {modelTier: 'quick'})); } catch (e) {}
   }
   if (hint && hint.category) { brief.category = hint.category; if (brief.category === 'one_pager') brief.pages = 1; }
+  /* creative direction: what staff chose, or ABG Signature */
+  brief.direction = hint && hint.direction ? hint.direction : 'signature';
   if (hint && hint.pages && brief.category !== 'one_pager') brief.pages = hint.pages;
   if (hint && hint.storyIds && hint.storyIds.length) brief.wantsStories = true;
   step('Finding what ABG knows about this: website, Impact Journal, references and brand…');

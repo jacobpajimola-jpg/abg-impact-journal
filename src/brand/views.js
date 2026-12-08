@@ -47,6 +47,7 @@ export function createBrandUI(ui){
         <p className="small muted">${g.summary}</p>
         <h3>Core palette</h3><div className="bl-swatches">${g.colors.core.map(c => html`<${Swatch} key=${c.id} c=${c} />`)}</div>
         <h3>Editorial palette (LAUSD deck)</h3><div className="bl-swatches">${g.colors.editorial.map(c => html`<${Swatch} key=${c.id} c=${c} />`)}</div>
+        ${g.colors.campaign ? html`<h3>Campaign palette (Giving Tuesday)</h3><div className="bl-swatches">${g.colors.campaign.map(c => html`<${Swatch} key=${c.id} c=${c} />`)}</div>` : null}
         ${g.colors.textOnLight ? html`<h3>Colored text on white or cream</h3><div className="bl-swatches">${g.colors.textOnLight.map(c => html`<${Swatch} key=${c.id + c.hex} c=${Object.assign({name: c.id}, c)} />`)}</div>` : null}
         <ul className="small bl-rules">${g.colors.rules.map((r, i) => html`<li key=${i}>${r}</li>`)}</ul></section>
       <section className="card mt-panel"><h2>Typography</h2>

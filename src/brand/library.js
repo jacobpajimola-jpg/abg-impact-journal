@@ -21,7 +21,8 @@ export { DEFAULT_GUIDE };
 /* the guide in force: the newest published version, else the built-in default */
 export function currentGuide(lib){
   const pub = ((lib && lib.guides) || []).filter(g => g.status === 'published').sort((a, b) => b.version_no - a.version_no)[0];
-  return pub ? {guide: Object.assign({}, DEFAULT_GUIDE, pub.guide), id: pub.id, version: pub.version_no} : {guide: DEFAULT_GUIDE, id: null, version: 0};
+  /* the built-in campaign palette and directions stay available under an older published guide */
+  return pub ? {guide: Object.assign({}, DEFAULT_GUIDE, pub.guide, {colors: Object.assign({}, DEFAULT_GUIDE.colors, (pub.guide || {}).colors), directions: Object.assign({}, DEFAULT_GUIDE.directions, (pub.guide || {}).directions)}), id: pub.id, version: pub.version_no} : {guide: DEFAULT_GUIDE, id: null, version: 0};
 }
 export const assetSrc = a => (a && a.path ? {bucket: 'brand', path: a.path} : null);
 /* key → {key, src, w, h}: an active library asset with that key, else the built-in file */

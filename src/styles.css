@@ -3027,3 +3027,15 @@ body,.main{background:var(--bg)}
 .set-admin-head{padding-top:18px;border-top:1px solid var(--ed-line)}
 .set-admin-head h2{margin:0;font-family:var(--font-hub);font-weight:400;text-transform:uppercase;font-size:1.5rem;letter-spacing:.01em;color:var(--ed-ink)}
 .set-admin-head p{margin:4px 0 0;font-size:.88rem;color:var(--ed-ink-3)}
+/* Creative Studio: creative direction (optional; ABG Signature by default) */
+.sd-dir{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.sd-dir-label{margin-right:4px;font-size:.84rem;font-weight:600;color:var(--ed-ink-2)}
+.sd-dir-opt{padding:6px 12px;border:1px solid var(--ed-line-2);border-radius:999px;background:var(--ed-bg);font:500 .86rem var(--font-body);color:var(--ed-ink-2);cursor:pointer}
+.sd-dir-opt:hover{border-color:var(--ed-ink-3);color:var(--ed-ink)}
+.sd-dir-opt.on{border-color:#422174;background:#F3D8BB;color:#422174;font-weight:600}
+.sd-dir-opt:focus-visible{outline:none;box-shadow:var(--ed-focus)}
+.sd-dir-sheet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sd-dir-sheet .sd-dir-opt{display:grid;gap:2px;text-align:left;border-radius:var(--ed-r-md);padding:10px 12px}
+.sd-dir-sheet .sd-dir-opt small{font-size:.76rem;font-weight:400;color:var(--ed-ink-3)}
+@media (max-width:640px){.sd-dir-sheet{grid-template-columns:minmax(0,1fr)}}
+:root[data-theme="dark"] .sd-dir-opt.on{background:#3A2A55;color:#F3D8BB;border-color:#F3D8BB}

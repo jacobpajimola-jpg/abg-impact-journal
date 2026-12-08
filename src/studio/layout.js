@@ -8,10 +8,14 @@
  * variation, leave out optional sections, and add pages when the material allows it. Type is never shrunk to fit.
  * If a one-pager still overflows, the result says so and offers condensing or converting to a longer material.
  * The output is the element list the PDF, PNG, PowerPoint and on-screen preview all draw from. */
-import { ACCENTS, PAPERS, TYPES, CATEGORY_RULES } from './schema.js';
+import { ACCENTS, PAPERS, INKS, TYPES, CATEGORY_RULES } from './schema.js';
+import { artFor, motifsFor, underlineEl } from './art.js';
 
 export const PAGE = {letter: {w: 612, h: 792}, slide: {w: 1440, h: 810}};
-const INK = '#1C1A22', MUTED = '#55525C', RULE = '#E2DFD8', DARK = '#1C1A22';
+/* text colors follow the document's ink (near-black, or ABG deep purple in the campaign looks); set per layout run */
+let INK = '#1C1A22', MUTED = '#55525C', RULE = '#E2DFD8';
+const CAMPAIGN_SKY = '#49BFEA';
+const DARK = '#1C1A22';
 const lum = h => { const c = [1, 3, 5].map(i => parseInt(String(h).slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 export const onColor = bg => ratio('#FFFFFF', bg) >= ratio(INK, bg) ? '#FFFFFF' : INK;
@@ -21,36 +25,41 @@ const accentText = (c, bg) => ratio(c.acc, bg) >= 4.5 ? c.acc : ratio(c.accInk, 
 /* the layout variants worth trying when space is short (the engine measures each and keeps the most compact) */
 const ALTS = {hero: ['split', 'band', 'minimal'], intro: ['columns', 'lede'], text: ['two', 'one'], programs: ['grid', 'list', 'feature'], stats: ['row', 'table', 'feature'], photo: ['left', 'right', 'full'], collage: ['grid', 'mosaic'],
   quote: ['pull', 'band'], story: ['side', 'stacked'], partners: ['inline', 'columns'], timeline: ['horizontal', 'vertical'], steps: ['row', 'numbered'], cta: ['box', 'band'], contact: ['line', 'panel']};
-export const FACES_USED = [['bitter', 600], ['bitter', 700], ['anton', 400], ['lato', 400], ['lato', 700], ['outfit', 300], ['outfit', 400], ['outfit', 600]];
+export const FACES_USED = [['bitter', 600], ['bitter', 700], ['anton', 400], ['lato', 400], ['lato', 700], ['outfit', 300], ['outfit', 400], ['outfit', 600], ['poppins', 400], ['poppins', 600], ['poppins', 700]];
 
 /* ---------- typography, colors and spacing for one document ---------- */
 function makeCtx(doc, ts, brand, state){
   const slide = doc.format === 'slide';
   const fmt = PAGE[slide ? 'slide' : 'letter'];
   const s = slide ? 2.6 : 1;
-  const anton = doc.theme.heading === 'anton';
-  const H = anton ? 'anton' : 'bitter', Hw = anton ? 400 : 700;
+  const anton = doc.theme.heading === 'anton', pop = doc.theme.heading === 'poppins';
+  const H = anton ? 'anton' : pop ? 'poppins' : 'bitter', Hw = anton ? 400 : 700;
+  /* campaign looks: Poppins headlines and labels, with the Impact Report's Lato for reading text */
   const B = anton ? 'outfit' : 'lato', Bb = anton ? 600 : 700;
+  const art = Object.assign({}, artFor(doc)); const lv = state.calm ? Math.min(art.level, 1) : art.level;
+  INK = INKS[doc.theme.ink] || INKS.black; MUTED = doc.theme.ink === 'grape' ? '#5B4A73' : '#55525C'; RULE = doc.theme.ink === 'grape' ? '#D9C3AE' : '#E2DFD8';
   const [acc, accInk, tint] = ACCENTS[doc.theme.accent] || ACCENTS.blue;
   const [stat, statInk, statTint] = ACCENTS[doc.theme.stat] || ACCENTS.orange;
   const paper = PAPERS[doc.theme.paper] || '#FFFFFF';
   const density = state.density || doc.theme.density;
   const gap = (density === 'airy' ? 30 : density === 'compact' ? 14 : density === 'tight' ? 10 : 22) * (slide ? 1.6 : 1);
-  const M = slide ? 72 : 46;
+  /* the expressive looks keep a slightly wider margin so the squiggles can frame the page */
+  const M = (slide ? 72 : 46) + (art.level ? (slide ? 12 : 4) : 0);
   const ty = {
-    display: {font: H, weight: Hw, size: (anton ? 46 : 34) * s, minSize: (anton ? 38 : 28) * s, lineHeight: anton ? 1.0 : 1.08},
-    h2: {font: H, weight: Hw, size: (anton ? 22 : 17) * s, minSize: (anton ? 19 : 15) * s, lineHeight: 1.12},
-    h3: {font: H, weight: anton ? 400 : 700, size: (anton ? 15 : 12.5) * s, lineHeight: 1.18},
+    display: {font: H, weight: Hw, size: (anton ? 46 : pop ? 32 + (lv === 2 ? 3 : 0) : 34) * s, minSize: (anton ? 38 : 28) * s, lineHeight: anton ? 1.0 : pop ? 1.1 : 1.08},
+    /* section headings open chapters more expressively in the campaign looks */
+    h2: {font: H, weight: Hw, size: (anton ? 22 : pop ? 15 + lv : 17) * s, minSize: (anton ? 19 : 15) * s, lineHeight: 1.12},
+    h3: {font: H, weight: anton ? 400 : pop ? 600 : 700, size: (anton ? 15 : pop ? 11.5 : 12.5) * s, lineHeight: 1.18},
     body: {font: B, weight: 400, size: 10 * s, lineHeight: 1.45},
     lede: {font: B, weight: anton ? 300 : 400, size: 12.5 * s, lineHeight: 1.45},
     small: {font: B, weight: 400, size: 8.5 * s, lineHeight: 1.35},
-    strong: {font: B, weight: Bb, size: 10 * s, lineHeight: 1.35},
-    label: {font: B, weight: Bb, size: 7.5 * s, lineHeight: 1.2, upper: true, letterSpacing: 0.9 * s},
-    stat: {font: H, weight: Hw, size: (anton ? 36 : 28) * s, minSize: (anton ? 26 : 20) * s, lineHeight: 1.0},
-    quote: {font: anton ? 'outfit' : 'bitter', weight: anton ? 400 : 600, size: 15 * s, lineHeight: 1.36},
+    strong: {font: pop ? 'poppins' : B, weight: pop ? 600 : Bb, size: 10 * s, lineHeight: 1.35},
+    label: {font: pop ? 'poppins' : B, weight: pop ? 600 : Bb, size: 7.5 * s, lineHeight: 1.2, upper: true, letterSpacing: 0.9 * s},
+    stat: {font: H, weight: Hw, size: (anton ? 36 : pop ? 28 + lv * 2 : 28) * s, minSize: (anton ? 26 : 20) * s, lineHeight: 1.0},
+    quote: {font: anton ? 'outfit' : pop ? 'poppins' : 'bitter', weight: anton ? 400 : 600, size: 15 * s, lineHeight: 1.36},
   };
   let n = 0;
-  return {doc, ts, brand: brand || {}, slide, s, fmt, M, CW: fmt.w - 2 * M, gap, density, ty, state,
+  return {doc, ts, brand: brand || {}, slide, s, fmt, M, CW: fmt.w - 2 * M, gap, density, ty, state, art,
     c: {acc, accInk, tint, stat, statInk, statTint, paper, ink: INK, muted: MUTED, rule: RULE},
     id: p => p + '-' + (++n), flex: state.flex || {}};
 }
@@ -64,7 +73,7 @@ function tx(ctx, x, y, w, style, text, extra){
   e.h = Math.ceil(ctx.ts.heightOf(e) + 1);
   return e;
 }
-const shift = (els, dx, dy) => els.map(e => { const c = Object.assign({}, e); if (c.type === 'line') { c.x1 += dx; c.x2 += dx; c.y1 += dy; c.y2 += dy; } else { c.x += dx; c.y += dy; } return c; });
+const shift = (els, dx, dy) => els.map(e => { const c = Object.assign({}, e); if (c.type === 'line') { c.x1 += dx; c.x2 += dx; c.y1 += dy; c.y2 += dy; } else { c.x += dx; c.y += dy; if (c.type === 'path') c.pts = c.pts.map((n, i) => i % 2 ? n + dy : n + dx); } return c; });
 const blk = (h, els, extra) => Object.assign({h, els: els.filter(Boolean)}, extra || {});
 /* stack parts vertically with a gap; parts: [{h, els}] */
 function stack(parts, gap){
@@ -81,11 +90,15 @@ const flexH = (ctx, sec, min, max) => Math.round(Math.min(max, min + ((ctx.flex[
 /* ---------- section builders: each returns {h, els, parts?, flex?} measured at y = 0 within box {x, w, bg} ---------- */
 function titleBlock(ctx, sec, box, kind){
   const f = sec.fields; const out = [];
-  if (f.kicker) out.push(blk(0, [tx(ctx, box.x, 0, box.w, ctx.ty.label, f.kicker, {role: 'label', sec: sec.id, field: 'kicker', color: accentText(ctx.c, box.bg), bg: box.bg})]));
-  const title = f.title && tx(ctx, box.x, 0, box.w, kind === 'display' ? ctx.ty.display : ctx.ty.h2, f.title, {role: kind === 'display' ? 'title' : 'heading', sec: sec.id, field: 'title', color: box.bg === ctx.c.paper ? INK : onColor(box.bg), bg: box.bg, maxLines: kind === 'display' ? 4 : 3, align: sec.style.align});
+  if (f.kicker) out.push(blk(0, [tx(ctx, box.x, 0, box.w, ctx.ty.label, f.kicker, {role: 'label', sec: sec.id, field: 'kicker', color: accentText(ctx.c, box.bg), bg: box.bg, align: sec.style.align})]));
+  /* outlined lettering (mint fill, deep-purple outline) for display titles on paper in the expressive looks */
+  const outlined = kind === 'display' && ctx.art.outline && box.bg === ctx.c.paper && sec.type === 'hero';
+  const title = f.title && tx(ctx, box.x, 0, box.w, kind === 'display' ? ctx.ty.display : ctx.ty.h2, f.title, Object.assign({role: kind === 'display' ? 'title' : 'heading', sec: sec.id, field: 'title', color: box.bg === ctx.c.paper ? INK : onColor(box.bg), bg: box.bg, maxLines: kind === 'display' ? 4 : 3, align: sec.style.align},
+    outlined ? {color: ctx.c.acc, outline: {color: INK, width: (ctx.art.level === 2 ? 2.2 : 1.8) * ctx.s}} : {}));
   if (title) {
     const els = [title];
-    if (kind !== 'display' && !ctx.slide) { const bw = Math.min(box.w, 36); els.push({type: 'rect', id: ctx.id('rule'), role: 'decor', x: sec.style.align === 'center' ? box.x + (box.w - bw) / 2 : box.x, y: title.h + 5, w: bw, h: 3, fill: box.bg === ctx.c.acc ? onColor(box.bg) : ctx.c.acc}); out.push(blk(title.h + 8, els)); }
+    if (kind !== 'display' && ctx.art.underline && box.bg !== ctx.c.acc) { const bw = Math.min(box.w, 56 * ctx.s), bh = 5 * ctx.s; els.push(underlineEl(ctx.id('wave'), sec.style.align === 'center' ? box.x + (box.w - bw) / 2 : box.x, title.h + 4 * ctx.s, bw, bh, ctx.c.acc, 2.6 * ctx.s)); out.push(blk(title.h + 4 * ctx.s + bh + 1.5 * ctx.s, els)); }
+    else if (kind !== 'display' && !ctx.slide) { const bw = Math.min(box.w, 36); els.push({type: 'rect', id: ctx.id('rule'), role: 'decor', x: sec.style.align === 'center' ? box.x + (box.w - bw) / 2 : box.x, y: title.h + 5, w: bw, h: 3, fill: box.bg === ctx.c.acc ? onColor(box.bg) : ctx.c.acc}); out.push(blk(title.h + 8, els)); }
     else out.push(blk(title.h, els));
   }
   out.forEach(b => { if (!b.h) b.h = b.els[0] ? b.els[0].h : 0; });
@@ -127,7 +140,7 @@ B.hero = (ctx, sec, box, place) => {
   /* the logo sits in the top corner: on letter pages the opening text runs beside it instead of below it */
   const la = ctx.brand.asset && ctx.brand.asset('logo-color');
   const logoW = first && !ctx.slide && la ? 34 * la.w / la.h + 26 : 0;
-  const logoZone = first && ctx.slide ? 120 : first && !ctx.slide && v === 'split' ? 58 : 0;
+  const logoZone = first && ctx.slide ? 120 : first && !ctx.slide && (v === 'split' || (v === 'minimal' && sec.style.align === 'center' && ctx.art.center)) ? 58 : 0;
   if (v === 'photo' || v === 'band') {
     const x0 = fullBleed ? 0 : box.x, w0 = fullBleed ? ctx.fmt.w : box.w;
     const pad = (ctx.slide ? 72 : 28);
@@ -164,11 +177,21 @@ B.hero = (ctx, sec, box, place) => {
     return blk(y0 + ph, els, {flex: true});
   }
   /* minimal */
-  const tb = titleBlock(ctx, sec, {x: box.x, w: ctx.slide ? box.w * 0.8 : Math.min(box.w * 0.9, box.w - logoW), bg: box.bg}, 'display');
-  const bar = {type: 'rect', id: ctx.id('bar'), role: 'decor', sec: sec.id, x: box.x, y: tb.h + 8 * s, w: Math.min(box.w * 0.5, 120 * s), h: 7 * s, fill: ctx.c.acc, slant: true};
-  const sub = f.subtitle ? tx(ctx, box.x, 0, Math.min(box.w * 0.82, box.w - logoW), ctx.ty.lede, f.subtitle, {role: 'body', sec: sec.id, field: 'subtitle', color: INK, bg: box.bg}) : null;
-  const els = [...shift(tb.els, 0, logoZone), Object.assign(bar, {y: bar.y + logoZone})];
-  let h = logoZone + tb.h + 8 * s + 7 * s;
+  const center = sec.style.align === 'center';
+  /* centered campaign opening: the headline uses the full width (the logo sits centered above it) */
+  const big = center && ctx.art.level ? (ctx.state.calm ? 1.2 : 1.38) : 1;
+  const ty0 = ctx.ty.display; if (big > 1) ctx.ty.display = Object.assign({}, ty0, {size: ty0.size * big, minSize: ty0.minSize * big});
+  const tb = titleBlock(ctx, sec, {x: center ? box.x + box.w * 0.04 : box.x, w: center ? (ctx.slide ? box.w * 0.86 : box.w * 0.92) : ctx.slide ? box.w * 0.8 : Math.min(box.w * 0.9, box.w - logoW), bg: box.bg}, 'display');
+  ctx.ty.display = ty0;
+  if (center && ctx.slide) tb.els.forEach(e => { e.x = box.x + box.w * 0.07; });
+  const bw = Math.min(box.w * 0.5, 120 * s);
+  const bar = ctx.art.underline
+    ? underlineEl(ctx.id('wave'), center ? box.x + (box.w - bw * 1.3) / 2 : box.x, tb.h + 9 * s, bw * 1.3, 11 * s, ctx.art.outline ? CAMPAIGN_SKY : ctx.c.acc, 5 * s)
+    : {type: 'rect', id: ctx.id('bar'), role: 'decor', sec: sec.id, x: box.x, y: tb.h + 8 * s, w: bw, h: 7 * s, fill: ctx.c.acc, slant: true};
+  const sub = f.subtitle ? (center ? tx(ctx, box.x + box.w * 0.08, 0, box.w * 0.84, Object.assign({}, ctx.ty.lede, {weight: ctx.doc.theme.heading === 'poppins' ? 600 : ctx.ty.lede.weight}), f.subtitle, {role: 'body', sec: sec.id, field: 'subtitle', color: INK, bg: box.bg, align: 'center'})
+    : tx(ctx, box.x, 0, Math.min(box.w * 0.82, box.w - logoW), ctx.ty.lede, f.subtitle, {role: 'body', sec: sec.id, field: 'subtitle', color: INK, bg: box.bg})) : null;
+  const els = [...shift(tb.els, 0, logoZone), ...shift([bar], 0, logoZone)];
+  let h = logoZone + tb.h + (ctx.art.underline ? 9 * s + 11 * s + 2 * s : 8 * s + 7 * s);
   if (sub) { els.push(Object.assign(sub, {y: h + 12 * s})); h += 12 * s + sub.h; }
   return blk(h, els);
 };
@@ -299,6 +322,13 @@ B.collage = (ctx, sec, box) => {
   const h = flexH(ctx, sec, ctx.slide ? 360 : 150, ctx.slide ? 600 : 280);
   const els = [];
   const at = (i, x, y, w, hh) => els.push(photoEl(ctx, sec, 'photos.' + i, ps[i], x, y, w, hh));
+  if (sec.variant === 'strip' && n >= 2) {
+    /* photo strip: photos edge to edge in one row, across the full page width on letter pages */
+    const x0 = ctx.slide ? box.x : 0, w0 = ctx.slide ? box.w : ctx.fmt.w; const k = Math.min(n, 4); const w = w0 / k; const hh = Math.min(h, w * (ctx.slide ? 0.75 : 0.9));
+    for (let i = 0; i < k; i++) els.push(photoEl(ctx, sec, 'photos.' + i, ps[i], x0 + i * w, 0, w, hh, {bleed: !ctx.slide}));
+    const cap = sec.fields.caption ? tx(ctx, box.x, 0, box.w, ctx.ty.small, sec.fields.caption, {role: 'caption', sec: sec.id, field: 'caption', color: MUTED, bg: box.bg}) : null;
+    return Object.assign(stack([blk(hh, els), cap && blk(cap.h, [cap])], 6 * s), {flex: true});
+  }
   if (n === 1) at(0, box.x, 0, box.w, h);
   else if (n === 2) { const w = (box.w - g) / 2; at(0, box.x, 0, w, h); at(1, box.x + w + g, 0, w, h); }
   else if (n === 3 && sec.variant === 'mosaic') { const w1 = box.w * 0.6; const w2 = box.w - w1 - g; at(0, box.x, 0, w1, h); at(1, box.x + w1 + g, 0, w2, (h - g) / 2); at(2, box.x + w1 + g, (h + g) / 2, w2, (h - g) / 2); }
@@ -463,7 +493,7 @@ function logoEls(ctx, top, corner, y, h){
   const a = ctx.brand.asset && ctx.brand.asset(dark ? 'logo-white' : 'logo-color');
   if (!a) return [];
   const w = h * a.w / a.h;
-  const x = corner === 'left' ? ctx.M : ctx.fmt.w - ctx.M - w;
+  const x = corner === 'center' ? (ctx.fmt.w - w) / 2 : corner === 'left' ? ctx.M : ctx.fmt.w - ctx.M - w;
   const out = [];
   if (top === 'photo') { const p = 0.22 * h; out.push({type: 'rect', id: ctx.id('logoplate'), role: 'logoPlate', x: x - p, y: y - p, w: w + 2 * p, h: h + 2 * p, fill: '#FFFFFF', radius: 3}); }
   out.push({type: 'image', id: ctx.id('logo'), role: 'logo', src: a.src, assetKey: a.key, x, y, w, h, fit: 'contain', decorative: false});
@@ -561,8 +591,16 @@ function decorate(ctx, res){
       if (!p.cover) p.els.push(T({id: ctx.id('pageno'), role: 'footer', x: ctx.M, y: ctx.fmt.h - 46, w: 80, h: 20, text: String(i + 1), font: ctx.ty.label.font, weight: ctx.ty.label.weight, size: 13, color: MUTED, bg: ctx.c.paper, maxLines: 1}));
       return;
     }
-    if (i === 0) p.els.push(...logoEls(ctx, p.topKind || 'light', ctx.doc.settings.logoCorner, 24, 34));
+    /* a centered campaign opening puts the official wordmark centered above the headline */
+    const centered = i === 0 && ctx.art.center && ((ctx.doc.sections.find(x => x.type === 'hero') || {}).style || {}).align === 'center';
+    if (i === 0) p.els.push(...logoEls(ctx, p.topKind || 'light', centered ? 'center' : ctx.doc.settings.logoCorner, 24, 34));
     p.els.push(...footerEls(ctx, i + 1, total));
+  });
+  /* organic squiggles at the page edges, only where they clear every piece of content (drawn first, under everything) */
+  if (ctx.art.level) res.pages.forEach((p, i) => {
+    const n = (ctx.slide ? p.cover : i === 0) ? ctx.art.first : ctx.art.rest;
+    const ms = motifsFor(p, n, {W: ctx.fmt.w, H: ctx.fmt.h, scale: ctx.s, stroke: ctx.art.stroke, seed: (ctx.doc.id || '') + ':' + i + ':' + (ctx.doc.title || ''), idOf: ctx.id});
+    if (ms.length) p.els.unshift(...ms);
   });
   return res;
 }
@@ -622,7 +660,7 @@ function spread(res){
   if (free < 8) return;
   const per = Math.min(free / (p.secs.length - 1), res.ctx.gap * 0.9);
   const offsets = new Map(); p.secs.forEach((s, i) => { offsets.set(s.sec + ':' + s.part, i * per); });
-  p.els.forEach(e => { if (!e.sec) return; const k = e.sec + ':' + (e.part || 0); const o = offsets.get(e.sec + ':0'); if (!o) return; if (e.type === 'line') { e.y1 += o; e.y2 += o; } else e.y += o; });
+  p.els.forEach(e => { if (!e.sec) return; const k = e.sec + ':' + (e.part || 0); const o = offsets.get(e.sec + ':0'); if (!o) return; if (e.type === 'line') { e.y1 += o; e.y2 += o; } else { e.y += o; if (e.type === 'path') e.pts = e.pts.map((n, i) => i % 2 ? n + o : n); } });
   p.secs.forEach(s => { s.y += offsets.get(s.sec + ':' + s.part) || 0; });
   res.boxes.filter(b => b.page === 0).forEach(b => { b.y += offsets.get(b.sec + ':' + b.part) || 0; });
 }
@@ -645,6 +683,11 @@ export function layoutDoc(doc, ts, brand, opts){
       if (!over(res) || state.density === dn || (dn === 'compact' && state.density === 'tight')) continue;
       const s2 = Object.assign({}, state, {density: dn}); const r2 = run(doc, ts, brand, s2);
       if (excessOf(r2, max) < excessOf(res, max)) { state = s2; res = r2; if (!steps.includes('Tightened the spacing')) steps.push('Tightened the spacing'); const fx = fixes.find(f => f.op === 'theme'); if (fx) fx.theme.density = dn; else fixes.push({op: 'theme', theme: {density: dn}}); }
+    }
+    /* 1b. Bold & Expressive keeps its colors and motifs but steps down to Signature-sized type */
+    if (over(res) && artFor(doc).level === 2) {
+      const s2 = Object.assign({}, state, {calm: true}); const r2 = run(doc, ts, brand, s2);
+      if (excessOf(r2, max) < excessOf(res, max)) { state = s2; res = r2; steps.push('Used slightly smaller headlines'); }
     }
     /* 2. other column arrangements and variations: biggest sections first, keep whichever measures smallest.
        First the ones that keep every photo; dropping a hero photo is the last resort (step 5). */
@@ -701,6 +744,6 @@ export function layoutDoc(doc, ts, brand, opts){
   decorate(res.ctx, res);
   const overflow = res.pages.length > max ? {pages: res.pages.length, max, excess: Math.round(excessOf(res, max)), canAddPages: !limited, options: limited ? ['condense', 'convert'] : ['condense', 'more_pages']} : null;
   const fill = res.pages.map((p, i) => fillOf(res, i));
-  return {pages: res.pages.map(p => ({w: p.w, h: p.h, bg: p.bg, els: p.els})), boxes: res.boxes, fixes, steps, overflow, fill, state, area: {top: res.TOP, bottom: res.BOTTOM, margin: res.ctx.M, width: res.ctx.fmt.w, height: res.ctx.fmt.h}};
+  return {hasLogoAsset: !!(brand && brand.asset && brand.asset('logo-color')), art: res.ctx.art, pages: res.pages.map(p => ({w: p.w, h: p.h, bg: p.bg, els: p.els})), boxes: res.boxes, fixes, steps, overflow, fill, state, area: {top: res.TOP, bottom: res.BOTTOM, margin: res.ctx.M, width: res.ctx.fmt.w, height: res.ctx.fmt.h}};
 }
 export { statNum };

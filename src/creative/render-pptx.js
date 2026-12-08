@@ -1,4 +1,7 @@
-/* Editable PowerPoint export of a composition, from the same layout as the PDF (laid: line breaks and final sizes
+/* Editable PowerPoint export of a composition. Outlined display lettering is exported in its solid outline color,
+ * because several slide apps (Google Slides, LibreOffice) don't draw text outlines and the fill alone wouldn't be readable.
+ * Hand-drawn motifs stay editable vector shapes.
+ * Export of a composition, from the same layout as the PDF (laid: line breaks and final sizes
  * from renderPdf), so text breaks in the same places. Text stays editable; fonts are named, not embedded, so a
  * computer without Anton, Poppins, Lato, Outfit, Lilita One or Bitter shows a substitute. */
 import qrcode from 'qrcode-generator';
@@ -21,6 +24,14 @@ export async function renderPptx(pages, laid, loadImage, meta){
     const s = pptx.addSlide(); s.background = {color: col(p.bg || '#FFFFFF')};
     for (const e of p.els) {
       try {
+        /* hand-drawn squiggles stay editable vector shapes (custom geometry with cubic curves) */
+        if (e.type === 'path') {
+          const bx = e.x, by = e.y, pts = e.pts; const pt = (x, y) => ({x: inch(x - bx), y: inch(y - by)});
+          const points = [pt(pts[0], pts[1])];
+          for (let i = 2; i + 5 < pts.length; i += 6) points.push(Object.assign(pt(pts[i + 4], pts[i + 5]), {curve: {type: 'cubic', x1: inch(pts[i] - bx), y1: inch(pts[i + 1] - by), x2: inch(pts[i + 2] - bx), y2: inch(pts[i + 3] - by)}}));
+          s.addShape(pptx.ShapeType.custGeom, {x: inch(bx), y: inch(by), w: Math.max(0.01, inch(e.w)), h: Math.max(0.01, inch(e.h)), points, line: {color: col(e.stroke), width: Math.max(0.5, e.width)}, fill: {type: 'none'}});
+          continue;
+        }
         if (e.type === 'rect') s.addShape(e.radius ? pptx.ShapeType.roundRect : pptx.ShapeType.rect, {x: inch(e.x), y: inch(e.y), w: inch(e.w), h: inch(e.h), rectRadius: e.radius ? Math.min(0.5, e.radius / Math.min(e.w, e.h)) : undefined, fill: e.fill ? {color: col(e.fill), transparency: e.opacity != null ? Math.round((1 - e.opacity) * 100) : 0} : {type: 'none'}, line: e.stroke ? {color: col(e.stroke), width: (e.strokeWidth || 1)} : {type: 'none'}});
         else if (e.type === 'ellipse') s.addShape(pptx.ShapeType.ellipse, {x: inch(e.x), y: inch(e.y), w: inch(e.w), h: inch(e.h), fill: e.fill ? {color: col(e.fill), transparency: e.opacity != null ? Math.round((1 - e.opacity) * 100) : 0} : {type: 'none'}, line: e.stroke ? {color: col(e.stroke), width: e.strokeWidth || 1} : {type: 'none'}});
         else if (e.type === 'line') s.addShape(pptx.ShapeType.line, {x: inch(Math.min(e.x1, e.x2)), y: inch(Math.min(e.y1, e.y2)), w: inch(Math.abs(e.x2 - e.x1)) || 0.001, h: inch(Math.abs(e.y2 - e.y1)) || 0.001, line: {color: col(e.color), width: e.width || 1}});
@@ -36,7 +47,7 @@ export async function renderPptx(pages, laid, loadImage, meta){
           /* the original runs (not the wrapped lines), so PowerPoint re-wraps cleanly if a substitute font is wider */
           const src = (e.runs && e.runs.length ? e.runs : [{text: e.text || ''}]);
           const runsOut = [];
-          src.forEach(run => { const face = FACES[run.face || e.font] || FACES.poppins; const t = e.upper ? String(run.text).toUpperCase() : String(run.text); t.split('\n').forEach((part, k, arr) => { if (part || k < arr.length - 1) runsOut.push({text: part, options: {fontFace: face.family, fontSize: Math.max(4, Math.round(l.size * 10) / 10), color: col(run.color || e.color), bold: (run.weight || e.weight || 400) >= 600, highlight: run.mark ? col(run.mark) : undefined, breakLine: k < arr.length - 1}}); }); });
+          src.forEach(run => { const face = FACES[run.face || e.font] || FACES.poppins; const t = e.upper ? String(run.text).toUpperCase() : String(run.text); t.split('\n').forEach((part, k, arr) => { if (part || k < arr.length - 1) runsOut.push({text: part, options: {fontFace: face.family, fontSize: Math.max(4, Math.round(l.size * 10) / 10), color: col(e.outline ? e.outline.color : (run.color || e.color)), bold: (run.weight || e.weight || 400) >= 600, highlight: run.mark ? col(run.mark) : undefined, breakLine: k < arr.length - 1}}); }); });
           if (!runsOut.length) continue;
           const h = Math.max(e.h || l.height, l.height) + l.size * 0.4;
           s.addText(runsOut, {x: inch(e.x), y: inch(l.y0 != null ? l.y0 : e.y), w: inch(e.w + l.size * 0.3), h: inch(h), margin: 0, valign: 'top', align: e.align || 'left', lineSpacingMultiple: l.lineHeight || 1.2, fit: 'shrink', wrap: true, paraSpaceBefore: 0, paraSpaceAfter: 0});

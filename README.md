@@ -399,6 +399,16 @@ Before step 1 the Studio still works with the built-in guide and the graphics in
 - **Canva tokens:** encrypted, and readable only by the `canva` function.
 - **Community contributors:** no access to any of it.
 
+## Creative identity for generated materials
+
+`src/studio/art.js` holds the design language the Creative Studio applies to materials, drawn from ABG's Giving Tuesday
+campaign: palette (warm peach #F3D8BB, deep purple #422174, mint #83CFAD, sky blue #49BFEA, pink #EC94C6, mauve #C398A6),
+three creative directions (Professional, ABG Signature by default, Bold & Expressive), how expressive each material type is,
+and the hand-drawn squiggle motifs. The layout engine (`layout.js`) still composes every page from its content; motifs are
+placed last, only where every point of the curve clears text, photos, panels and the logo. The PDF, PNG, PowerPoint and
+on-screen preview all draw the same element list (`path` elements for motifs, `outline` on outlined text).
+The campaign palette values were sampled from the reference image; confirm them against ABG's official brand file if one exists.
+
 ## Visual design: Artistic Editorial Minimalism
 
 The interface is mostly clean software (white and warm off-white surfaces, near-black text, hairline borders, small radii, no gradients or heavy shadows), with ABG's brand carried by the official palette-B logo, Anton for page titles, section headings, primary actions and large statistics, Poppins for everything else, and a few approved artistic marks.

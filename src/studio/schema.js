@@ -16,7 +16,7 @@ export const TYPES = {
   stats:    {label: 'Impact statistics', group: 'Impact', fields: {title: 'line', items: {value: 'stat', label: 'line', note: 'line'}, note: 'line'}, variants: ['row', 'table', 'feature'], factual: true},
   chart:    {label: 'Data visualization', group: 'Impact', fields: {title: 'line', items: {value: 'stat', label: 'line'}, note: 'line'}, variants: ['bars'], factual: true},
   photo:    {label: 'Photo feature', group: 'Media', fields: {photo: 'photo', title: 'line', body: 'para', caption: 'line'}, variants: ['full', 'left', 'right'], factual: false},
-  collage:  {label: 'Photo collage', group: 'Media', fields: {photos: 'photos', caption: 'line'}, variants: ['grid', 'mosaic'], factual: false},
+  collage:  {label: 'Photo collage', group: 'Media', fields: {photos: 'photos', caption: 'line'}, variants: ['grid', 'mosaic', 'strip'], factual: false},
   quote:    {label: 'Testimonial', group: 'Stories', fields: {text: 'para', attribution: 'line'}, variants: ['pull', 'band'], factual: true},
   story:    {label: 'Story', group: 'Stories', fields: {title: 'line', body: 'para', photo: 'photo', attribution: 'line'}, variants: ['side', 'stacked'], factual: true},
   partners: {label: 'Partnerships', group: 'Organization', fields: {title: 'line', intro: 'para', items: {name: 'line'}}, variants: ['columns', 'inline'], factual: true},
@@ -27,13 +27,18 @@ export const TYPES = {
   sources:  {label: 'Source notes', group: 'Text', fields: {body: 'para'}, variants: ['notes'], factual: false},
 };
 export const VARIANT_LABELS = {band: 'Color band', photo: 'Full photo', split: 'Split with photo', minimal: 'Minimal', lede: 'Large lede', columns: 'Two columns', one: 'One column', two: 'Two columns',
-  grid: 'Grid', list: 'List', feature: 'Featured', row: 'Row', table: 'Table', bars: 'Bar chart', full: 'Full width', left: 'Photo left', right: 'Photo right', mosaic: 'Mosaic', pull: 'Pull quote',
+  grid: 'Grid', list: 'List', feature: 'Featured', row: 'Row', table: 'Table', bars: 'Bar chart', full: 'Full width', left: 'Photo left', right: 'Photo right', mosaic: 'Mosaic', strip: 'Photo strip', pull: 'Pull quote',
   side: 'Photo beside', stacked: 'Photo above', inline: 'Inline', vertical: 'Vertical', horizontal: 'Horizontal', numbered: 'Numbered list', box: 'Boxed', panel: 'Panel', line: 'Single line', notes: 'Notes'};
 
 /* brand-limited style choices */
-export const ACCENTS = {blue: ['#3AAFDF', '#1A76A3', '#E4F2FA'], turquoise: ['#15D8AA', '#0A7F64', '#E3F8F1'], purple: ['#A74A9B', '#8A3880', '#F4E9F3'], orange: ['#F5A239', '#9A5708', '#FDF0DC'], pink: ['#F05DE7', '#B02BA6', '#FBE3F8'], plum: ['#945C8D', '#6E3F68', '#F2E9F0']};
-export const PAPERS = {white: '#FFFFFF', cream: '#FFFCE8'};
-export const HEADINGS = {bitter: 'Bitter (Impact Report)', anton: 'Anton (Editorial)'};
+export const ACCENTS = {blue: ['#3AAFDF', '#1A76A3', '#E4F2FA'], turquoise: ['#15D8AA', '#0A7F64', '#E3F8F1'], purple: ['#A74A9B', '#8A3880', '#F4E9F3'], orange: ['#F5A239', '#9A5708', '#FDF0DC'], pink: ['#F05DE7', '#B02BA6', '#FBE3F8'], plum: ['#945C8D', '#6E3F68', '#F2E9F0'],
+  /* ABG campaign palette (Giving Tuesday reference): [color, darker shade that reads as text, soft tint] */
+  mint: ['#83CFAD', '#2E7D5B', '#E6F5EE'], sky: ['#49BFEA', '#1A76A3', '#E2F4FC'], rose: ['#EC94C6', '#A23E7A', '#FBE8F3'], mauve: ['#C398A6', '#7E5160', '#F4EBEE'], grape: ['#422174', '#422174', '#ECE6F4']};
+export const PAPERS = {white: '#FFFFFF', cream: '#FFFCE8', warm: '#FFF6EC', peach: '#F3D8BB'};
+export const INKS = {black: '#1C1A22', grape: '#422174'};
+export { DIRECTIONS, DIRECTION_THEMES, DEFAULT_DIRECTION } from './art.js';
+import { DIRECTIONS } from './art.js';
+export const HEADINGS = {bitter: 'Bitter (Impact Report)', anton: 'Anton (Editorial)', poppins: 'Poppins (ABG campaign)'};
 export const DENSITIES = ['airy', 'balanced', 'compact', 'tight'];
 export const TONES = ['plain', 'tint', 'accent', 'dark'];
 /* design references: the Impact Report typography is the foundation; the others are established ABG looks */
@@ -41,6 +46,7 @@ export const PRESETS = {
   impact_report: {label: 'Like our Impact Report', theme: {accent: 'blue', stat: 'orange', paper: 'white', heading: 'bitter', density: 'balanced'}},
   editorial: {label: 'Editorial (LAUSD deck)', theme: {accent: 'plum', stat: 'plum', paper: 'cream', heading: 'anton', density: 'balanced'}},
   bright: {label: 'Bright and warm', theme: {accent: 'turquoise', stat: 'orange', paper: 'white', heading: 'bitter', density: 'airy'}},
+  campaign: {label: 'ABG campaign (Giving Tuesday)', theme: {accent: 'mint', stat: 'grape', paper: 'peach', heading: 'poppins', ink: 'grape', density: 'balanced', direction: 'signature'}},
 };
 export const CATEGORY_RULES = {
   one_pager: {format: 'letter', maxPages: 1, allowMore: false, label: 'One-Pager'},
@@ -116,7 +122,7 @@ export function normalizeDoc(d){
     format: rule.format,
     title: str(x.title, 200) || rule.label,
     audience: str(x.audience, 200), audienceId: str(x.audienceId, 40), purpose: str(x.purpose, 400), tone: str(x.tone, 120), request: str(x.request, 2000),
-    theme: {accent: ACCENTS[th.accent] ? th.accent : base.accent, stat: ACCENTS[th.stat] ? th.stat : base.stat, paper: PAPERS[th.paper] ? th.paper : base.paper, heading: HEADINGS[th.heading] ? th.heading : base.heading, density: DENSITIES.includes(th.density) ? th.density : base.density, preset: PRESETS[th.preset] ? th.preset : undefined},
+    theme: {accent: ACCENTS[th.accent] ? th.accent : base.accent, stat: ACCENTS[th.stat] ? th.stat : base.stat, paper: PAPERS[th.paper] ? th.paper : base.paper, heading: HEADINGS[th.heading] ? th.heading : base.heading, density: DENSITIES.includes(th.density) ? th.density : base.density, preset: PRESETS[th.preset] ? th.preset : undefined, ink: INKS[th.ink] ? th.ink : 'black', direction: DIRECTIONS[th.direction] ? th.direction : undefined},
     settings: {maxPages: Math.max(1, Math.min(rule.format === 'slide' ? 30 : 12, +((x.settings || {}).maxPages) || rule.maxPages)), allowMore: cat === 'one_pager' ? !!((x.settings || {}).allowMore) : ((x.settings || {}).allowMore !== false), logoCorner: ['right', 'left'].includes((x.settings || {}).logoCorner) ? x.settings.logoCorner : 'right'},
     sections: (Array.isArray(x.sections) ? x.sections : []).slice(0, 40).map(normalizeSection),
     sources,

@@ -5,6 +5,7 @@ import { TYPES, VARIANT_LABELS, ACCENTS, PAPERS, HEADINGS, PRESETS, CATEGORY_RUL
 import { layoutDoc, statNum } from './layout.js';
 import { checkDoc, blocking } from './qa.js';
 import { faceKey } from '../creative/type.js';
+import { pathD, DIRECTIONS, DIRECTION_THEMES, DEFAULT_DIRECTION } from './art.js';
 import { placeImage } from '../creative/place.js';
 import { buildKnowledge, syncSite, syncDue, KIND_LABEL, SITE } from './site.js';
 import { retrieve, interpret } from './knowledge.js';
@@ -103,7 +104,7 @@ export function createStudioUI(ui){
     return html`<g opacity=${e.opacity == null ? 1 : e.opacity}>${L.lines.map((ln, i) => {
       let x = e.x; const al = e.align || 'left'; if (al === 'center') x = e.x + (e.w - ln.w) / 2; else if (al === 'right') x = e.x + e.w - ln.w;
       const base = y0 + asc + i * lh; let cx = x;
-      return html`<text key=${i} y=${base} fontSize=${L.size} xmlSpace="preserve" letterSpacing=${e.letterSpacing || 0}>${ln.segs.map((sg, j) => { const run = L.runs[sg.ri] || {}; const fam = 'csf-' + faceKey(run.face || e.font, run.weight || e.weight); const xx = cx; cx += sg.w; return sg.space ? null : html`<tspan key=${j} x=${xx} fontFamily=${fam} fill=${run.color || e.color || '#000'}>${(e.upper ? sg.text.toUpperCase() : sg.text)}</tspan>`; })}</text>`;
+      return html`<text key=${i} y=${base} fontSize=${L.size} xmlSpace="preserve" letterSpacing=${e.letterSpacing || 0} ...${e.outline ? {stroke: e.outline.color, strokeWidth: e.outline.width * 2, paintOrder: 'stroke', strokeLinejoin: 'round'} : {}}>${ln.segs.map((sg, j) => { const run = L.runs[sg.ri] || {}; const fam = 'csf-' + faceKey(run.face || e.font, run.weight || e.weight); const xx = cx; cx += sg.w; return sg.space ? null : html`<tspan key=${j} x=${xx} fontFamily=${fam} fill=${run.color || e.color || '#000'}>${(e.upper ? sg.text.toUpperCase() : sg.text)}</tspan>`; })}</text>`;
     })}</g>`;
   }
   function slantPath(e){ return 'M' + e.x + ',' + (e.y + e.h * 0.24) + ' L' + (e.x + e.w) + ',' + e.y + ' L' + (e.x + e.w - Math.min(e.h * 0.9, e.w * 0.03 + e.h * 0.4)) + ',' + (e.y + e.h) + ' L' + e.x + ',' + (e.y + e.h) + ' Z'; }
@@ -119,6 +120,7 @@ export function createStudioUI(ui){
         if (e.type === 'text') { if (editing && editing.sec === e.sec && editing.field === e.field) return null; return html`<g ...${common}><rect x=${e.x} y=${e.y} width=${e.w} height=${Math.max(e.h || 0, 4)} fill="transparent" /><${TextEl} e=${e} ts=${ts} /></g>`; }
         if (e.type === 'rect' && e.role === 'placeholder') return html`<g ...${common}><rect x=${e.x} y=${e.y} width=${e.w} height=${e.h} fill=${e.fill || '#EEE'} stroke="#B9B2A6" strokeDasharray="5 4" /><text x=${e.x + e.w / 2} y=${e.y + e.h / 2 + 4} textAnchor="middle" fontSize=${Math.min(12, e.h / 3)} fill="#55525C" fontFamily="csf-lato-700">${e.placeholderText || 'Placeholder'}</text></g>`;
         if (e.type === 'rect') return e.slant ? html`<path ...${common} d=${slantPath(e)} fill=${e.fill} opacity=${e.opacity == null ? 1 : e.opacity} />` : html`<rect ...${common} x=${e.x} y=${e.y} width=${e.w} height=${e.h} rx=${e.radius || 0} fill=${e.fill || 'none'} stroke=${e.stroke || 'none'} strokeWidth=${e.strokeWidth || 0} opacity=${e.opacity == null ? 1 : e.opacity} />`;
+        if (e.type === 'path') return html`<path key=${e.id || i} d=${pathD(e.pts)} fill="none" stroke=${e.stroke} strokeWidth=${e.width || 1} strokeLinecap="round" strokeLinejoin="round" opacity=${e.opacity == null ? 1 : e.opacity} pointerEvents="none" aria-hidden="true" />`;
         if (e.type === 'ellipse') return html`<ellipse ...${common} cx=${e.x + e.w / 2} cy=${e.y + e.h / 2} rx=${e.w / 2} ry=${e.h / 2} fill=${e.fill || 'none'} />`;
         if (e.type === 'line') return html`<line key=${e.id || i} x1=${e.x1} y1=${e.y1} x2=${e.x2} y2=${e.y2} stroke=${e.color} strokeWidth=${e.width || 1} />`;
         if (e.type === 'image') {
@@ -182,6 +184,9 @@ export function createStudioUI(ui){
     const [cat, setCat] = useState(p.category || (['one_pager', 'impact_report', 'partnership_packet', 'slide_deck'].includes(srcCat) ? srcCat : ''));
     const [adv, setAdv] = useState(!!p.adapt);
     const [aud, setAud] = useState(''); const [pages, setPages] = useState(0); const [preset, setPreset] = useState('');
+    /* creative direction: optional, ABG Signature unless staff choose otherwise (remembered on this device) */
+    const [dir, setDirRaw] = useState(() => { try { const v = localStorage.getItem('abg-studio-direction'); return DIRECTIONS[v] ? v : DEFAULT_DIRECTION; } catch (e) { return DEFAULT_DIRECTION; } });
+    const setDir = v => { setDirRaw(v); try { localStorage.setItem('abg-studio-direction', v); } catch (e) {} };
     useEffect(() => { if (p.from && p.keep && src) nav('creative', {id: src.id}); }, [src && src.id]);
     const legacyCount = ((app.mat && app.mat.model && app.mat.model.families) || []).filter(f => f.status === 'active').length;
     const [refs, setRefs] = useState([]);
@@ -194,7 +199,7 @@ export function createStudioUI(ui){
       try {
         const guide = currentGuide(lib).guide; const brand = brandFor(lib);
         const AUDL = {schools: 'schools and teachers', individual_donors: 'individual donors', major_donors: 'major donors', foundations: 'foundations', corporate: 'corporate partners', community: 'community councils', artists: 'artists and volunteers', general: 'general audiences'};
-        const hint = {category: cat || undefined, audience: aud || undefined, audienceText: p.adapt && aud ? AUDL[aud] : undefined, period: p.brief && p.brief.period && typeof p.brief.period === 'object' ? p.brief.period : undefined, pages: pages || undefined, storyIds: p.brief && p.brief.storyIds};
+        const hint = {category: cat || undefined, audience: aud || undefined, audienceText: p.adapt && aud ? AUDL[aud] : undefined, period: p.brief && p.brief.period && typeof p.brief.period === 'object' ? p.brief.period : undefined, pages: pages || undefined, direction: dir, storyIds: p.brief && p.brief.storyIds};
         const loadImg = (await import('../creative/engine.js')).imageLoader(apiFor(app));
         const ctx = {caps, guide, site: site.kb, journalFor: b => journalFor(app, lib, b.period), media: site.media, brand, photoOk: src => loadImg(src),
           refsFor: async b => retrieveReferences({brief: Object.assign({focus: {programs: [], keywords: [], projects: []}}, b, {refs: refs.map(id => ({id, use: 'all'}))}), docs: lib.documents || [], api: (app.brand && app.brand.api) || {chunks: async () => []}, picks: refs.map(id => ({id, use: 'all'}))})};
@@ -225,6 +230,10 @@ export function createStudioUI(ui){
         <p className="muted">Describe what you need. The Studio works out the audience, purpose and format, finds what ABG knows about it, and designs an editable draft.</p>
         <textarea id="sd-request" className="textarea sd-request" rows="4" placeholder=${EXAMPLES[0]} value=${request} onChange=${e => setRequest(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) create(); }}></textarea>
         <div className="sd-chips" role="group" aria-label="Material type (optional)">${Object.entries(CAT_LABEL).map(([id, label]) => html`<button key=${id} type="button" className=${'chip' + (cat === id ? ' on' : '')} aria-pressed=${cat === id} onClick=${() => setCat(cat === id ? '' : id)}>${label}</button>`)}</div>
+        <div className="sd-dir" role="radiogroup" aria-label="Creative direction (optional)">
+          <span className="sd-dir-label">Look</span>
+          ${Object.entries(DIRECTIONS).map(([k, d]) => html`<button key=${k} type="button" role="radio" id=${'sd-dir-' + k} aria-checked=${dir === k} className=${'sd-dir-opt' + (dir === k ? ' on' : '')} title=${d.desc} onClick=${() => setDir(k)}>${d.label}</button>`)}
+        </div>
         <div className="sd-create-foot">
           <div className="sd-create-opts">
             <button type="button" className="link-btn small" id="sd-refs" onClick=${() => openSheet(close => html`<${CR.RefPickerSheet} picks=${refs.map(id => ({id, use: 'all'}))} onSave=${pk => { setRefs(pk.map(x => x.id)); close(); }} close=${close} />`)}><${Icon} name="link" size=${15} /> ${refs.length ? refs.length + ' reference' + (refs.length === 1 ? '' : 's') + ' chosen' : 'Optional reference materials'}</button>
@@ -235,7 +244,7 @@ export function createStudioUI(ui){
         ${adv ? html`<div className="sd-adv">
           <label className="small">Audience<select className="select select-sm" id="sd-aud" value=${aud} onChange=${e => setAud(e.target.value)}><option value="">${p.adapt ? 'Choose an audience' : 'Work it out from the request'}</option>${[['schools', 'Schools and teachers'], ['individual_donors', 'Individual donors'], ['major_donors', 'Major donors'], ['foundations', 'Foundations'], ['corporate', 'Corporate partners'], ['community', 'Community councils'], ['artists', 'Artists and volunteers'], ['general', 'General audiences']].map(([v, l]) => html`<option key=${v} value=${v}>${l}</option>`)}</select></label>
           <label className="small">Length<select className="select select-sm" id="sd-len" value=${pages} onChange=${e => setPages(+e.target.value)} disabled=${cat === 'one_pager'}><option value="0">Automatic</option>${[2, 3, 4, 6, 8, 10, 12].map(n => html`<option key=${n} value=${n}>${n} ${cat === 'slide_deck' ? 'slides' : 'pages'}</option>`)}</select></label>
-          <label className="small">Design<select className="select select-sm" id="sd-preset" value=${preset} onChange=${e => setPreset(e.target.value)}><option value="">Automatic (Impact Report typography)</option>${Object.entries(PRESETS).map(([k, v]) => html`<option key=${k} value=${k}>${v.label}</option>`)}</select></label>
+          <label className="small">Design<select className="select select-sm" id="sd-preset" value=${preset} onChange=${e => setPreset(e.target.value)}><option value="">Automatic (follows the look)</option>${Object.entries(PRESETS).map(([k, v]) => html`<option key=${k} value=${k}>${v.label}</option>`)}</select></label>
         </div>` : null}
         ${busy ? html`<div className="mt-busy" role="status" id="sd-busy"><span className="mt-spin" aria-hidden="true"></span><span>${busy}</span></div>` : null}
         ${err ? html`<p className="error">${err}</p>` : null}
@@ -582,10 +591,11 @@ export function createStudioUI(ui){
     const set = patch => { const nt = Object.assign({}, t, patch, {preset: undefined}); setT(nt); onTheme(Object.assign({}, patch, {preset: undefined})); };
     return html`<div className="view" style=${{gap: '14px'}}><${SheetHead} title="Colors and type" close=${close} />
       <p className="small muted">Everything here stays within the ABG brand: approved colors, the Impact Report typefaces and the official logo.</p>
+      <div><p className="eyebrow">Creative direction</p><div className="sd-dir sd-dir-sheet" role="radiogroup" aria-label="Creative direction">${Object.entries(DIRECTIONS).map(([k, d]) => html`<button key=${k} type="button" role="radio" id=${'sd-design-dir-' + k} aria-checked=${doc.theme.direction === k} className=${'sd-dir-opt' + (doc.theme.direction === k ? ' on' : '')} onClick=${() => { const th = Object.assign({}, DIRECTION_THEMES[k], {direction: k}); onTheme(th); setT(Object.assign({}, t, th)); }}><strong>${d.label}</strong><small>${d.desc}</small></button>`)}</div></div>
       <div><p className="eyebrow">Start from a design reference</p><div className="sd-presets">${Object.entries(PRESETS).map(([k, p]) => html`<button key=${k} type="button" className=${'sd-preset' + (doc.theme.preset === k ? ' on' : '')} onClick=${() => { onTheme({preset: k}); setT(Object.assign({}, t, p.theme, {preset: k})); }}><span className="sd-swatches">${[p.theme.accent, p.theme.stat].map(c => html`<i key=${c} style=${{background: ACCENTS[c][0]}}></i>`)}<i style=${{background: PAPERS[p.theme.paper], border: '1px solid #ddd'}}></i></span><strong>${p.label}</strong><small>${HEADINGS[p.theme.heading]}</small></button>`)}</div></div>
       <div><p className="eyebrow">Accent color</p><div className="sd-colors">${Object.entries(ACCENTS).map(([k, c]) => html`<button key=${k} type="button" className=${'sd-color' + (t.accent === k ? ' on' : '')} aria-label=${k} aria-pressed=${t.accent === k} style=${{background: c[0]}} onClick=${() => set({accent: k})}></button>`)}</div></div>
       <div><p className="eyebrow">Statistics color</p><div className="sd-colors">${Object.entries(ACCENTS).map(([k, c]) => html`<button key=${k} type="button" className=${'sd-color' + (t.stat === k ? ' on' : '')} aria-label=${k} style=${{background: c[0]}} onClick=${() => set({stat: k})}></button>`)}</div></div>
-      <label className="small">Paper<select className="select select-sm" value=${t.paper} onChange=${e => set({paper: e.target.value})}><option value="white">White</option><option value="cream">Warm cream</option></select></label>
+      <label className="small">Paper<select className="select select-sm" value=${t.paper} onChange=${e => set({paper: e.target.value})}><option value="white">White</option><option value="cream">Cream</option><option value="warm">Warm cream</option><option value="peach">Warm peach</option></select></label>
       <label className="small">Headings<select className="select select-sm" id="sd-heading" value=${t.heading} onChange=${e => set({heading: e.target.value})}>${Object.entries(HEADINGS).map(([k, l]) => html`<option key=${k} value=${k}>${l}</option>`)}</select></label>
       <label className="small">Spacing<select className="select select-sm" value=${t.density} onChange=${e => set({density: e.target.value})}><option value="airy">Airy</option><option value="balanced">Balanced</option><option value="compact">Compact</option><option value="tight">Tight</option></select></label>
       <div className="row-btns end"><button className="btn btn-primary" onClick=${close}>Done</button></div></div>`;

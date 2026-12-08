@@ -1,7 +1,8 @@
 /* Draws composed pages into a PDF with pdf-lib. Every element is placed in points from the top-left corner of the page.
  * Element types: rect, ellipse, line, image, text, qr. Text is laid out by the typesetter (type.js), and the result of
  * each layout is returned so the checks and the PowerPoint export use exactly the same line breaks. */
-import { rgb, pushGraphicsState, popGraphicsState, moveTo, lineTo, appendBezierCurve, closePath, clip, endPath } from 'pdf-lib';
+import { rgb, pushGraphicsState, popGraphicsState, moveTo, lineTo, appendBezierCurve, closePath, clip, endPath, setTextRenderingMode, TextRenderingMode, setLineWidth, setLineJoin, LineJoinStyle, setStrokingColor, LineCapStyle } from 'pdf-lib';
+import { pathD } from '../studio/art.js';
 import qrcode from 'qrcode-generator';
 import { safeText } from './type.js';
 
@@ -51,7 +52,11 @@ export async function renderPdf(pages, ts, loadImage, meta){
     if (p.bg) page.drawRectangle({x: 0, y: 0, width: p.w, height: p.h, color: hex(p.bg)});
     for (const e of p.els) {
       try {
-        if (e.type === 'rect' && e.slant) {
+        if (e.type === 'path') {
+          /* hand-drawn squiggle: a stroked Bézier path with round ends */
+          page.drawSvgPath(pathD(e.pts), {x: 0, y: H, borderColor: hex(e.stroke), borderWidth: e.width || 1, borderLineCap: LineCapStyle.Round, borderOpacity: e.opacity});
+          out.push({id: e.id, type: 'path'});
+        } else if (e.type === 'rect' && e.slant) {
           /* ABG's angled bar: square left end, rising top edge, slanted right end */
           page.drawSvgPath('M0,' + (e.h * 0.24) + ' L' + e.w + ',0 L' + (e.w - Math.min(e.h * 0.9, e.w * 0.03 + e.h * 0.4)) + ',' + e.h + ' L0,' + e.h + ' Z', {x: e.x, y: H - e.y, color: hex(e.fill), opacity: e.opacity});
         } else if (e.type === 'rect') {
@@ -93,6 +98,8 @@ export async function renderPdf(pages, ts, loadImage, meta){
               const run = L.runs[s.ri] || {};
               const f = ts.fontSync(run.face || e.font, run.weight || e.weight);
               if (run.mark && !s.space) page.drawRectangle({x: x - L.size * 0.08, y: H - base - L.size * 0.24, width: s.w + L.size * 0.16, height: L.size * 1.08, color: hex(run.mark)});
+              /* outlined lettering: the outline is drawn first at double width, then the fill on top (the outline sits outside the letters) */
+              if (e.outline && !s.space) { page.pushOperators(pushGraphicsState(), setTextRenderingMode(TextRenderingMode.Outline), setLineWidth(e.outline.width * 2), setLineJoin(LineJoinStyle.Round), setStrokingColor(hex(e.outline.color))); page.drawText(safeText(s.text), {x, y: H - base, size: L.size, font: f, color: hex(e.outline.color)}); page.pushOperators(popGraphicsState()); }
               if (!s.space) page.drawText(safeText(s.text), {x, y: H - base, size: L.size, font: f, color: hex(run.color || e.color || '#000000'), opacity: e.opacity});
               x += s.w;
             });

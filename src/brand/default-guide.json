@@ -1,677 +1,767 @@
 {
-  "version": 1,
-  "name": "ABG brand guide",
-  "summary": "Artistic, expressive, youthful, sophisticated and community-centered. Built from five reference sets supplied by Kyle Denman (ABG Deck, ABG x LAUSD Mural Deck, Bannerman funder packet, the Yulissa community storytelling deck and the Offering Sheet). Colors were measured from the vector artwork in those files.",
-  "colors": {
-    "core": [
-      {
-        "id": "turquoise",
-        "name": "Turquoise",
-        "hex": "#15D8AA",
-        "on": "#000000",
-        "use": "Art for Social Change, the logo palette, highlights in quotes"
-      },
-      {
-        "id": "pink",
-        "name": "Bright pink",
-        "hex": "#F05DE7",
-        "on": "#000000",
-        "use": "One Child at a Time, hearts, warm emphasis"
-      },
-      {
-        "id": "blue",
-        "name": "Sky blue",
-        "hex": "#3AAFDF",
-        "on": "#000000",
-        "use": "Expanding the Creative Economy, headings in the ABG Deck"
-      },
-      {
-        "id": "orange",
-        "name": "Warm orange",
-        "hex": "#F5A239",
-        "on": "#000000",
-        "use": "Statistics, calls to action, brushstrokes"
-      },
-      {
-        "id": "purple",
-        "name": "Purple",
-        "hex": "#A74A9B",
-        "on": "#FFFFFF",
-        "use": "Poetic arts, overlays, deep accents"
-      },
-      {
-        "id": "black",
-        "name": "Black",
-        "hex": "#000000",
-        "on": "#FFFFFF",
-        "use": "Logo lettering and display type"
-      },
-      {
-        "id": "white",
-        "name": "White",
-        "hex": "#FFFFFF",
-        "on": "#000000",
-        "use": "Backgrounds, type on photos and dark overlays"
-      }
-    ],
-    "editorial": [
-      {
-        "id": "mint",
-        "name": "Muted mint",
-        "hex": "#A5D1C7",
-        "on": "#3B2A3A",
-        "use": "LAUSD portfolio backgrounds"
-      },
-      {
-        "id": "cream",
-        "name": "Warm cream",
-        "hex": "#FFFCE8",
-        "on": "#945C8D",
-        "use": "LAUSD content pages, quiet backgrounds"
-      },
-      {
-        "id": "plum",
-        "name": "Muted purple",
-        "hex": "#945C8D",
-        "on": "#FFFCE8",
-        "use": "LAUSD headlines and labels"
-      }
-    ],
-    "support": [
-      {
-        "id": "ink",
-        "name": "Ink",
-        "hex": "#1C1A22",
-        "on": "#FFFFFF",
-        "use": "Body text (softer than pure black)"
-      },
-      {
-        "id": "lightblue",
-        "name": "Light blue",
-        "hex": "#A3D7F0",
-        "on": "#000000",
-        "use": "Soft panels (Yulissa deck)"
-      },
-      {
-        "id": "lilac",
-        "name": "Lilac",
-        "hex": "#CFA9CA",
-        "on": "#000000",
-        "use": "Soft panels (Yulissa deck)"
-      },
-      {
-        "id": "mintsoft",
-        "name": "Soft mint panel",
-        "hex": "#E3F8F1",
-        "on": "#000000",
-        "use": "Offering Sheet information panels"
-      },
-      {
-        "id": "pinksoft",
-        "name": "Soft pink panel",
-        "hex": "#FBE3F8",
-        "on": "#000000",
-        "use": "Offering Sheet information panels"
-      },
-      {
-        "id": "bluesoft",
-        "name": "Soft blue panel",
-        "hex": "#E1F2FA",
-        "on": "#000000",
-        "use": "Offering Sheet information panels"
-      },
-      {
-        "id": "orangesoft",
-        "name": "Soft orange panel",
-        "hex": "#FDF0DC",
-        "on": "#000000",
-        "use": "Offering Sheet information panels"
-      },
-      {
-        "id": "purplesoft",
-        "name": "Soft purple panel",
-        "hex": "#F0E1EE",
-        "on": "#000000",
-        "use": "Offering Sheet information panels"
-      }
-    ],
-    "rules": [
-      "Body text needs a contrast ratio of at least 4.5:1 with its background; large headlines at least 3:1.",
-      "Turquoise, pink, sky blue and orange are light: put black or ink text on them, never white.",
-      "White text belongs on purple, muted purple, black, or photos under a translucent overlay of at least 55%.",
-      "Use one or two core colors per piece plus white or cream. All five at once only for discipline labels and icon rows.",
-      "The bright core colors fail as text on white (orange 2.1:1, sky blue 2.5:1). For colored words on white or cream use the darker text versions; keep the bright versions for shapes, icons, panels and large numbers in a ring.",
-      "The LAUSD deck's cream text on mint is 1.6:1 and hard to read. On mint, set text in dark plum ink (#3B2A3A) or muted purple (#945C8D) for large headlines."
-    ],
-    "textOnLight": [
-      {
-        "id": "turquoise",
-        "hex": "#0A7F64",
-        "note": "Turquoise for text on white or cream (4.8:1)"
-      },
-      {
-        "id": "blue",
-        "hex": "#1A76A3",
-        "note": "Sky blue for text on white or cream (4.9:1)"
-      },
-      {
-        "id": "orange",
-        "hex": "#9A5708",
-        "note": "Orange for text on white or cream (5.4:1)"
-      },
-      {
-        "id": "pink",
-        "hex": "#B02BA6",
-        "note": "Pink for text on white or cream (5.4:1)"
-      },
-      {
-        "id": "purple",
-        "hex": "#A74A9B",
-        "note": "Purple already passes on white (5.1:1)"
-      }
-    ]
-  },
-  "type": {
-    "faces": [
-      {
-        "id": "lilita",
-        "family": "Lilita One",
-        "file": "lilita-one-400",
-        "role": "Display headlines for Colorful and Promotional, and story headlines",
-        "replaces": "Gagalin (used in the ABG Deck and Offering Sheet; its license for embedding in generated files isn't confirmed)",
-        "license": "SIL Open Font License"
-      },
-      {
-        "id": "anton",
-        "family": "Anton",
-        "file": "anton-400",
-        "role": "Oversized condensed headlines for Editorial and Professional",
-        "replaces": "Same font as the LAUSD deck",
-        "license": "SIL Open Font License"
-      },
-      {
-        "id": "outfit",
-        "family": "Outfit",
-        "weights": [
-          300,
-          400,
-          600
-        ],
-        "file": "outfit",
-        "role": "Editorial body text and labels",
-        "replaces": "Agrandir (commercial license required; Outfit has a similar geometric shape)",
-        "license": "SIL Open Font License"
-      },
-      {
-        "id": "poppins",
-        "family": "Poppins",
-        "weights": [
-          400,
-          600,
-          700
-        ],
-        "file": "poppins",
-        "role": "Quotes and captions for Human-Centered Storytelling; promotional body",
-        "replaces": "Same font as the Yulissa deck and Offering Sheet",
-        "license": "SIL Open Font License"
-      },
-      {
-        "id": "lato",
-        "family": "Lato",
-        "weights": [
-          400,
-          700
-        ],
-        "file": "lato",
-        "role": "Long-form body text for Donor and Impact Reporting",
-        "replaces": "Lato (LAUSD deck) and Calibri / Century Gothic (Bannerman, ABG Deck)",
-        "license": "SIL Open Font License"
-      },
-      {
-        "id": "bitter",
-        "family": "Bitter",
-        "weights": [
-          600,
-          700
-        ],
-        "file": "bitter",
-        "role": "Section headings for Donor and Impact Reporting",
-        "replaces": "American Typewriter Bold (Bannerman and ABG Deck; commercial)",
-        "license": "SIL Open Font License"
-      }
-    ],
-    "rules": [
-      "Capitals only for short headlines and labels, never for body text (the ABG Deck's all-caps mission paragraph is hard to read).",
-      "No drop shadows behind text. The Yulissa deck's colored shadow becomes a highlight color on two to four key words instead.",
-      "Print body text at least 9.5 pt; captions at least 8 pt. Social graphics: body at least 28 px on a 1080 px canvas.",
-      "Left-align body text. Center only short quotes and headlines."
-    ]
-  },
-  "voice": {
-    "mission": "Arts Bridging the Gap (ABG) uplifts the voices, experiences, and self-expression of youth from under-resourced communities through healing arts programs. Through our work, youth develop interpersonal skills and growth mindsets that enable them to be their best selves in our community.",
-    "taglines": [
-      "Every child deserves to experience the empowerment of the arts.",
-      "Art changes everything.",
-      "One child at a time."
-    ],
-    "values": [
-      {
-        "id": "social-change",
-        "title": "Art for Social Change",
-        "icon": "icon-art-for-social-change",
-        "text": "ABG strives to uplift the voices of a community by engaging with relevant people (youth, families, and trusted adults) while upholding cultural values and giving a platform for their experiences and identities to shine."
-      },
-      {
-        "id": "one-child",
-        "title": "One Child at a Time",
-        "icon": "icon-one-child-at-a-time",
-        "text": "With a trauma-informed approach, ABG's team of artists ensure that all young people's social-emotional needs are met while fostering valuable relationships and holding spaces where they can create without judgment."
-      },
-      {
-        "id": "creative-economy",
-        "title": "Expanding the Creative Economy",
-        "icon": "icon-expanding-creative-economy",
-        "text": "Through key partnerships and relationships, ABG is dedicated to creating new opportunities for BIPOC artists and artists from marginalized communities to add their intrinsic value to the Los Angeles art scene."
-      }
-    ],
-    "themes": [
-      "youth empowerment",
-      "creative expression",
-      "belonging",
-      "community connection",
-      "individual growth",
-      "agency",
-      "arts accessibility",
-      "arts and wellness",
-      "social change",
-      "expanding opportunities for artists"
-    ],
-    "principles": [
-      "Don't tell their story for them. Let young people speak in their own words; use approved quotes word for word.",
-      "Young people are creators, contributors and changemakers, never passive recipients of help.",
-      "Show the work: real murals, real performances, real people (only with consent).",
-      "Specific beats general: a named program, place or project instead of nonprofit clichés.",
-      "Move from access to agency: create opportunities, deepen impact, share what was learned (the Yulissa deck's framework)."
-    ],
-    "avoid": [
-      "at-risk youth",
-      "underprivileged",
-      "less fortunate",
-      "save",
-      "rescue",
-      "broken",
-      "poor kids",
-      "help these kids",
-      "give them a voice",
-      "voiceless",
-      "troubled youth",
-      "inner-city",
-      "transformative journey",
-      "change lives forever",
-      "make a difference today"
-    ],
-    "prefer": [
-      "young people",
-      "young artists",
-      "youth from under-resourced communities",
-      "creates",
-      "leads",
-      "co-designs",
-      "shares",
-      "belonging",
-      "agency"
-    ]
-  },
-  "contact": {
-    "website": "https://www.artsbridgingthegap.org",
-    "websiteLabel": "www.artsbridgingthegap.org",
-    "email": "info@artsbridgingthegap.org",
-    "instagram": "@artsbridgegap",
-    "documentaryUrl": "https://www.youtube.com/watch?v=LNljNeC2M88",
-    "donateUrl": "https://qrco.de/bfx3mQ",
-    "notes": "Decoded from the two QR codes on the Offering Sheet. The donate link is a short link from a QR-code service: confirm where it goes, or replace it with ABG's own donation page."
-  },
-  "disciplines": [
-    {
-      "id": "visual",
-      "label": "Visual Arts",
-      "icon": "icon-visual-arts",
-      "labelAsset": "label-visual-arts",
-      "color": "#FF98B4"
-    },
-    {
-      "id": "performing",
-      "label": "Performing Arts",
-      "icon": "icon-performing-arts",
-      "labelAsset": "label-performing-arts",
-      "color": "#F6B27A"
-    },
-    {
-      "id": "rhythmic",
-      "label": "Rhythmic Arts",
-      "icon": "icon-rhythmic-arts",
-      "labelAsset": "label-rhythmic-arts",
-      "color": "#F5DD39"
-    },
-    {
-      "id": "musical",
-      "label": "Musical Arts",
-      "icon": "icon-musical-arts",
-      "labelAsset": "label-musical-arts",
-      "color": "#B7ED7A"
-    },
-    {
-      "id": "gardening",
-      "label": "Gardening Arts",
-      "icon": "icon-gardening-arts",
-      "labelAsset": "label-gardening-arts",
-      "color": "#7EC89E"
-    },
-    {
-      "id": "culinary",
-      "label": "Culinary Arts",
-      "icon": "icon-culinary-arts",
-      "labelAsset": "label-culinary-arts",
-      "color": "#7CD1CA"
-    },
-    {
-      "id": "poetic",
-      "label": "Poetic Arts",
-      "icon": "icon-poetic-arts",
-      "labelAsset": "label-poetic-arts",
-      "color": "#97D3E6"
-    },
-    {
-      "id": "cinematic",
-      "label": "Cinematic Arts",
-      "icon": "icon-cinematic-arts",
-      "labelAsset": "label-cinematic-arts",
-      "color": "#AD95FD"
-    },
-    {
-      "id": "textile",
-      "label": "Textile Arts",
-      "icon": "icon-textile-arts",
-      "labelAsset": "label-textile-arts",
-      "color": "#EFB1E7"
-    },
-    {
-      "id": "digital",
-      "label": "Immersive Technology & Digital Arts",
-      "icon": "icon-digital-arts",
-      "labelAsset": "label-digital-arts",
-      "color": "#B6B6B6"
-    }
+ "version": 2,
+ "name": "ABG brand guide",
+ "summary": "Artistic, expressive, youthful, sophisticated and community-centered. Built from five reference sets supplied by Kyle Denman (ABG Deck, ABG x LAUSD Mural Deck, Bannerman funder packet, the Yulissa community storytelling deck and the Offering Sheet). Colors were measured from the vector artwork in those files.",
+ "colors": {
+  "core": [
+   {
+    "id": "turquoise",
+    "name": "Turquoise",
+    "hex": "#15D8AA",
+    "on": "#000000",
+    "use": "Art for Social Change, the logo palette, highlights in quotes"
+   },
+   {
+    "id": "pink",
+    "name": "Bright pink",
+    "hex": "#F05DE7",
+    "on": "#000000",
+    "use": "One Child at a Time, hearts, warm emphasis"
+   },
+   {
+    "id": "blue",
+    "name": "Sky blue",
+    "hex": "#3AAFDF",
+    "on": "#000000",
+    "use": "Expanding the Creative Economy, headings in the ABG Deck"
+   },
+   {
+    "id": "orange",
+    "name": "Warm orange",
+    "hex": "#F5A239",
+    "on": "#000000",
+    "use": "Statistics, calls to action, brushstrokes"
+   },
+   {
+    "id": "purple",
+    "name": "Purple",
+    "hex": "#A74A9B",
+    "on": "#FFFFFF",
+    "use": "Poetic arts, overlays, deep accents"
+   },
+   {
+    "id": "black",
+    "name": "Black",
+    "hex": "#000000",
+    "on": "#FFFFFF",
+    "use": "Logo lettering and display type"
+   },
+   {
+    "id": "white",
+    "name": "White",
+    "hex": "#FFFFFF",
+    "on": "#000000",
+    "use": "Backgrounds, type on photos and dark overlays"
+   }
   ],
-  "directions": {
-    "editorial": {
-      "name": "Editorial and Professional",
-      "inspiredBy": "ABG x LAUSD Mural Deck",
-      "bestFor": [
-        "partnership proposals",
-        "project portfolios",
-        "professional presentations",
-        "annual reports"
-      ],
-      "palette": {
-        "bg": "#A5D1C7",
-        "surface": "#FFFCE8",
-        "accent": "#945C8D",
-        "text": "#3B2A3A",
-        "muted": "#6E5A6C",
-        "onAccent": "#FFFCE8"
-      },
-      "fonts": {
-        "headline": "anton",
-        "body": "outfit",
-        "bodyWeight": 400,
-        "label": "outfit",
-        "labelWeight": 600,
-        "quote": "outfit"
-      },
-      "traits": [
-        "Oversized condensed headlines, often running large and tight",
-        "Muted mint, cream and muted purple only",
-        "Asymmetric layouts: big artwork photo on one side, information column on the other",
-        "Consistent project facts block (artist, year, size, materials, location)",
-        "Thin rules, small running header with year and organization name",
-        "Generous empty space; no decorative clutter"
-      ],
-      "decor": [
-        "arrow-lavender-left"
-      ],
-      "photo": "Large rectangular artwork photography, no frames or rounded corners"
-    },
-    "story": {
-      "name": "Human-Centered Storytelling",
-      "inspiredBy": "Yulissa community storytelling deck",
-      "bestFor": [
-        "youth impact stories",
-        "artist spotlights",
-        "social media graphics",
-        "testimonial campaigns"
-      ],
-      "palette": {
-        "bg": "#1C1A22",
-        "surface": "#FFFFFF",
-        "accent": "#F5A239",
-        "text": "#FFFFFF",
-        "muted": "#E8E4EA",
-        "onAccent": "#000000"
-      },
-      "overlays": [
-        "#F5A239",
-        "#A74A9B",
-        "#15D8AA",
-        "#3AAFDF"
-      ],
-      "fonts": {
-        "headline": "poppins",
-        "headlineWeight": 700,
-        "body": "poppins",
-        "bodyWeight": 600,
-        "label": "poppins",
-        "labelWeight": 700,
-        "quote": "poppins"
-      },
-      "traits": [
-        "Full-bleed photograph with a translucent colored overlay panel",
-        "The participant's own words, large, with two to four words highlighted in a brand color",
-        "Circular or oval portrait (only with consent)",
-        "Short lowercase headlines (\"art changes everything\")",
-        "Name and age as the participant gave them",
-        "Never paraphrase or invent a quote"
-      ],
-      "decor": [
-        "winged-heart-2",
-        "winged-heart-3",
-        "winged-heart-4",
-        "palette-shape-white"
-      ],
-      "photo": "Full-bleed photography; portraits in circles or ovals"
-    },
-    "promo": {
-      "name": "Colorful and Promotional",
-      "inspiredBy": "ABG Offering Sheet",
-      "bestFor": [
-        "flyers",
-        "program advertisements",
-        "community outreach",
-        "informational handouts"
-      ],
-      "palette": {
-        "bg": "#FFFFFF",
-        "surface": "#E3F8F1",
-        "accent": "#F05DE7",
-        "text": "#1C1A22",
-        "muted": "#4A4752",
-        "onAccent": "#000000",
-        "accentText": "#B02BA6"
-      },
-      "panels": [
-        "#E3F8F1",
-        "#FBE3F8",
-        "#E1F2FA",
-        "#FDF0DC",
-        "#F0E1EE"
-      ],
-      "fonts": {
-        "headline": "lilita",
-        "body": "poppins",
-        "bodyWeight": 400,
-        "label": "lilita",
-        "quote": "poppins",
-        "quoteWeight": 600
-      },
-      "traits": [
-        "Rounded information panels in soft brand tints",
-        "Photos in thick colored rounded frames",
-        "Decorative brushstrokes and winged hearts at the edges, never over text",
-        "Creative discipline icons and colored discipline labels",
-        "A big impact statistic in an orange ring",
-        "Clear contact block with QR code and a call to action"
-      ],
-      "decor": [
-        "brushstroke-orange",
-        "brushstroke-teal",
-        "winged-heart-1",
-        "winged-heart-2"
-      ],
-      "photo": "Rounded rectangles or circles with a 3 to 6 pt colored frame"
-    },
-    "donor": {
-      "name": "Donor and Impact Reporting",
-      "inspiredBy": "Arts Bridging the Gap Bannerman packet",
-      "bestFor": [
-        "donor updates",
-        "fundraising materials",
-        "impact reports",
-        "foundation communications"
-      ],
-      "palette": {
-        "bg": "#FFFFFF",
-        "surface": "#F7F5EF",
-        "accent": "#3AAFDF",
-        "text": "#1C1A22",
-        "muted": "#55525C",
-        "onAccent": "#000000",
-        "stat": "#F5A239",
-        "accentText": "#1A76A3",
-        "statText": "#9A5708"
-      },
-      "fonts": {
-        "headline": "bitter",
-        "headlineWeight": 700,
-        "body": "lato",
-        "bodyWeight": 400,
-        "label": "lato",
-        "labelWeight": 700,
-        "quote": "lato"
-      },
-      "traits": [
-        "Credible and calm: white page, one accent color per section",
-        "Mission and story up front, then verified numbers with their source and period",
-        "Statistics as large numbers with short labels",
-        "Testimonials set apart in color with full attribution",
-        "Programs and partners named specifically",
-        "Source notes in small type at the foot of the page"
-      ],
-      "decor": [
-        "brushstroke-teal",
-        "brushstroke-orange"
-      ],
-      "photo": "Rectangular photos with a thin rule; one hero image per page"
-    }
+  "editorial": [
+   {
+    "id": "mint",
+    "name": "Muted mint",
+    "hex": "#A5D1C7",
+    "on": "#3B2A3A",
+    "use": "LAUSD portfolio backgrounds"
+   },
+   {
+    "id": "cream",
+    "name": "Warm cream",
+    "hex": "#FFFCE8",
+    "on": "#945C8D",
+    "use": "LAUSD content pages, quiet backgrounds"
+   },
+   {
+    "id": "plum",
+    "name": "Muted purple",
+    "hex": "#945C8D",
+    "on": "#FFFCE8",
+    "use": "LAUSD headlines and labels"
+   }
+  ],
+  "support": [
+   {
+    "id": "ink",
+    "name": "Ink",
+    "hex": "#1C1A22",
+    "on": "#FFFFFF",
+    "use": "Body text (softer than pure black)"
+   },
+   {
+    "id": "lightblue",
+    "name": "Light blue",
+    "hex": "#A3D7F0",
+    "on": "#000000",
+    "use": "Soft panels (Yulissa deck)"
+   },
+   {
+    "id": "lilac",
+    "name": "Lilac",
+    "hex": "#CFA9CA",
+    "on": "#000000",
+    "use": "Soft panels (Yulissa deck)"
+   },
+   {
+    "id": "mintsoft",
+    "name": "Soft mint panel",
+    "hex": "#E3F8F1",
+    "on": "#000000",
+    "use": "Offering Sheet information panels"
+   },
+   {
+    "id": "pinksoft",
+    "name": "Soft pink panel",
+    "hex": "#FBE3F8",
+    "on": "#000000",
+    "use": "Offering Sheet information panels"
+   },
+   {
+    "id": "bluesoft",
+    "name": "Soft blue panel",
+    "hex": "#E1F2FA",
+    "on": "#000000",
+    "use": "Offering Sheet information panels"
+   },
+   {
+    "id": "orangesoft",
+    "name": "Soft orange panel",
+    "hex": "#FDF0DC",
+    "on": "#000000",
+    "use": "Offering Sheet information panels"
+   },
+   {
+    "id": "purplesoft",
+    "name": "Soft purple panel",
+    "hex": "#F0E1EE",
+    "on": "#000000",
+    "use": "Offering Sheet information panels"
+   }
+  ],
+  "rules": [
+   "Body text needs a contrast ratio of at least 4.5:1 with its background; large headlines at least 3:1.",
+   "Turquoise, pink, sky blue and orange are light: put black or ink text on them, never white.",
+   "White text belongs on purple, muted purple, black, or photos under a translucent overlay of at least 55%.",
+   "Use one or two core colors per piece plus white or cream. All five at once only for discipline labels and icon rows.",
+   "The bright core colors fail as text on white (orange 2.1:1, sky blue 2.5:1). For colored words on white or cream use the darker text versions; keep the bright versions for shapes, icons, panels and large numbers in a ring.",
+   "The LAUSD deck's cream text on mint is 1.6:1 and hard to read. On mint, set text in dark plum ink (#3B2A3A) or muted purple (#945C8D) for large headlines."
+  ],
+  "textOnLight": [
+   {
+    "id": "turquoise",
+    "hex": "#0A7F64",
+    "note": "Turquoise for text on white or cream (4.8:1)"
+   },
+   {
+    "id": "blue",
+    "hex": "#1A76A3",
+    "note": "Sky blue for text on white or cream (4.9:1)"
+   },
+   {
+    "id": "orange",
+    "hex": "#9A5708",
+    "note": "Orange for text on white or cream (5.4:1)"
+   },
+   {
+    "id": "pink",
+    "hex": "#B02BA6",
+    "note": "Pink for text on white or cream (5.4:1)"
+   },
+   {
+    "id": "purple",
+    "hex": "#A74A9B",
+    "note": "Purple already passes on white (5.1:1)"
+   }
+  ],
+  "campaign": [
+   {
+    "id": "peach",
+    "name": "Warm peach",
+    "hex": "#F3D8BB",
+    "on": "#422174",
+    "use": "Campaign backgrounds (Giving Tuesday)"
+   },
+   {
+    "id": "grape",
+    "name": "Deep purple",
+    "hex": "#422174",
+    "on": "#F3D8BB",
+    "use": "Headlines, body text and outlines on campaign pages"
+   },
+   {
+    "id": "mint",
+    "name": "Mint green",
+    "hex": "#83CFAD",
+    "on": "#422174",
+    "use": "Outlined headline fill, accents, panels"
+   },
+   {
+    "id": "sky",
+    "name": "Sky blue",
+    "hex": "#49BFEA",
+    "on": "#422174",
+    "use": "Squiggles and painted underlines"
+   },
+   {
+    "id": "rose",
+    "name": "Playful pink",
+    "hex": "#EC94C6",
+    "on": "#422174",
+    "use": "Squiggles and accents"
+   },
+   {
+    "id": "mauve",
+    "name": "Muted mauve",
+    "hex": "#C398A6",
+    "on": "#422174",
+    "use": "Squiggles and quiet accents"
+   }
+  ]
+ },
+ "type": {
+  "faces": [
+   {
+    "id": "lilita",
+    "family": "Lilita One",
+    "file": "lilita-one-400",
+    "role": "Display headlines for Colorful and Promotional, and story headlines",
+    "replaces": "Gagalin (used in the ABG Deck and Offering Sheet; its license for embedding in generated files isn't confirmed)",
+    "license": "SIL Open Font License"
+   },
+   {
+    "id": "anton",
+    "family": "Anton",
+    "file": "anton-400",
+    "role": "Oversized condensed headlines for Editorial and Professional",
+    "replaces": "Same font as the LAUSD deck",
+    "license": "SIL Open Font License"
+   },
+   {
+    "id": "outfit",
+    "family": "Outfit",
+    "weights": [
+     300,
+     400,
+     600
+    ],
+    "file": "outfit",
+    "role": "Editorial body text and labels",
+    "replaces": "Agrandir (commercial license required; Outfit has a similar geometric shape)",
+    "license": "SIL Open Font License"
+   },
+   {
+    "id": "poppins",
+    "family": "Poppins",
+    "weights": [
+     400,
+     600,
+     700
+    ],
+    "file": "poppins",
+    "role": "Quotes and captions for Human-Centered Storytelling; promotional body",
+    "replaces": "Same font as the Yulissa deck and Offering Sheet",
+    "license": "SIL Open Font License"
+   },
+   {
+    "id": "lato",
+    "family": "Lato",
+    "weights": [
+     400,
+     700
+    ],
+    "file": "lato",
+    "role": "Long-form body text for Donor and Impact Reporting",
+    "replaces": "Lato (LAUSD deck) and Calibri / Century Gothic (Bannerman, ABG Deck)",
+    "license": "SIL Open Font License"
+   },
+   {
+    "id": "bitter",
+    "family": "Bitter",
+    "weights": [
+     600,
+     700
+    ],
+    "file": "bitter",
+    "role": "Section headings for Donor and Impact Reporting",
+    "replaces": "American Typewriter Bold (Bannerman and ABG Deck; commercial)",
+    "license": "SIL Open Font License"
+   }
+  ],
+  "rules": [
+   "Capitals only for short headlines and labels, never for body text (the ABG Deck's all-caps mission paragraph is hard to read).",
+   "No drop shadows behind text. The Yulissa deck's colored shadow becomes a highlight color on two to four key words instead.",
+   "Print body text at least 9.5 pt; captions at least 8 pt. Social graphics: body at least 28 px on a 1080 px canvas.",
+   "Left-align body text. Center only short quotes and headlines."
+  ]
+ },
+ "voice": {
+  "mission": "Arts Bridging the Gap (ABG) uplifts the voices, experiences, and self-expression of youth from under-resourced communities through healing arts programs. Through our work, youth develop interpersonal skills and growth mindsets that enable them to be their best selves in our community.",
+  "taglines": [
+   "Every child deserves to experience the empowerment of the arts.",
+   "Art changes everything.",
+   "One child at a time."
+  ],
+  "values": [
+   {
+    "id": "social-change",
+    "title": "Art for Social Change",
+    "icon": "icon-art-for-social-change",
+    "text": "ABG strives to uplift the voices of a community by engaging with relevant people (youth, families, and trusted adults) while upholding cultural values and giving a platform for their experiences and identities to shine."
+   },
+   {
+    "id": "one-child",
+    "title": "One Child at a Time",
+    "icon": "icon-one-child-at-a-time",
+    "text": "With a trauma-informed approach, ABG's team of artists ensure that all young people's social-emotional needs are met while fostering valuable relationships and holding spaces where they can create without judgment."
+   },
+   {
+    "id": "creative-economy",
+    "title": "Expanding the Creative Economy",
+    "icon": "icon-expanding-creative-economy",
+    "text": "Through key partnerships and relationships, ABG is dedicated to creating new opportunities for BIPOC artists and artists from marginalized communities to add their intrinsic value to the Los Angeles art scene."
+   }
+  ],
+  "themes": [
+   "youth empowerment",
+   "creative expression",
+   "belonging",
+   "community connection",
+   "individual growth",
+   "agency",
+   "arts accessibility",
+   "arts and wellness",
+   "social change",
+   "expanding opportunities for artists"
+  ],
+  "principles": [
+   "Don't tell their story for them. Let young people speak in their own words; use approved quotes word for word.",
+   "Young people are creators, contributors and changemakers, never passive recipients of help.",
+   "Show the work: real murals, real performances, real people (only with consent).",
+   "Specific beats general: a named program, place or project instead of nonprofit clichés.",
+   "Move from access to agency: create opportunities, deepen impact, share what was learned (the Yulissa deck's framework)."
+  ],
+  "avoid": [
+   "at-risk youth",
+   "underprivileged",
+   "less fortunate",
+   "save",
+   "rescue",
+   "broken",
+   "poor kids",
+   "help these kids",
+   "give them a voice",
+   "voiceless",
+   "troubled youth",
+   "inner-city",
+   "transformative journey",
+   "change lives forever",
+   "make a difference today"
+  ],
+  "prefer": [
+   "young people",
+   "young artists",
+   "youth from under-resourced communities",
+   "creates",
+   "leads",
+   "co-designs",
+   "shares",
+   "belonging",
+   "agency"
+  ]
+ },
+ "contact": {
+  "website": "https://www.artsbridgingthegap.org",
+  "websiteLabel": "www.artsbridgingthegap.org",
+  "email": "info@artsbridgingthegap.org",
+  "instagram": "@artsbridgegap",
+  "documentaryUrl": "https://www.youtube.com/watch?v=LNljNeC2M88",
+  "donateUrl": "https://qrco.de/bfx3mQ",
+  "notes": "Decoded from the two QR codes on the Offering Sheet. The donate link is a short link from a QR-code service: confirm where it goes, or replace it with ABG's own donation page."
+ },
+ "disciplines": [
+  {
+   "id": "visual",
+   "label": "Visual Arts",
+   "icon": "icon-visual-arts",
+   "labelAsset": "label-visual-arts",
+   "color": "#FF98B4"
   },
-  "preferences": {
-    "donor_summary": {
-      "direction": "donor",
-      "format": "letter",
-      "references": [
-        "bannerman",
-        "deck"
-      ]
-    },
-    "impact_report": {
-      "direction": "donor",
-      "format": "letter",
-      "references": [
-        "bannerman"
-      ]
-    },
-    "fundraising": {
-      "direction": "donor",
-      "format": "letter",
-      "references": [
-        "bannerman",
-        "offering"
-      ]
-    },
-    "flyer": {
-      "direction": "promo",
-      "format": "letter",
-      "references": [
-        "offering"
-      ]
-    },
-    "social_post": {
-      "direction": "story",
-      "format": "square",
-      "references": [
-        "yulissa"
-      ]
-    },
-    "carousel": {
-      "direction": "story",
-      "format": "square",
-      "references": [
-        "yulissa"
-      ]
-    },
-    "spotlight": {
-      "direction": "story",
-      "format": "portrait45",
-      "references": [
-        "yulissa"
-      ]
-    },
-    "testimonial": {
-      "direction": "story",
-      "format": "square",
-      "references": [
-        "yulissa"
-      ]
-    },
-    "portfolio": {
-      "direction": "editorial",
-      "format": "slide",
-      "references": [
-        "lausd"
-      ]
-    },
-    "proposal": {
-      "direction": "editorial",
-      "format": "letter",
-      "references": [
-        "lausd",
-        "bannerman"
-      ]
-    },
-    "presentation": {
-      "direction": "editorial",
-      "format": "slide",
-      "references": [
-        "lausd",
-        "deck"
-      ]
-    },
-    "overview": {
-      "direction": "promo",
-      "format": "letter",
-      "references": [
-        "offering",
-        "deck"
-      ]
-    }
+  {
+   "id": "performing",
+   "label": "Performing Arts",
+   "icon": "icon-performing-arts",
+   "labelAsset": "label-performing-arts",
+   "color": "#F6B27A"
+  },
+  {
+   "id": "rhythmic",
+   "label": "Rhythmic Arts",
+   "icon": "icon-rhythmic-arts",
+   "labelAsset": "label-rhythmic-arts",
+   "color": "#F5DD39"
+  },
+  {
+   "id": "musical",
+   "label": "Musical Arts",
+   "icon": "icon-musical-arts",
+   "labelAsset": "label-musical-arts",
+   "color": "#B7ED7A"
+  },
+  {
+   "id": "gardening",
+   "label": "Gardening Arts",
+   "icon": "icon-gardening-arts",
+   "labelAsset": "label-gardening-arts",
+   "color": "#7EC89E"
+  },
+  {
+   "id": "culinary",
+   "label": "Culinary Arts",
+   "icon": "icon-culinary-arts",
+   "labelAsset": "label-culinary-arts",
+   "color": "#7CD1CA"
+  },
+  {
+   "id": "poetic",
+   "label": "Poetic Arts",
+   "icon": "icon-poetic-arts",
+   "labelAsset": "label-poetic-arts",
+   "color": "#97D3E6"
+  },
+  {
+   "id": "cinematic",
+   "label": "Cinematic Arts",
+   "icon": "icon-cinematic-arts",
+   "labelAsset": "label-cinematic-arts",
+   "color": "#AD95FD"
+  },
+  {
+   "id": "textile",
+   "label": "Textile Arts",
+   "icon": "icon-textile-arts",
+   "labelAsset": "label-textile-arts",
+   "color": "#EFB1E7"
+  },
+  {
+   "id": "digital",
+   "label": "Immersive Technology & Digital Arts",
+   "icon": "icon-digital-arts",
+   "labelAsset": "label-digital-arts",
+   "color": "#B6B6B6"
   }
+ ],
+ "directions": {
+  "editorial": {
+   "name": "Editorial and Professional",
+   "inspiredBy": "ABG x LAUSD Mural Deck",
+   "bestFor": [
+    "partnership proposals",
+    "project portfolios",
+    "professional presentations",
+    "annual reports"
+   ],
+   "palette": {
+    "bg": "#A5D1C7",
+    "surface": "#FFFCE8",
+    "accent": "#945C8D",
+    "text": "#3B2A3A",
+    "muted": "#6E5A6C",
+    "onAccent": "#FFFCE8"
+   },
+   "fonts": {
+    "headline": "anton",
+    "body": "outfit",
+    "bodyWeight": 400,
+    "label": "outfit",
+    "labelWeight": 600,
+    "quote": "outfit"
+   },
+   "traits": [
+    "Oversized condensed headlines, often running large and tight",
+    "Muted mint, cream and muted purple only",
+    "Asymmetric layouts: big artwork photo on one side, information column on the other",
+    "Consistent project facts block (artist, year, size, materials, location)",
+    "Thin rules, small running header with year and organization name",
+    "Generous empty space; no decorative clutter"
+   ],
+   "decor": [
+    "arrow-lavender-left"
+   ],
+   "photo": "Large rectangular artwork photography, no frames or rounded corners"
+  },
+  "story": {
+   "name": "Human-Centered Storytelling",
+   "inspiredBy": "Yulissa community storytelling deck",
+   "bestFor": [
+    "youth impact stories",
+    "artist spotlights",
+    "social media graphics",
+    "testimonial campaigns"
+   ],
+   "palette": {
+    "bg": "#1C1A22",
+    "surface": "#FFFFFF",
+    "accent": "#F5A239",
+    "text": "#FFFFFF",
+    "muted": "#E8E4EA",
+    "onAccent": "#000000"
+   },
+   "overlays": [
+    "#F5A239",
+    "#A74A9B",
+    "#15D8AA",
+    "#3AAFDF"
+   ],
+   "fonts": {
+    "headline": "poppins",
+    "headlineWeight": 700,
+    "body": "poppins",
+    "bodyWeight": 600,
+    "label": "poppins",
+    "labelWeight": 700,
+    "quote": "poppins"
+   },
+   "traits": [
+    "Full-bleed photograph with a translucent colored overlay panel",
+    "The participant's own words, large, with two to four words highlighted in a brand color",
+    "Circular or oval portrait (only with consent)",
+    "Short lowercase headlines (\"art changes everything\")",
+    "Name and age as the participant gave them",
+    "Never paraphrase or invent a quote"
+   ],
+   "decor": [
+    "winged-heart-2",
+    "winged-heart-3",
+    "winged-heart-4",
+    "palette-shape-white"
+   ],
+   "photo": "Full-bleed photography; portraits in circles or ovals"
+  },
+  "promo": {
+   "name": "Colorful and Promotional",
+   "inspiredBy": "ABG Offering Sheet",
+   "bestFor": [
+    "flyers",
+    "program advertisements",
+    "community outreach",
+    "informational handouts"
+   ],
+   "palette": {
+    "bg": "#FFFFFF",
+    "surface": "#E3F8F1",
+    "accent": "#F05DE7",
+    "text": "#1C1A22",
+    "muted": "#4A4752",
+    "onAccent": "#000000",
+    "accentText": "#B02BA6"
+   },
+   "panels": [
+    "#E3F8F1",
+    "#FBE3F8",
+    "#E1F2FA",
+    "#FDF0DC",
+    "#F0E1EE"
+   ],
+   "fonts": {
+    "headline": "lilita",
+    "body": "poppins",
+    "bodyWeight": 400,
+    "label": "lilita",
+    "quote": "poppins",
+    "quoteWeight": 600
+   },
+   "traits": [
+    "Rounded information panels in soft brand tints",
+    "Photos in thick colored rounded frames",
+    "Decorative brushstrokes and winged hearts at the edges, never over text",
+    "Creative discipline icons and colored discipline labels",
+    "A big impact statistic in an orange ring",
+    "Clear contact block with QR code and a call to action"
+   ],
+   "decor": [
+    "brushstroke-orange",
+    "brushstroke-teal",
+    "winged-heart-1",
+    "winged-heart-2"
+   ],
+   "photo": "Rounded rectangles or circles with a 3 to 6 pt colored frame"
+  },
+  "donor": {
+   "name": "Donor and Impact Reporting",
+   "inspiredBy": "Arts Bridging the Gap Bannerman packet",
+   "bestFor": [
+    "donor updates",
+    "fundraising materials",
+    "impact reports",
+    "foundation communications"
+   ],
+   "palette": {
+    "bg": "#FFFFFF",
+    "surface": "#F7F5EF",
+    "accent": "#3AAFDF",
+    "text": "#1C1A22",
+    "muted": "#55525C",
+    "onAccent": "#000000",
+    "stat": "#F5A239",
+    "accentText": "#1A76A3",
+    "statText": "#9A5708"
+   },
+   "fonts": {
+    "headline": "bitter",
+    "headlineWeight": 700,
+    "body": "lato",
+    "bodyWeight": 400,
+    "label": "lato",
+    "labelWeight": 700,
+    "quote": "lato"
+   },
+   "traits": [
+    "Credible and calm: white page, one accent color per section",
+    "Mission and story up front, then verified numbers with their source and period",
+    "Statistics as large numbers with short labels",
+    "Testimonials set apart in color with full attribution",
+    "Programs and partners named specifically",
+    "Source notes in small type at the foot of the page"
+   ],
+   "decor": [
+    "brushstroke-teal",
+    "brushstroke-orange"
+   ],
+   "photo": "Rectangular photos with a thin rule; one hero image per page"
+  },
+  "campaign": {
+   "name": "ABG Signature (campaign)",
+   "inspiredBy": "ABG Giving Tuesday campaign",
+   "bestFor": [
+    "one-pagers",
+    "fundraising appeals",
+    "slide deck covers",
+    "impact report chapter openings"
+   ],
+   "palette": {
+    "bg": "#F3D8BB",
+    "surface": "#FFF6EC",
+    "accent": "#83CFAD",
+    "text": "#422174",
+    "muted": "#5B4A73",
+    "onAccent": "#422174",
+    "accentText": "#422174"
+   },
+   "panels": [
+    "#E6F5EE",
+    "#E2F4FC",
+    "#FBE8F3",
+    "#F4EBEE"
+   ],
+   "fonts": {
+    "headline": "poppins",
+    "body": "lato",
+    "bodyWeight": 400,
+    "label": "poppins",
+    "quote": "poppins",
+    "quoteWeight": 600
+   },
+   "traits": [
+    "Warm peach or cream paper, never sterile white",
+    "Bold, short, emotional headlines in deep purple; occasional outlined lettering (mint fill, purple outline)",
+    "Hand-drawn squiggles in sky blue, pink, mint and mauve framing the page edges, never behind text",
+    "Photo strips of real programming, edge to edge",
+    "Large, simple impact figures and one short mission statement",
+    "The official ABG wordmark, unchanged"
+   ],
+   "intensity": {
+    "professional": "cream paper, purple type, mint accents, no motifs",
+    "signature": "peach paper, a few squiggles, painted underlines (default)",
+    "bold": "more squiggles, outlined headlines, campaign energy"
+   }
+  }
+ },
+ "preferences": {
+  "donor_summary": {
+   "direction": "donor",
+   "format": "letter",
+   "references": [
+    "bannerman",
+    "deck"
+   ]
+  },
+  "impact_report": {
+   "direction": "donor",
+   "format": "letter",
+   "references": [
+    "bannerman"
+   ]
+  },
+  "fundraising": {
+   "direction": "donor",
+   "format": "letter",
+   "references": [
+    "bannerman",
+    "offering"
+   ]
+  },
+  "flyer": {
+   "direction": "promo",
+   "format": "letter",
+   "references": [
+    "offering"
+   ]
+  },
+  "social_post": {
+   "direction": "story",
+   "format": "square",
+   "references": [
+    "yulissa"
+   ]
+  },
+  "carousel": {
+   "direction": "story",
+   "format": "square",
+   "references": [
+    "yulissa"
+   ]
+  },
+  "spotlight": {
+   "direction": "story",
+   "format": "portrait45",
+   "references": [
+    "yulissa"
+   ]
+  },
+  "testimonial": {
+   "direction": "story",
+   "format": "square",
+   "references": [
+    "yulissa"
+   ]
+  },
+  "portfolio": {
+   "direction": "editorial",
+   "format": "slide",
+   "references": [
+    "lausd"
+   ]
+  },
+  "proposal": {
+   "direction": "editorial",
+   "format": "letter",
+   "references": [
+    "lausd",
+    "bannerman"
+   ]
+  },
+  "presentation": {
+   "direction": "editorial",
+   "format": "slide",
+   "references": [
+    "lausd",
+    "deck"
+   ]
+  },
+  "overview": {
+   "direction": "promo",
+   "format": "letter",
+   "references": [
+    "offering",
+    "deck"
+   ]
+  }
+ }
 }
