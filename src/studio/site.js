@@ -30,9 +30,11 @@ export function parseRobots(text){
   const g = groups.find(x => x.agents.includes('abg-impact-hub')) || groups.find(x => x.agents.includes('*')) || {disallow: [], allow: []};
   return {disallow: g.disallow, allow: g.allow};
 }
+export function robotsMatch(pattern, path){ const anchored = pattern.endsWith('$'); const body = anchored ? pattern.slice(0, -1) : pattern; return new RegExp('^' + body.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + (anchored ? '$' : '')).test(path); }
 export function robotsAllows(robots, path){
   const r = robots || {disallow: []};
-  const hit = list => (list || []).filter(p => path.startsWith(p.replace(/\*.*$/, ''))).reduce((a, p) => Math.max(a, p.length), -1);
+  /* RFC 9309 patterns: "*" matches any characters and a final "$" anchors the end (a "*" is not "everything") */
+  const hit = list => (list || []).filter(p => robotsMatch(p, path)).reduce((a, p) => Math.max(a, p.length), -1);
   const d = hit(r.disallow), a = hit(r.allow);
   return d < 0 || a >= d;
 }

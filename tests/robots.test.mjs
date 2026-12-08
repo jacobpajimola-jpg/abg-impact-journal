@@ -10,3 +10,8 @@ const allowed = p => { const L = l => l.filter(x => m.robotsMatch(x, p)).reduce(
 let bad = 0;
 for (const [p, want] of [['/', true], ['/mission', true], ['/la-street-art-initiative', true], ['/account', false], ['/accounts', true], ['/config', false], ['/api/x', false], ['/api/ui-extensions/a', true], ['/blog?author=5', false], ['/page?format=json', false]]) { const got = allowed(p); if (got !== want) bad++; console.log(got === want ? 'PASS' : 'FAIL', p, got); }
 process.exit(bad ? 1 : 0);
+/* the browser side (src/studio/site.js) uses the same rules */
+const site = await import('../src/studio/site.js');
+const rr = site.parseRobots(txt); let bad2 = 0;
+for (const [p, want] of [['/', true], ['/mission', true], ['/account', false], ['/blog?author=5', false]]) { const got = site.robotsAllows(rr, p); if (got !== want) bad2++; console.log(got === want ? 'PASS' : 'FAIL', 'site.js', p); }
+if (bad2) process.exit(1);
