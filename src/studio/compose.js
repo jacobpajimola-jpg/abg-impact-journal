@@ -343,3 +343,27 @@ CURRENT DOCUMENT (with the ${unit} each section is on):
 ${JSON.stringify(compactDoc(doc, pageOf)).slice(0, 14000)}
 Reply with JSON only: {"summary": "<one sentence>", "ops": [ {"op":"set","section":"<id>","field":"<field or items.<itemId>.<field>>","value":"<shorter text>"}, {"op":"remove","section":"<id>"}, {"op":"break","section":"<id>","on":true|false} ]}`;
 }
+
+/* ---------- composing longer materials in two steps ----------
+   One reply can't hold a whole long document (Claude's replies have a length limit), and one long reply is slow.
+   So longer materials are planned first (every page: its purpose, its sections and its photos), then the pages are
+   written in small groups at the same time, each group seeing the whole plan so nothing is repeated. */
+export function planPrompt(r, guide){
+  const b = r.brief; const n = pagesFor(b); const slides = b.category === 'slide_deck'; const unit = slides ? 'slide' : 'page';
+  return composePrompt(r, guide).split('How to work:')[0] + `How to work: this step is ONLY the plan. Plan exactly ${n} ${unit}s. For each ${unit}: its purpose, the sections on it (type, variant, and in a few words what each says and which source ids it uses), and the approved photos it uses (each photo on one ${unit} only). ${slides ? 'One section per slide.' : 'Usually 2–4 sections per page, enough real content for the page.'} Start with a hero; end with a cta${b.category === 'partnership_packet' ? ' and a contact section' : ''}.
+
+Reply with JSON only:
+{"title": "<short working title>", "plan": [{"page": 1, "purpose": "...", "photos": ["I1"], "sections": [{"type": "hero", "variant": "...", "about": "...", "sources": ["W0"]}]}], "notes": ["<anything the request asked for that the sources don't support>"]}`;
+}
+export function pagesPrompt(r, guide, plan, pages){
+  const b = r.brief; const slides = b.category === 'slide_deck'; const unit = slides ? 'slide' : 'page';
+  return composePrompt(r, guide).split('How to work:')[0] + `THE PLAN for the whole ${b.category.replace('_', ' ')} (already decided; other ${unit}s are written separately, so don't repeat their content):
+${plan.map(p => `${unit} ${p.page}: ${p.purpose}. Sections: ${(p.sections || []).map(s => s.type + (s.variant ? ' (' + s.variant + ')' : '') + (s.about ? ': ' + s.about : '')).join('; ')}${(p.photos || []).length ? '. Photos: ' + p.photos.join(', ') : ''}`).join('\n')}
+
+Write ONLY ${unit}${pages.length === 1 ? '' : 's'} ${pages.join(', ')}, following the plan: the full fields of each planned section, written for this audience, with its source ids and only the photos planned for that ${unit}. Give each section its "page".
+
+Reply with JSON only:
+{"sections": [{"page": ${pages[0]}, "type": "...", "variant": "...", "fields": {...}, "sources": ["..."], "optional": false}]}`;
+}
+/* groups of pages written together: two letter pages or three slides per reply */
+export function pageGroups(n, slides){ const per = slides ? 3 : 2; const out = []; for (let i = 1; i <= n; i += per) out.push(Array.from({length: Math.min(per, n - i + 1)}, (_, k) => i + k)); return out; }

@@ -6,7 +6,7 @@ import { createTypesetter } from '../creative/type.js';
 import { layoutDoc, FACES_USED } from './layout.js';
 import { checkDoc } from './qa.js';
 import { interpret, interpretPrompt, mergeInterpretation, retrieve, allowedFrom } from './knowledge.js';
-import { composePrompt, fromProposal, fallbackDoc, buildDoc, condensePrompt, longestSections, checkOps, expandPrompt, fillerSections, shrinkPrompt } from './compose.js';
+import { composePrompt, fromProposal, fallbackDoc, buildDoc, condensePrompt, longestSections, checkOps, expandPrompt, fillerSections, shrinkPrompt, planPrompt, pagesPrompt, pageGroups, pagesFor } from './compose.js';
 import { fitPages, contentFor, targetOf, pageMap } from './pages.js';
 import { defaultPages } from './guides.js';
 import { applyOps } from './schema.js';
@@ -58,7 +58,11 @@ export async function generate(request, hint, ctx, onStep){
   step(ctx.caps && ctx.caps.sample ? 'Planning ' + (brief.category === 'one_pager' ? 'the page' : brief.pages + (brief.category === 'slide_deck' ? ' slides' : ' pages')) + ' and writing for ' + (brief.audienceText || 'this audience') + '…' : 'Assembling the content from ABG’s own words…');
   let proposal = null;
   if (ctx.caps && ctx.caps.sample) {
-    try { const raw = await ctx.caps.sample.json(composePrompt(r, ctx.guide)); proposal = fromProposal(raw, r, ctx.guide); if (proposal) proposal.ai = true; } catch (e) { proposal = null; }
+    const n = pagesFor(brief);
+    /* short materials in one reply; longer ones planned first, then written a few pages at a time, in parallel */
+    if (n <= 2) { try { const raw = await ctx.caps.sample.json(composePrompt(r, ctx.guide)); proposal = fromProposal(raw, r, ctx.guide); } catch (e) { proposal = null; } }
+    else { try { proposal = await composeInSteps(r, ctx, step); } catch (e) { proposal = null; } }
+    if (proposal) proposal.ai = true;
   }
   if (!proposal) proposal = fallbackDoc(r, ctx.guide);
   let doc = buildDoc(r, proposal, ctx.guide);
@@ -73,6 +77,20 @@ export async function generate(request, hint, ctx, onStep){
   return {doc: fit.doc, laid: fit.laid, checks, steps: fit.steps, notes, retrieval: r, brief, allowed: allowedFrom(r)};
 }
 
+/* plan, then write the pages in groups at the same time; a group that fails is retried once a page at a time */
+async function composeInSteps(r, ctx, step){
+  const sample = ctx.caps.sample; const b = r.brief; const n = pagesFor(b); const slides = b.category === 'slide_deck';
+  const planRaw = await sample.json(planPrompt(r, ctx.guide));
+  const plan = ((planRaw && planRaw.plan) || []).filter(p => p && +p.page >= 1).map(p => ({page: Math.round(+p.page), purpose: String(p.purpose || '').slice(0, 200), photos: (p.photos || []).map(String).slice(0, 6), sections: (p.sections || []).slice(0, 8)}));
+  if (plan.length < Math.min(n, 2)) throw new Error('no plan');
+  step('Writing ' + n + (slides ? ' slides' : ' pages') + ' from the plan…');
+  const groups = pageGroups(Math.max(n, plan.length), slides);
+  const write = pages => sample.json(pagesPrompt(r, ctx.guide, plan, pages)).then(x => (x && x.sections) || []);
+  const results = await Promise.all(groups.map(g => write(g).catch(async () => { const parts = await Promise.all(g.map(p => write([p]).catch(() => []))); return parts.flat(); })));
+  const sections = results.flat().map(s => Object.assign({}, s, {page: Math.round(+s.page) || 0})).sort((a, b2) => (a.page || 0) - (b2.page || 0));
+  if (!sections.length) throw new Error('no sections');
+  return fromProposal({title: planRaw.title, plan, sections, notes: planRaw.notes}, r, ctx.guide);
+}
 /* make the document exactly its page (slide) count: plan the breaks, add content when there is too little (Claude,
    else ABG's own sources), condense when there is too much, and count the rendered pages again after each step.
    Used after generation and after document-wide refinements. */
