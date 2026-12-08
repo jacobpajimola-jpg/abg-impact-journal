@@ -9,7 +9,7 @@ const r = m.rules(txt);
 const allowed = p => { const L = l => l.filter(x => m.robotsMatch(x, p)).reduce((a, x) => Math.max(a, x.length), -1); const d = L(r.disallow), a = L(r.allow); return d < 0 || a >= d; };
 let bad = 0;
 for (const [p, want] of [['/', true], ['/mission', true], ['/la-street-art-initiative', true], ['/account', false], ['/accounts', true], ['/config', false], ['/api/x', false], ['/api/ui-extensions/a', true], ['/blog?author=5', false], ['/page?format=json', false]]) { const got = allowed(p); if (got !== want) bad++; console.log(got === want ? 'PASS' : 'FAIL', p, got); }
-process.exit(bad ? 1 : 0);
+if (bad) process.exit(1);
 /* the browser side (src/studio/site.js) uses the same rules */
 const site = await import('../src/studio/site.js');
 const rr = site.parseRobots(txt); let bad2 = 0;
