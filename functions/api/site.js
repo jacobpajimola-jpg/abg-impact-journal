@@ -46,7 +46,10 @@ function rules(text){
     agentRun = false; if (cur && k === 'disallow' && v) cur.disallow.push(v); if (cur && k === 'allow' && v) cur.allow.push(v); });
   return groups.find(g => g.agents.includes('abg-impact-hub')) || groups.find(g => g.agents.includes('*')) || {disallow: [], allow: []};
 }
-const longest = (list, path) => list.filter(p => path.startsWith(p.replace(/\*.*$/, ''))).reduce((a, p) => Math.max(a, p.length), -1);
+/* robots.txt path patterns (RFC 9309): "*" matches any characters, a final "$" anchors the end. The longest matching
+   pattern decides. (Squarespace lists patterns like "/*?author=*": a "*" must not be read as "everything".) */
+const robotsMatch = (pattern, path) => { const anchored = pattern.endsWith('$'); const body = anchored ? pattern.slice(0, -1) : pattern; const re = new RegExp('^' + body.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + (anchored ? '$' : '')); return re.test(path); };
+const longest = (list, path) => list.filter(p => robotsMatch(p, path)).reduce((a, p) => Math.max(a, p.length), -1);
 async function allowedPath(path){
   if (!robotsCache || Date.now() - robotsCache.at > 3600e3) { const r = await getText(ORIGIN + '/robots.txt', 'text/plain'); robotsCache = {at: Date.now(), text: r.status === 200 ? r.text : '', rules: rules(r.status === 200 ? r.text : '')}; }
   const d = longest(robotsCache.rules.disallow, path), a = longest(robotsCache.rules.allow, path);
