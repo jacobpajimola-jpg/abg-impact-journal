@@ -2,6 +2,29 @@
 
 All notable changes to the ABG Impact Hub. Versions follow `src/version.js`.
 
+## 1.3.0 (December 2026)
+
+### Added
+- **Exact page and slide counts.** A requested length ("a five-page packet", "a ten-slide deck") is now a target, not a
+  ceiling. The composer plans the document page by page (each page with its own purpose), the Studio chooses the page
+  breaks from the measured layout, adds content from Claude or from ABG's own sources when there is too little, condenses
+  or leaves out the least essential sections when there is too much, and counts the rendered pages again before showing
+  the draft. Preview, saved document and exports share the same page breaks.
+- When no length is given, the Studio chooses one (one-pagers stay one page; reports and packets 4–6 pages; decks 8 slides).
+- **New generation instructions** for each material (purpose, readers, story, hierarchy, density, photography, page plan,
+  ABG identity and accuracy rules), and better reading of short, conversational requests.
+- **Length control** in the editor's Document panel; refinements like "shorten this to three pages", "expand into a
+  six-page packet" or "add another page about our partnerships" change the structure and hold the new count.
+- Refinement guidance for "more visually expressive", "less crowded", "like our Impact Report", "replace this photo" and
+  "more personal"; a creative direction change brings its whole look.
+- **Simpler export menu**: Edit in Canva, Download PowerPoint, Download PDF. Edit in Canva opens the new design directly in
+  a Canva tab, and an administrator can connect Canva from the same flow; the download is a fallback.
+
+### Fixed
+- A requested page count was only used as a maximum and the composer was always told "2–4 pages", so a five-page request
+  could come back as two pages.
+- Quality checks report a page count that differs from the request and pages that are mostly empty.
+
 ## 1.2.0 (December 2026)
 
 ### Added

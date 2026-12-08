@@ -37,7 +37,7 @@ export const ACCENTS = {blue: ['#3AAFDF', '#1A76A3', '#E4F2FA'], turquoise: ['#1
 export const PAPERS = {white: '#FFFFFF', cream: '#FFFCE8', warm: '#FFF6EC', peach: '#F3D8BB'};
 export const INKS = {black: '#1C1A22', grape: '#422174'};
 export { DIRECTIONS, DIRECTION_THEMES, DEFAULT_DIRECTION } from './art.js';
-import { DIRECTIONS } from './art.js';
+import { DIRECTIONS, DIRECTION_THEMES as DTHEMES } from './art.js';
 export const HEADINGS = {bitter: 'Bitter (Impact Report)', anton: 'Anton (Editorial)', poppins: 'Poppins (ABG campaign)'};
 export const DENSITIES = ['airy', 'balanced', 'compact', 'tight'];
 export const TONES = ['plain', 'tint', 'accent', 'dark'];
@@ -123,7 +123,8 @@ export function normalizeDoc(d){
     title: str(x.title, 200) || rule.label,
     audience: str(x.audience, 200), audienceId: str(x.audienceId, 40), purpose: str(x.purpose, 400), tone: str(x.tone, 120), request: str(x.request, 2000),
     theme: {accent: ACCENTS[th.accent] ? th.accent : base.accent, stat: ACCENTS[th.stat] ? th.stat : base.stat, paper: PAPERS[th.paper] ? th.paper : base.paper, heading: HEADINGS[th.heading] ? th.heading : base.heading, density: DENSITIES.includes(th.density) ? th.density : base.density, preset: PRESETS[th.preset] ? th.preset : undefined, ink: INKS[th.ink] ? th.ink : 'black', direction: DIRECTIONS[th.direction] ? th.direction : undefined},
-    settings: {maxPages: Math.max(1, Math.min(rule.format === 'slide' ? 30 : 12, +((x.settings || {}).maxPages) || rule.maxPages)), allowMore: cat === 'one_pager' ? !!((x.settings || {}).allowMore) : ((x.settings || {}).allowMore !== false), logoCorner: ['right', 'left'].includes((x.settings || {}).logoCorner) ? x.settings.logoCorner : 'right'},
+    /* pages: the exact page (or slide) count staff asked for, 0 when the Studio decides; maxPages is the limit */
+    settings: {pages: cat === 'one_pager' ? 1 : Math.max(0, Math.min(rule.format === 'slide' ? 30 : 12, Math.round(+((x.settings || {}).pages) || 0))), maxPages: Math.max(1, Math.min(rule.format === 'slide' ? 30 : 12, +((x.settings || {}).maxPages) || rule.maxPages)), allowMore: cat === 'one_pager' ? !!((x.settings || {}).allowMore) : ((x.settings || {}).allowMore !== false), logoCorner: ['right', 'left'].includes((x.settings || {}).logoCorner) ? x.settings.logoCorner : 'right'},
     sections: (Array.isArray(x.sections) ? x.sections : []).slice(0, 40).map(normalizeSection),
     sources,
     meta: Object.assign({}, x.meta || {}),
@@ -159,7 +160,7 @@ export function setField(sec, path, value){
 /* op: {op:'set', section, field, value} | {op:'items', section, field?, items} | {op:'add', after, section}
  *     {op:'remove', section} | {op:'move', section, to} | {op:'duplicate', section} | {op:'variant', section, variant}
  *     {op:'style', section, style} | {op:'theme', theme} | {op:'settings', settings} | {op:'title', value}
- *     {op:'sources', section, sources} | {op:'source', source}
+ *     {op:'sources', section, sources} | {op:'source', source} | {op:'break', section, on} | {op:'pages', count}
  * opts.scope: a section id; the AI may then change only that section. opts.protect: don't overwrite staff edits.
  * opts.by: 'user' marks changed fields as edited by staff. */
 export function applyOps(doc0, ops, opts){
@@ -250,7 +251,9 @@ export function applyOps(doc0, ops, opts){
         if (o.scope) { reject(op, 'the theme is document-wide'); break; }
         const before = clone(doc.theme);
         const preset = op.theme && PRESETS[op.theme.preset] ? PRESETS[op.theme.preset].theme : {};
-        doc.theme = normalizeDoc({theme: Object.assign({}, doc.theme, preset, op.theme || {})}).theme;
+        /* a creative direction brings its whole look (paper, type, colors), unless the op sets those too */
+        const look = op.theme && op.theme.direction && DTHEMES[op.theme.direction] && !op.theme.preset ? Object.assign({}, DTHEMES[op.theme.direction], {preset: undefined}) : {};
+        doc.theme = normalizeDoc({theme: Object.assign({}, doc.theme, look, preset, op.theme || {})}).theme;
         changes.push({op: 'theme', before, after: doc.theme, label: 'Design: ' + (op.theme && PRESETS[op.theme.preset] ? PRESETS[op.theme.preset].label : 'colors and type')});
         break;
       }
@@ -259,6 +262,24 @@ export function applyOps(doc0, ops, opts){
         const before = clone(doc.settings);
         doc.settings = normalizeDoc({category: doc.category, settings: Object.assign({}, doc.settings, op.settings || {})}).settings;
         changes.push({op: 'settings', before, after: doc.settings, label: 'Page settings'});
+        break;
+      }
+      case 'break': {
+        /* start this section on a new page (or not) */
+        if (!sec) { reject(op, 'unknown section'); break; }
+        if (o.scope) { reject(op, 'page structure is document-wide'); break; }
+        const before = sec.pageBreak; sec.pageBreak = !!op.on;
+        if (before !== sec.pageBreak) changes.push({op: 'break', section: sec.id, before, after: sec.pageBreak, label: (sec.pageBreak ? 'New page at ' : 'No page break before ') + label(sec)});
+        break;
+      }
+      case 'pages': {
+        /* the document's page (slide) count */
+        if (o.scope) { reject(op, 'the page count is document-wide'); break; }
+        if (doc.category === 'one_pager') { reject(op, 'a one-pager stays one page'); break; }
+        const n = Math.max(1, Math.min(doc.format === 'slide' ? 30 : 12, Math.round(+op.count || 0)));
+        if (!n) { reject(op, 'no page count'); break; }
+        const before = clone(doc.settings); doc.settings.pages = n; doc.settings.maxPages = n;
+        changes.push({op: 'pages', before, after: clone(doc.settings), label: (doc.format === 'slide' ? 'Slides: ' : 'Pages: ') + n});
         break;
       }
       case 'title': { const before = doc.title; doc.title = str(op.value, 200) || doc.title; changes.push({op: 'title', before, after: doc.title, label: 'Title'}); break; }
@@ -297,6 +318,6 @@ export function summarizeDoc(doc){
   return doc.sections.map(s => TYPES[s.type].label + (s.fields.title ? ': ' + s.fields.title : '')).join(' · ');
 }
 /* a compact copy for prompts: ids, types, variants and text (no image bytes) */
-export function compactDoc(doc){
-  return {category: doc.category, title: doc.title, audience: doc.audience, theme: doc.theme, sections: doc.sections.map(s => ({id: s.id, type: s.type, variant: s.variant, sources: s.sources, edited: Object.keys(s.edited || {}), fields: Object.fromEntries(Object.entries(s.fields).map(([k, v]) => [k, k === 'photo' ? (v && v.alt ? '[photo: ' + v.alt + ']' : '[photo]') : k === 'photos' ? '[' + v.length + ' photos]' : v]))}))};
+export function compactDoc(doc, pageOf){
+  return {category: doc.category, title: doc.title, audience: doc.audience, theme: doc.theme, pages: doc.settings.pages || null, sections: doc.sections.map(s => ({id: s.id, type: s.type, variant: s.variant, page: pageOf && pageOf[s.id] ? pageOf[s.id] : undefined, pageBreak: s.pageBreak || undefined, sources: s.sources, edited: Object.keys(s.edited || {}), fields: Object.fromEntries(Object.entries(s.fields).map(([k, v]) => [k, k === 'photo' ? (v && v.alt ? '[photo: ' + v.alt + ']' : '[photo]') : k === 'photos' ? '[' + v.length + ' photos]' : v]))}))};
 }

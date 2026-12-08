@@ -631,8 +631,9 @@ function run(doc, ts, brand, state){
 }
 /* grow photos and spacing so a page uses its space well (never past each block's maximum) */
 function distribute(doc, ts, brand, state, res){
-  const max = doc.settings.maxPages;
-  const target = doc.category === 'one_pager' ? [0] : res.pages.map((p, i) => i).filter(i => i < res.pages.length - 1 || doc.format === 'slide');
+  const max = pageLimit(doc);
+  const planned = !!doc.settings.pages;
+  const target = doc.category === 'one_pager' ? [0] : res.pages.map((p, i) => i).filter(i => i < res.pages.length - 1 || doc.format === 'slide' || planned);
   const flex = Object.assign({}, state.flex || {});
   let changed = false;
   target.forEach(i => {
@@ -654,24 +655,39 @@ function distribute(doc, ts, brand, state, res){
   return r2;
 }
 /* spread remaining space between sections on a one-pager, within the loose spacing limit */
-function spread(res){
-  const p = res.pages[0]; if (!p || p.secs.length < 2) return;
+function spread(res, pi){
+  const p = res.pages[pi || 0]; if (!p || p.secs.length < 2) return;
   const last = p.secs[p.secs.length - 1]; const free = res.BOTTOM - (last.y + last.h);
   if (free < 8) return;
   const per = Math.min(free / (p.secs.length - 1), res.ctx.gap * 0.9);
   const offsets = new Map(); p.secs.forEach((s, i) => { offsets.set(s.sec + ':' + s.part, i * per); });
   p.els.forEach(e => { if (!e.sec) return; const k = e.sec + ':' + (e.part || 0); const o = offsets.get(e.sec + ':0'); if (!o) return; if (e.type === 'line') { e.y1 += o; e.y2 += o; } else { e.y += o; if (e.type === 'path') e.pts = e.pts.map((n, i) => i % 2 ? n + o : n); } });
   p.secs.forEach(s => { s.y += offsets.get(s.sec + ':' + s.part) || 0; });
-  res.boxes.filter(b => b.page === 0).forEach(b => { b.y += offsets.get(b.sec + ':' + b.part) || 0; });
+  res.boxes.filter(b => b.page === (pi || 0)).forEach(b => { b.y += offsets.get(b.sec + ':' + b.part) || 0; });
 }
 
+/* the page limit: the exact count staff asked for, else the document's maximum */
+export function pageLimit(doc){ return doc.category === 'one_pager' ? (doc.settings.allowMore ? doc.settings.maxPages : 1) : (doc.settings.pages || doc.settings.maxPages); }
+/* every section measured on its own at full width (for page planning): height, splittable parts, and the room a page offers */
+export function measureSections(doc, ts, brand){
+  const ctx = makeCtx(doc, ts, brand, {density: doc.theme.density, variants: {}, hidden: [], flex: {}});
+  const H = ctx.fmt.h;
+  const secs = doc.sections.map((sec, idx) => {
+    const b = buildSection(ctx, sec, {first: idx === 0, index: idx});
+    const gap = sec.style.spacing === 'tight' ? ctx.gap * 0.55 : sec.style.spacing === 'loose' ? ctx.gap * 1.5 : ctx.gap;
+    return {id: sec.id, type: sec.type, h: b.h, gap, bleedTop: !!b.bleedTop, parts: (b.parts || []).map(x => x.h), partGap: b.partGap || 0};
+  });
+  if (ctx.slide) return {slide: true, secs, room: (H - 70) - 64};
+  const TOP = ctx.M, BOTTOM = H - 46, LOGO_H = 34;
+  return {slide: false, secs, room: BOTTOM - TOP, firstRoom: BOTTOM - (TOP + LOGO_H + 6), heroRoom: BOTTOM - (TOP - 6), bleedRoom: BOTTOM};
+}
 /* ---------- the public entry point ---------- */
 /* layoutDoc(doc, ts, brand, {auto}) → {pages, boxes, fixes, overflow, fill, steps}
  * auto: try the automatic corrections when the document is over its page limit. Sections whose layout staff
  * chose by hand (edited.__variant) keep it. */
 export function layoutDoc(doc, ts, brand, opts){
   const o = opts || {};
-  const max = doc.settings.maxPages; const limited = doc.category === 'one_pager' ? !doc.settings.allowMore : false;
+  const max = pageLimit(doc); const limited = doc.category === 'one_pager' ? !doc.settings.allowMore : false;
   const steps = []; const fixes = [];
   let state = {density: doc.theme.density, variants: {}, hidden: [], flex: {}};
   let res = run(doc, ts, brand, state);
@@ -741,6 +757,8 @@ export function layoutDoc(doc, ts, brand, opts){
   const fixedDoc = applyFixes(doc, fixes);
   res = distribute(fixedDoc, ts, brand, state, res); state = res.state || state;
   if (doc.category === 'one_pager' && res.pages.length === 1) spread(res);
+  /* planned pages: the sections of a page that still has room share it, so a page never ends in a large empty block */
+  else if (doc.format !== 'slide' && doc.settings.pages) res.pages.forEach((p, i) => { if (fillOf(res, i) < 0.92) spread(res, i); });
   decorate(res.ctx, res);
   const overflow = res.pages.length > max ? {pages: res.pages.length, max, excess: Math.round(excessOf(res, max)), canAddPages: !limited, options: limited ? ['condense', 'convert'] : ['condense', 'more_pages']} : null;
   const fill = res.pages.map((p, i) => fillOf(res, i));

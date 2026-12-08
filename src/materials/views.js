@@ -163,8 +163,8 @@ export function createMaterialsUI(ui){
       ${item('refresh', 'Regenerate', () => nav('materials', {tab: 'studio', from: x.id}))}
       ${r.cat && x.composition && x.composition.doc ? html`<div className="mt-menu-sep" role="separator"></div>
         ${item('share', 'Edit in Canva', () => nav('creative', {id: x.id, export: 'canva'}), false, 'menu-canva')}
-        ${item('present', 'Download Editable PowerPoint (.pptx)', () => nav('creative', {id: x.id, export: 'pptx'}), false, 'menu-pptx')}
-        ${item('file', 'Download Editable PDF (.pdf)', () => nav('creative', {id: x.id, export: 'pdf'}), false, 'menu-pdf')}
+        ${item('present', 'Download PowerPoint', () => nav('creative', {id: x.id, export: 'pptx'}), false, 'menu-pptx')}
+        ${item('file', 'Download PDF', () => nav('creative', {id: x.id, export: 'pdf'}), false, 'menu-pdf')}
         <div className="mt-menu-sep" role="separator"></div>` : html`${pdf ? item('download', 'Download PDF', () => get(pdf)) : null}${pptx ? item('download', 'Download PowerPoint', () => get(pptx)) : null}`}
       ${png ? item('image', 'Download PNG', () => get(png)) : null}
       ${item('archive', 'Archive', () => setStatus('archived', 'Archived.'), !(x.status === 'approved' ? isAdmin : mine) || x.status === 'archived')}
@@ -199,7 +199,7 @@ export function createMaterialsUI(ui){
     const setStatus = async (status, msg) => { try { await mat.api.update('mat_materials', x.id, {status}); await mat.reload(); showToast(msg); } catch (e) { showToast(e.message); } };
     /* a generated PowerPoint is already native and editable: send that file to Canva */
     const pptxFile = files.find(f => f.kind === 'pptx');
-    const toCanva = () => { if (!pptxFile || !EX) return; openSheet(close => html`<${EX.CanvaSheet} close=${close} title=${asStr(x.title) || 'ABG material'} fileName=${String(pptxFile.name || 'abg-material').replace(/\.pptx$/i, '')}
+    const toCanva = () => { if (!pptxFile || !EX) return; const win = EX.openCanvaTab(); openSheet(close => html`<${EX.CanvaSheet} close=${close} win=${win} title=${asStr(x.title) || 'ABG material'} fileName=${String(pptxFile.name || 'abg-material').replace(/\.pptx$/i, '')}
       warn=${x.status === 'approved' ? '' : 'This material isn’t approved yet, so it is not for external use.'} getPptx=${() => mat.api.materialFile(pptxFile.path)}
       onImported=${async () => { try { await mat.api.log('exported', x.id, {canva: true, files: [pptxFile.name]}); } catch (e) {} }} />`); };
     return {locked, mine, files, dl, duplicate, regenerate, updateTemplate, edit, setStatus, pptxFile, toCanva};

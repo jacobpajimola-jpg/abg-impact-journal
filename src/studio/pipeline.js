@@ -6,7 +6,9 @@ import { createTypesetter } from '../creative/type.js';
 import { layoutDoc, FACES_USED } from './layout.js';
 import { checkDoc } from './qa.js';
 import { interpret, interpretPrompt, mergeInterpretation, retrieve, allowedFrom } from './knowledge.js';
-import { composePrompt, fromProposal, fallbackDoc, buildDoc, condensePrompt, longestSections, checkOps } from './compose.js';
+import { composePrompt, fromProposal, fallbackDoc, buildDoc, condensePrompt, longestSections, checkOps, expandPrompt, fillerSections, shrinkPrompt } from './compose.js';
+import { fitPages, contentFor, targetOf, pageMap } from './pages.js';
+import { defaultPages } from './guides.js';
 import { applyOps } from './schema.js';
 import { numbersIn } from './qa.js';
 
@@ -41,16 +43,19 @@ export async function generate(request, hint, ctx, onStep){
   if (hint && hint.category) { brief.category = hint.category; if (brief.category === 'one_pager') brief.pages = 1; }
   /* creative direction: what staff chose, or ABG Signature */
   brief.direction = hint && hint.direction ? hint.direction : 'signature';
-  if (hint && hint.pages && brief.category !== 'one_pager') brief.pages = hint.pages;
+  if (hint && hint.pages && brief.category !== 'one_pager') { brief.pages = hint.pages; brief.pagesExplicit = true; }
+  if (brief.category === 'one_pager') { brief.pages = 1; brief.pagesExplicit = false; }
   if (hint && hint.storyIds && hint.storyIds.length) brief.wantsStories = true;
   step('Finding what ABG knows about this: website, Impact Journal, references and brand…');
   let refs = null; try { refs = ctx.refsFor ? await ctx.refsFor(brief) : null; } catch (e) { refs = null; }
   const j0 = ctx.journalFor ? ctx.journalFor(brief) : ctx.journal;
   const journal = j0 ? Object.assign({}, j0, hint && hint.storyIds ? {stories: (j0.stories || []).filter(s => hint.storyIds.includes(s.id)).concat((j0.stories || []).filter(s => !hint.storyIds.includes(s.id)))} : {}) : null;
   const r = retrieve({brief, site: ctx.site, journal, refs, guide: ctx.guide, media: ctx.media});
+  /* no length in the request: the Studio chooses one that suits the material and what ABG has to say */
+  if (!brief.pages) brief.pages = defaultPages(brief.category, r);
   /* only photos that actually load are offered (a missing file is replaced now, not reported later) */
   if (ctx.photoOk && r.photos.length) { const okList = await Promise.all(r.photos.map(p => Promise.race([ctx.photoOk(p.src).then(() => true, () => false), new Promise(res => setTimeout(() => res(false), 8000))]))); r.photos = r.photos.filter((p, i) => okList[i]); }
-  step(ctx.caps && ctx.caps.sample ? 'Planning the content and writing for ' + (brief.audienceText || 'this audience') + '…' : 'Assembling the content from ABG’s own words…');
+  step(ctx.caps && ctx.caps.sample ? 'Planning ' + (brief.category === 'one_pager' ? 'the page' : brief.pages + (brief.category === 'slide_deck' ? ' slides' : ' pages')) + ' and writing for ' + (brief.audienceText || 'this audience') + '…' : 'Assembling the content from ABG’s own words…');
   let proposal = null;
   if (ctx.caps && ctx.caps.sample) {
     try { const raw = await ctx.caps.sample.json(composePrompt(r, ctx.guide)); proposal = fromProposal(raw, r, ctx.guide); if (proposal) proposal.ai = true; } catch (e) { proposal = null; }
@@ -60,20 +65,74 @@ export async function generate(request, hint, ctx, onStep){
   doc.meta.composedBy = proposal.ai ? 'claude' : 'rules';
   step('Composing the layout and measuring every line…');
   const ts = await measurer();
-  const ai = !!(ctx.caps && ctx.caps.sample);
-  let out = settle(doc, ts, ctx.brand, {trim: !ai});
-  /* still too long: condense the wordiest sections without changing facts, then lay out again */
-  if (out.laid.overflow && ctx.caps && ctx.caps.sample) {
-    step('Condensing wording to fit, without changing any facts…');
-    try {
-      const raw = await ctx.caps.sample.json(condensePrompt(out.doc, longestSections(out.doc, 3)));
-      const c = checkOps(raw, out.doc, null, r);
-      if (c.changes.length) { const o2 = settle(c.doc, ts, ctx.brand); if (!o2.laid.overflow || o2.laid.overflow.excess < out.laid.overflow.excess) { out = o2; out.steps = (out.steps || []).concat(['Condensed wording']); } }
-    } catch (e) {}
-    if (out.laid.overflow) { const o3 = settle(out.doc, ts, ctx.brand, {trim: true}); if (!o3.laid.overflow || o3.laid.overflow.excess < out.laid.overflow.excess) out = o3; }
-  }
+  const fit = await enforcePages(doc, {ts, brand: ctx.brand, sample: ctx.caps && ctx.caps.sample, r, onStep: step});
   step('Checking layout, sources and permissions…');
-  const notes = (proposal.notes || []).slice();
+  const checks = checkDoc(fit.doc, fit.laid, {ts, allowed: allowedForDoc(fit.doc), imageErrors: null, external: true});
+  const notes = (proposal.notes || []).concat(fit.notes);
   if (!ctx.site || !ctx.site.programs.some(p => !p.notIndexed)) notes.unshift('The official website hasn’t been read yet, so program details are limited. Refresh it in Brand & Resources › Official ABG Website.');
-  return {doc: out.doc, laid: out.laid, checks: out.checks, steps: out.steps, notes, retrieval: r, brief, allowed: allowedFrom(r)};
+  return {doc: fit.doc, laid: fit.laid, checks, steps: fit.steps, notes, retrieval: r, brief, allowed: allowedFrom(r)};
 }
+
+/* make the document exactly its page (slide) count: plan the breaks, add content when there is too little (Claude,
+   else ABG's own sources), condense when there is too much, and count the rendered pages again after each step.
+   Used after generation and after document-wide refinements. */
+export async function enforcePages(doc0, o){
+  const {ts, brand, sample, r} = o; const step = t => o.onStep && o.onStep(t);
+  const n = targetOf(doc0); const steps = []; const notes = [];
+  let doc = doc0;
+  const apply = (raw, label) => { const c = checkOps(raw, doc, null, r); c.notes.forEach(x => notes.push(x)); if (c.changes.length) { carrySources(c.doc, r); doc = c.doc; steps.push(label); return true; } return false; };
+  const addFiller = missing => { if (!r) return false; const extra = fillerSections(doc, r, missing); if (!extra.length) return false;
+    const ctaAt = doc.sections.findIndex(s => s.type === 'cta' || s.type === 'contact'); const after = ctaAt > 0 ? doc.sections[ctaAt - 1].id : doc.sections[doc.sections.length - 1].id;
+    let prev = after; const ops = extra.map(sec => { const op = {op: 'add', after: prev, section: sec}; prev = sec.id; return op; });
+    doc = applyOps(doc, ops, {}).doc; carrySources(doc, r); steps.push('Added ' + extra.length + ' section' + (extra.length === 1 ? '' : 's') + ' from ABG sources to reach ' + n + (doc.format === 'slide' ? ' slides' : ' pages')); return true; };
+  let out = null;
+  for (let round = 0; round < 5; round++) {
+    /* too little content for the count (fewer sections than pages, or pages that would be mostly empty) */
+    if (n > 1) {
+      const c = contentFor(doc, ts, brand, n);
+      if (c.state === 'short') {
+        step('Developing ' + c.missing + ' more ' + (doc.format === 'slide' ? 'slide' : 'page') + (c.missing === 1 ? '' : 's') + ' of content…');
+        let done = false;
+        if (sample && round < 2) { try { const fit0 = fitPages(doc, ts, brand, n, {auto: false}); done = apply(await sample.json(expandPrompt(doc, pageMap(fit0.laid), n, c.missing, r)), 'Added content for the requested length'); } catch (e) {} }
+        if (!done) done = addFiller(c.missing);
+        if (done) continue;
+      }
+    }
+    out = fitPages(doc, ts, brand, n, {trim: !sample});
+    doc = out.doc; out.steps.forEach(x => { if (!steps.includes(x)) steps.push(x); });
+    if (out.ok) break;
+    if (out.short) {
+      step('Adding content to reach ' + n + (doc.format === 'slide' ? ' slides' : ' pages') + '…');
+      let done = false;
+      if (sample && round < 2) { try { done = apply(await sample.json(expandPrompt(doc, pageMap(out.laid), n, out.short, r)), 'Added content for the requested length'); } catch (e) {} }
+      if (!done) done = addFiller(out.short);
+      if (!done) break;
+      continue;
+    }
+    if (out.long) {
+      step('Condensing to fit ' + n + (doc.format === 'slide' ? ' slides' : n === 1 ? ' page' : ' pages') + ' without changing any facts…');
+      let done = false;
+      if (sample) { try { done = apply(await sample.json(n === 1 ? condensePrompt(doc, longestSections(doc, 3)) : shrinkPrompt(doc, pageMap(out.laid), n, out.pages)), 'Condensed wording'); } catch (e) {} }
+      if (!done) { const t = fitPages(doc, ts, brand, n, {trim: true}); if (t.pages < out.pages) { doc = t.doc; out = t; done = true; } }
+      /* still too long: leave out the least essential sections (optional ones first, never the opening or the ask) */
+      if (!done) { const cut = leastEssential(doc, doc.format === 'slide' ? out.pages - n : 99, doc.format === 'slide' ? null : contentFor(doc, ts, brand, n)); if (cut.length) { doc = applyOps(doc, cut.map(id => ({op: 'remove', section: id})), {}).doc; steps.push('Left out ' + cut.length + ' less essential section' + (cut.length === 1 ? '' : 's') + ' to keep ' + n + (doc.format === 'slide' ? ' slides' : ' pages')); done = true; } }
+      if (!done) break;
+    }
+  }
+  if (!out) out = fitPages(doc, ts, brand, n, {trim: !sample});
+  if (!out.ok && n) notes.push('This ' + (doc.format === 'slide' ? 'deck has ' + out.pages + ' slides' : 'document has ' + out.pages + ' pages') + '; ' + n + ' were requested. ' + (out.short ? 'There isn’t enough approved source material for more; add a reference document or photos, or choose fewer pages.' : 'Remove a section or choose more pages.'));
+  return {doc: out.doc, laid: out.laid, steps, notes, ok: out.ok, pages: out.pages, target: n};
+}
+/* sections that can go first when a document is too long: optional, then added filler, then supporting types */
+const DROP_ORDER = ['collage', 'sources', 'quote', 'text', 'photo', 'partners', 'timeline', 'story', 'intro', 'chart', 'programs', 'steps', 'stats', 'contact'];
+function leastEssential(doc, k, c){
+  const secs = doc.sections; if (secs.length <= 2 || k <= 0) return [];
+  const keep = new Set([secs[0].id, (secs.filter(s => s.type === 'cta').pop() || secs[secs.length - 1]).id]);
+  const score = s => (s.optional ? 0 : 100) + (/Added/.test(s.ai || '') ? 0 : 50) + (Object.keys(s.edited || {}).length ? 1000 : 0) + Math.max(0, DROP_ORDER.indexOf(s.type)) * 2;
+  const order = secs.filter(s => !keep.has(s.id)).map((s, i) => ({s, sc: score(s) - i * 0.01})).sort((a, b) => a.sc - b.sc).map(x => x.s.id);
+  /* letter pages: enough sections to cover the measured excess (at least one) */
+  if (c && c.m) { const need = Math.max(1, (c.total || 0) - (c.roomAll || 0) * 0.95); const h = new Map(c.m.secs.map(x => [x.id, x.h + x.gap])); const out = []; let got = 0; for (const id of order) { if (got >= need && out.length) break; out.push(id); got += h.get(id) || 0; } return out.slice(0, secs.length - 2); }
+  return order.slice(0, Math.min(k, secs.length - 2));
+}
+/* sources a change relies on travel with the document */
+function carrySources(doc, r){ if (!r) return; doc.sections.forEach(s => (s.sources || []).forEach(id => { if (!doc.sources[id] && r.sources[id]) doc.sources[id] = r.sources[id]; })); }

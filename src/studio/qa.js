@@ -73,6 +73,11 @@ export function checkDoc(doc, laid, ctx){
   /* length and use of space */
   if (laid.overflow) add(doc.category === 'one_pager' && !doc.settings.allowMore ? 'error' : 'warning', 'length', doc.category === 'one_pager' ? 'The content needs more than one page, even after the automatic adjustments. Condense it, remove a section, or turn it into a two-page material.' : 'This runs to ' + laid.overflow.pages + ' ' + (slide ? 'slides' : 'pages') + '; the limit is ' + laid.overflow.max + '.', {fix: 'overflow'});
   if (doc.category === 'one_pager' && laid.fill[0] != null && laid.fill[0] < 0.7 && !laid.overflow) add('warning', 'space', 'About ' + Math.round((1 - laid.fill[0]) * 100) + '% of the page is empty. Add a photo or a section, or choose a roomier layout.');
+  /* the requested page (slide) count */
+  const want = doc.category === 'one_pager' ? 0 : (doc.settings.pages || 0);
+  if (want && laid.pages.length !== want && !laid.overflow) add('warning', 'pages', 'This ' + (slide ? 'deck has ' + laid.pages.length + ' slides' : 'document has ' + laid.pages.length + ' pages') + ' but is set to ' + want + '. Add or remove content, or change the length in Design.');
+  /* a page that is mostly empty (the last page may end early) */
+  if (!slide && doc.category !== 'one_pager') (laid.fill || []).forEach((f, i) => { if (f < 0.38 && (i < laid.fill.length - 1 || f < 0.2)) add('warning', 'space', 'Page ' + (i + 1) + ' is mostly empty. Add a photo or a section, or move content onto it.', {page: i}); });
   /* sources and claims */
   const allowed = ctx.allowed || new Set();
   doc.sections.forEach(sec => {

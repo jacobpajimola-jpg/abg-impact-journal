@@ -10,7 +10,8 @@ import { placeImage } from '../creative/place.js';
 import { buildKnowledge, syncSite, syncDue, KIND_LABEL, SITE } from './site.js';
 import { retrieve, interpret } from './knowledge.js';
 import { refinePrompt, checkOps, condensePrompt, longestSections, fromLegacy } from './compose.js';
-import { generate, measurer, settle, allowedForDoc, exportTypesetter } from './pipeline.js';
+import { generate, measurer, settle, allowedForDoc, exportTypesetter, enforcePages } from './pipeline.js';
+import { pageMap, fitPages, requestedCount } from './pages.js';
 import { gather, assetUse } from '../creative/brief.js';
 import { currentGuide, assetResolver, assetSrc } from '../brand/library.js';
 import { retrieveReferences, activeRefs } from '../creative/references.js';
@@ -243,7 +244,7 @@ export function createStudioUI(ui){
         </div>
         ${adv ? html`<div className="sd-adv">
           <label className="small">Audience<select className="select select-sm" id="sd-aud" value=${aud} onChange=${e => setAud(e.target.value)}><option value="">${p.adapt ? 'Choose an audience' : 'Work it out from the request'}</option>${[['schools', 'Schools and teachers'], ['individual_donors', 'Individual donors'], ['major_donors', 'Major donors'], ['foundations', 'Foundations'], ['corporate', 'Corporate partners'], ['community', 'Community councils'], ['artists', 'Artists and volunteers'], ['general', 'General audiences']].map(([v, l]) => html`<option key=${v} value=${v}>${l}</option>`)}</select></label>
-          <label className="small">Length<select className="select select-sm" id="sd-len" value=${pages} onChange=${e => setPages(+e.target.value)} disabled=${cat === 'one_pager'}><option value="0">Automatic</option>${[2, 3, 4, 6, 8, 10, 12].map(n => html`<option key=${n} value=${n}>${n} ${cat === 'slide_deck' ? 'slides' : 'pages'}</option>`)}</select></label>
+          <label className="small">Length<select className="select select-sm" id="sd-len" value=${pages} onChange=${e => setPages(+e.target.value)} disabled=${cat === 'one_pager'}><option value="0">Automatic</option>${(cat === 'slide_deck' ? [3, 4, 5, 6, 7, 8, 9, 10, 12, 15] : [2, 3, 4, 5, 6, 7, 8, 10, 12]).map(n => html`<option key=${n} value=${n}>${n} ${cat === 'slide_deck' ? 'slides' : 'pages'}</option>`)}</select></label>
           <label className="small">Design<select className="select select-sm" id="sd-preset" value=${preset} onChange=${e => setPreset(e.target.value)}><option value="">Automatic (follows the look)</option>${Object.entries(PRESETS).map(([k, v]) => html`<option key=${k} value=${k}>${v.label}</option>`)}</select></label>
         </div>` : null}
         ${busy ? html`<div className="mt-busy" role="status" id="sd-busy"><span className="mt-spin" aria-hidden="true"></span><span>${busy}</span></div>` : null}
@@ -321,6 +322,8 @@ export function createStudioUI(ui){
       let next = res.doc;
       /* overflow caused by this change: correct it automatically (its own undo step) */
       if (ts && o.autofix !== false && laid && !laid.overflow) { const l = layoutDoc(next, ts, brand, {auto: true}); if (l.fixes.length && !l.overflow) { hist.current.push(next, label + ' (layout)'); next = applyOps(next, l.fixes, {}).doc; showToast('Adjusted the layout to fit: ' + l.steps.join('; ') + '. Undo to keep it as it was.'); } }
+      /* a planned document that now runs past its page count: plan the page breaks again (no content changes) */
+      if (ts && o.autofix !== false && next.category !== 'one_pager' && next.settings.pages && next.format !== 'slide') { const l = layoutDoc(next, ts, brand, {auto: false}); if (l.pages.length > next.settings.pages) { const f = fitPages(next, ts, brand, next.settings.pages); if (f.pages <= l.pages.length) next = f.doc; } }
       setDoc(next); persist(next, checks); bump(n => n + 1);
       return res;
     }
@@ -352,32 +355,53 @@ export function createStudioUI(ui){
     const replacePhoto = (sid, fieldPath) => openSheet(close => html`<${MediaPickerSheet} close=${close} onPick=${ph => { close(); change([{op: 'set', section: sid, field: fieldPath || 'photo', value: ph}], 'Replace photo'); }} />`);
     const design = () => openSheet(close => html`<${DesignSheet} close=${close} doc=${doc} onTheme=${t => change([{op: 'theme', theme: t}], 'Design')} onSettings=${st => change([{op: 'settings', settings: st}], 'Page settings')} />`);
 
+    /* ABG knowledge for a change to this document */
+    const retrievalFor = instruction => { const brief = Object.assign(interpret(doc.request || instruction, {category: doc.category, audience: doc.audienceId, audienceText: doc.audience}), {request: instruction + ' ' + (doc.request || ''), purpose: doc.purpose}); return retrieve({brief, site: site.kb, journal: journalFor(app, lib), refs: null, guide: brand.guide, media: site.media}); };
+    /* change the page (slide) count: add or condense content and balance the pages, holding the new count */
+    async function setLength(n){
+      if (!ts || !n || n === doc.settings.pages && laid && laid.pages.length === n) return;
+      setAiBusy('Planning ' + n + (doc.format === 'slide' ? ' slides' : ' pages') + '…'); setAiResult(null);
+      try {
+        const r = retrievalFor('More about ABG programs, impact and ways to get involved');
+        const start = applyOps(doc, [{op: 'pages', count: n}], {}).doc;
+        const f = await enforcePages(start, {ts, brand, sample: caps.sample, r, onStep: setAiBusy});
+        hist.current.push(doc, 'Length: ' + n); setDoc(f.doc); persist(f.doc, checks); bump(x => x + 1);
+        if (rowRef.current) saveVersion(app, rowRef.current, f.doc, 'edit', 'Length set to ' + n).catch(() => {});
+        setAiResult({summary: f.ok ? 'Now ' + n + (doc.format === 'slide' ? ' slides.' : ' pages.') : 'Set to ' + n + ', but it has ' + f.pages + '.', changes: [], notes: f.steps.concat(f.notes), undoable: true});
+      } catch (e) { showToast(e.message || 'The length couldn’t be changed.'); }
+      setAiBusy('');
+    }
     /* ---- AI refinement: targeted (selected section) or document-wide ---- */
     async function refine(instruction, scopeId){
       if (!asStr(instruction)) return;
       if (!caps.sample) { showToast('Claude isn’t available here. Edit the text directly, or use the layout and design controls.'); return; }
       setAiBusy('Thinking about “' + trunc(instruction, 50) + '”…'); setAiResult(null);
       try {
-        const brief = Object.assign(interpret(doc.request || instruction, {category: doc.category, audience: doc.audienceId, audienceText: doc.audience}), {request: instruction + ' ' + (doc.request || ''), purpose: doc.purpose});
-        const r = retrieve({brief, site: site.kb, journal: journalFor(app, lib), refs: null, guide: brand.guide, media: site.media});
-        const raw = await caps.sample.json(refinePrompt(doc, instruction, scopeId, r));
+        const r = retrievalFor(instruction);
+        const raw = await caps.sample.json(refinePrompt(doc, instruction, scopeId, r, laid ? pageMap(laid) : null, laid ? laid.pages.length : null));
         const res = checkOps(raw, doc, scopeId, r);
-        if (!res.changes.length) { setAiResult({summary: res.summary || 'No change was made.', changes: [], notes: res.notes}); setAiBusy(''); return; }
+        if (!res.changes.length && !(!scopeId && requestedCount(instruction, laid ? laid.pages.length : 0))) { setAiResult({summary: res.summary || 'No change was made.', changes: [], notes: res.notes}); setAiBusy(''); return; }
         /* new sources the change relies on travel with the document */
         const used = new Set(res.doc.sections.flatMap(s => s.sources)); const next = clone(res.doc); used.forEach(sid => { if (!next.sources[sid] && r.sources[sid]) next.sources[sid] = r.sources[sid]; });
         res.changes.forEach(c => { const s = next.sections.find(x => x.id === c.section); if (s) s.ai = 'Changed by Claude: ' + trunc(instruction, 120); });
         hist.current.push(doc, 'AI: ' + trunc(instruction, 40));
-        let final = next;
-        if (ts) { const l = layoutDoc(final, ts, brand, {auto: true}); if (l.fixes.length) final = applyOps(final, l.fixes, {}).doc; }
+        let final = next; let fitNotes = [];
+        /* a length stated in the instruction is held even if the proposed changes didn't set it */
+        const wantN = !scopeId && final.category !== 'one_pager' ? requestedCount(instruction, laid ? laid.pages.length : final.settings.pages) : 0;
+        if (wantN && final.settings.pages !== wantN) final = applyOps(final, [{op: 'pages', count: wantN}], {}).doc;
+        /* a document-wide change can change the page structure: plan the pages again and hold the page count;
+           a change to one section only reflows */
+        if (ts && !scopeId && final.category !== 'one_pager') { setAiBusy('Balancing the pages…'); const f = await enforcePages(final, {ts, brand, sample: caps.sample, r, onStep: setAiBusy}); final = f.doc; fitNotes = f.notes; }
+        else if (ts) { const l = layoutDoc(final, ts, brand, {auto: true}); if (l.fixes.length) final = applyOps(final, l.fixes, {}).doc; }
         setDoc(final); persist(final, checks); bump(n => n + 1);
         if (rowRef.current) saveVersion(app, rowRef.current, final, 'ai', 'Claude: ' + trunc(instruction, 120)).catch(() => {});
-        setAiResult({summary: res.summary, changes: res.changes, notes: res.notes, undoable: true}); setAiText('');
+        setAiResult({summary: res.summary, changes: res.changes, notes: res.notes.concat(fitNotes), undoable: true}); setAiText('');
       } catch (e) { setAiResult({summary: 'That didn’t work: ' + (e.message || 'try again.'), changes: [], notes: []}); }
       setAiBusy('');
     }
     async function fixOverflow(how){
       if (how === 'convert') { change([{op: 'settings', settings: {allowMore: true, maxPages: 2}}], 'Allow a second page', {autofix: false}); showToast('This one-pager may now run to two pages.'); return; }
-      if (how === 'more_pages') { change([{op: 'settings', settings: {maxPages: doc.settings.maxPages + 1}}], 'Add a page', {autofix: false}); return; }
+      if (how === 'more_pages') { setLength((doc.settings.pages || doc.settings.maxPages) + 1); return; }
       if (!caps.sample) { if (!ts) return; const l = layoutDoc(doc, ts, brand, {auto: true, trim: true}); if (l.fixes.length) { change(l.fixes, 'Condense', {by: 'auto', autofix: false}); showToast(l.overflow ? 'Shortened what could be shortened; it still needs more room. Remove a section or allow another page.' : 'Shortened the longest passages to fit.'); } else showToast('Nothing more can be shortened automatically. Remove a section or allow another page.'); return; }
       setAiBusy('Condensing the wordiest sections without changing facts…');
       try { const raw = await caps.sample.json(condensePrompt(doc, longestSections(doc, 3))); const res = checkOps(raw, doc, null, null); if (res.changes.length) { hist.current.push(doc, 'Condense'); setDoc(res.doc); persist(res.doc, checks); bump(n => n + 1); setAiResult({summary: 'Condensed ' + res.changes.length + ' passage' + (res.changes.length === 1 ? '' : 's') + ' to fit.', changes: res.changes, notes: res.notes, undoable: true}); } }
@@ -410,12 +434,11 @@ export function createStudioUI(ui){
     }
     const draftNote = () => { const errs = blocking(checks); return errs.length ? 'This is a draft copy: ' + errs.length + ' error' + (errs.length === 1 ? ' is' : 's are') + ' still unresolved, so it isn’t ready for approval or external use.' : ''; };
     async function exportAs(kind){
-      if (kind === 'help') { openSheet(close => html`<${EX.ExportHelpSheet} close=${close} />`); return; }
       if (kind === 'canva') {
-        const warn = draftNote();
-        openSheet(close => html`<${EX.CanvaSheet} close=${close} title=${asStr(doc.title) || 'ABG material'} fileName=${slugName()} warn=${warn}
+        const warn = draftNote(); const win = EX.openCanvaTab ? EX.openCanvaTab() : null;
+        openSheet(close => html`<${EX.CanvaSheet} close=${close} win=${win} title=${asStr(doc.title) || 'ABG material'} fileName=${slugName()} warn=${warn}
           getPptx=${async () => { const f = await makeFiles(); if (f.problems.length) showToast(f.problems[0]); const p = await makePptx(f); window.__lastExport = {kind: 'canva', pages: f.pages.length, problems: f.problems, report: p.report}; return p.bytes; }}
-          onImported=${async d => { const r = rowRef.current; if (!r) return; const hist2 = (r.history || []).concat([{at: new Date().toISOString(), by: me(), action: 'canva_import', note: 'Sent to Canva as an editable design', designId: d.id}]); r.history = hist2; try { await app.brand.api.update('creative_materials', r.id, {history: hist2}); } catch (e) {} }} />`);
+          onImported=${async d => { const r = rowRef.current; if (!r) return; const hist2 = (r.history || []).concat([{at: new Date().toISOString(), by: me(), action: 'canva_import', note: 'Opened in Canva as an editable design', designId: d.id}]); r.history = hist2; try { await app.brand.api.update('creative_materials', r.id, {history: hist2}); } catch (e) {} }} />`);
         return;
       }
       const dn = draftNote(); if (dn) showToast(dn);
@@ -484,7 +507,7 @@ export function createStudioUI(ui){
         <span className="sd-top-meta"><${Pill} tone=${status === 'approved' ? 'good' : status === 'in_review' ? 'purple' : 'neutral'} dot=${true}>${status === 'unsaved' ? 'Not saved' : status.replace('_', ' ')}<//><span className=${'sd-saved ' + saveState} id="sd-saved">${!r ? 'Not saved: set up the Brand Library to keep drafts' : readOnly ? 'Preserved' : saveState === 'saving' ? 'Saving…' : saveState === 'unsaved' ? 'Unsaved changes' : saveState === 'error' ? 'Not saved' : html`<${Icon} name="check" size=${14} /> Saved`}</span></span>
         <div className="sd-top-btns">
           <div className="cr-menu"><button className="btn btn-ghost btn-sm" id="sd-export" aria-haspopup="menu" aria-expanded=${menu} disabled=${!laid || !!busy} onClick=${() => setMenu(m => !m)}><${Icon} name="download" size=${16} /> Export</button>
-            ${menu ? html`<div className="cr-menu-pop sd-export-menu xp-menu" role="menu" aria-label="Export"><p className="xp-head">Export an editable copy</p><${EX.ExportItems} pages=${laid ? laid.pages.length : 1} onPick=${k => { setMenu(false); exportAs(k); }} /></div>` : null}</div>
+            ${menu ? html`<div className="cr-menu-pop sd-export-menu xp-menu" role="menu" aria-label="Export"><${EX.ExportItems} onPick=${k => { setMenu(false); exportAs(k); }} /></div>` : null}</div>
           ${r && !readOnly ? html`<button className="btn btn-ghost btn-sm" id="sd-versions" onClick=${openVersions}><${Icon} name="clock" size=${16} /> Versions</button>` : null}
           ${r && status === 'draft' ? html`<button className="btn btn-purple btn-sm" id="sd-submit" disabled=${!!busy} onClick=${submit}>Send for review</button>` : null}
           ${r && isAdmin && (status === 'draft' || status === 'in_review') ? html`<button className="btn btn-primary btn-sm" id="sd-approve" disabled=${!!busy || errs.length > 0} title=${errs.length ? 'Resolve the errors first' : ''} onClick=${approve}><${Icon} name="check" size=${16} /> Approve</button>` : null}
@@ -564,7 +587,7 @@ export function createStudioUI(ui){
             <p className="small">${CAT_LABEL[doc.category]} · ${doc.audience || 'General audience'}</p>
             ${doc.purpose ? html`<p className="small muted">${doc.purpose}</p>` : null}
             <button className="btn btn-ghost btn-sm" onClick=${design} disabled=${readOnly}><${Icon} name="palette" size=${15} /> Colors and type</button>
-            ${doc.category !== 'one_pager' ? html`<label className="small">Page limit<select className="select select-sm" value=${doc.settings.maxPages} disabled=${readOnly} onChange=${e => change([{op: 'settings', settings: {maxPages: +e.target.value}}], 'Page limit')}>${[1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20].map(n => html`<option key=${n} value=${n}>${n}</option>`)}</select></label>` : html`<label className="check small"><input type="checkbox" checked=${doc.settings.allowMore} disabled=${readOnly} onChange=${e => change([{op: 'settings', settings: {allowMore: e.target.checked, maxPages: e.target.checked ? 2 : 1}}], 'Allow a second page', {autofix: false})} /> Allow a second page</label>`}
+            ${doc.category !== 'one_pager' ? html`<label className="small">Length<select className="select select-sm" id="sd-length" value=${doc.settings.pages || (laid ? laid.pages.length : doc.settings.maxPages)} disabled=${readOnly || !!aiBusy} onChange=${e => setLength(+e.target.value)}>${(doc.format === 'slide' ? [3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20] : [2, 3, 4, 5, 6, 7, 8, 10, 12]).map(n => html`<option key=${n} value=${n}>${n} ${doc.format === 'slide' ? 'slides' : 'pages'}</option>`)}</select></label>` : html`<label className="check small"><input type="checkbox" checked=${doc.settings.allowMore} disabled=${readOnly} onChange=${e => change([{op: 'settings', settings: {allowMore: e.target.checked, maxPages: e.target.checked ? 2 : 1}}], 'Allow a second page', {autofix: false})} /> Allow a second page</label>`}
             <label className="small">Logo corner<select className="select select-sm" value=${doc.settings.logoCorner} disabled=${readOnly} onChange=${e => change([{op: 'settings', settings: {logoCorner: e.target.value}}], 'Logo corner')}><option value="right">Top right</option><option value="left">Top left</option></select></label>
             <button className="btn btn-ghost btn-sm" id="sd-fixlayout" disabled=${readOnly} onClick=${fixLayout}><${Icon} name="refresh" size=${15} /> Fix the layout automatically</button>
             ${(doc.meta.references || []).length ? html`<${CR.RefsUsed} refs=${{used: doc.meta.references, conflicts: doc.meta.refConflicts || []}} />` : null}
