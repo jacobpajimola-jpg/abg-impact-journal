@@ -94,10 +94,18 @@ const CATEGORY_FEEL = {
   one_pager: 'A one-pager is bold, colorful and campaign-inspired: one strong headline, a photo strip if photos exist, and a clear ask.',
 };
 
+/* every number the sources shown to Claude contain (full program text and passages, not only the short excerpts) */
+export function numbersAllowed(r){
+  const allowed = new Set(); Object.values(r.sources).forEach(s => numbersIn([s.excerpt, s.label].join(' ')).forEach(n => allowed.add(n))); (r.stats || []).forEach(s => numbersIn(s.value).forEach(n => allowed.add(n)));
+  (r.programs || []).forEach(p => numbersIn([p.summary, p.tagline, p.impact, (p.activities || []).join(' ')].join(' ')).forEach(n => allowed.add(n)));
+  (r.passages || []).forEach(p => numbersIn(p.text.slice(0, 700)).forEach(n => allowed.add(n)));
+  (r.figures || []).filter(f => !f.conflict).forEach(f => numbersIn([f.raw, f.text].join(' ')).forEach(n => allowed.add(n)));
+  return allowed;
+}
 /* ---------- validating Claude's proposal ---------- */
 export function fromProposal(raw, r, guide){
   const notes = [];
-  const allowed = new Set(); Object.values(r.sources).forEach(s => numbersIn([s.excerpt, s.label].join(' ')).forEach(n => allowed.add(n))); r.stats.forEach(s => numbersIn(s.value).forEach(n => allowed.add(n)));
+  const allowed = numbersAllowed(r);
   const photo = ref => { const m = String(ref || '').match(/^I(\d+)$/i); const p = m ? r.photos[+m[1] - 1] : null; return p ? {ref: p.ref, src: p.src, alt: p.alt, permission: p.permission, w: p.w, h: p.h} : null; };
   const progByName = new Map(r.programs.map(p => [norm(p.name), p]));
   const quoteOk = t => r.quotes.find(q => norm(q.text).includes(norm(t).slice(0, 80)) || norm(t).includes(norm(q.text).slice(0, 80)));
@@ -222,7 +230,7 @@ function buildDoc0(r, proposal, guide){
   const accent = proposal && ['blue', 'turquoise', 'purple', 'orange', 'pink'].includes(proposal.accent) ? proposal.accent : b.audience === 'schools' ? 'turquoise' : b.category === 'partnership_packet' ? 'purple' : 'blue';
   return normalizeDoc({category: b.category, title: (proposal && proposal.title) || ({one_pager: 'One-Pager', impact_report: 'Impact Report', partnership_packet: 'Partnership Packet', slide_deck: 'Slide Deck'}[b.category] + (b.audienceText ? ' for ' + b.audienceText : '')), audience: b.audienceText || b.audience, audienceId: b.audience, purpose: b.purpose, tone: b.tone, request: b.request,
     theme: b.direction === 'classic' ? Object.assign({}, PRESETS.impact_report.theme, {accent}) : Object.assign({}, DIRECTION_THEMES[b.direction] || DIRECTION_THEMES[DEFAULT_DIRECTION], {direction: DIRECTION_THEMES[b.direction] ? b.direction : DEFAULT_DIRECTION}), settings: {pages: pagesFor(b), maxPages: pagesFor(b)},
-    sections: proposal.sections, sources: r.sources, meta: {plan: proposal.plan || [], strategy: r.strategy.why, notes: proposal.notes || [], composedBy: proposal.notes && proposal.ai ? 'claude' : proposal.ai ? 'claude' : 'rules', createdAt: new Date().toISOString(), brief: b}});
+    sections: proposal.sections, sources: r.sources, meta: {plan: proposal.plan || [], numbers: [...numbersAllowed(r)].slice(0, 400), strategy: r.strategy.why, notes: proposal.notes || [], composedBy: proposal.notes && proposal.ai ? 'claude' : proposal.ai ? 'claude' : 'rules', createdAt: new Date().toISOString(), brief: b}});
 }
 
 /* shape the composition to the creative direction: campaign one-pagers open with a centered headline, and a row of

@@ -21,6 +21,8 @@ export async function exportTypesetter(){ const ts = await createTypesetter(); a
 export function allowedForDoc(doc){
   const out = new Set();
   Object.values(doc.sources || {}).forEach(s => numbersIn([s.excerpt, s.label, s.scope, s.period].join(' ')).forEach(n => out.add(n)));
+  /* numbers in the full sources the document was written from (recorded when it was made) */
+  ((doc.meta || {}).numbers || []).forEach(n => out.add(String(n)));
   return out;
 }
 /* layout + automatic correction; the corrections become part of the document (one undoable step) */

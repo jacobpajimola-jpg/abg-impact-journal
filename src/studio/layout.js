@@ -322,7 +322,8 @@ B.photo = (ctx, sec, box) => {
 B.collage = (ctx, sec, box) => {
   const ps = sec.fields.photos || []; const s = ctx.s; const g = 8 * s;
   const n = Math.max(1, ps.length);
-  const h = flexH(ctx, sec, ctx.slide ? 360 : 150, ctx.slide ? 600 : 280);
+  /* a photo strip can be slimmer than a grid, so a full one-pager keeps its photography */
+  const h = flexH(ctx, sec, ctx.slide ? 360 : sec.variant === 'strip' ? 105 : 150, ctx.slide ? 600 : 280);
   const els = [];
   const at = (i, x, y, w, hh) => els.push(photoEl(ctx, sec, 'photos.' + i, ps[i], x, y, w, hh));
   if (sec.variant === 'strip' && n >= 2) {
