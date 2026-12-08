@@ -103,7 +103,7 @@ export async function enforcePages(doc0, o){
     const ctaAt = doc.sections.findIndex(s => s.type === 'cta' || s.type === 'contact'); const after = ctaAt > 0 ? doc.sections[ctaAt - 1].id : doc.sections[doc.sections.length - 1].id;
     let prev = after; const ops = extra.map(sec => { const op = {op: 'add', after: prev, section: sec}; prev = sec.id; return op; });
     doc = applyOps(doc, ops, {}).doc; carrySources(doc, r); steps.push('Added ' + extra.length + ' section' + (extra.length === 1 ? '' : 's') + ' from ABG sources to reach ' + n + (doc.format === 'slide' ? ' slides' : ' pages')); return true; };
-  let out = null; let filled = false;
+  let out = null; let filled = false; let condensed = 0;
   for (let round = 0; round < 6; round++) {
     /* too little content for the count (fewer sections than pages, or pages that would be mostly empty) */
     if (n > 1) {
@@ -136,10 +136,20 @@ export async function enforcePages(doc0, o){
     if (out.long) {
       step('Condensing to fit ' + n + (doc.format === 'slide' ? ' slides' : n === 1 ? ' page' : ' pages') + ' without changing any facts…');
       let done = false;
-      if (sample) { try { done = apply(await sample.json(n === 1 ? condensePrompt(doc, longestSections(doc, 3)) : shrinkPrompt(doc, pageMap(out.laid), n, out.pages)), 'Condensed wording'); } catch (e) {} }
+      /* condensing gets two tries; after that, the least essential sections go */
+      if (sample && condensed < 2) { condensed++; try { done = apply(await sample.json(n === 1 ? condensePrompt(doc, longestSections(doc, 3)) : shrinkPrompt(doc, pageMap(out.laid), n, out.pages)), 'Condensed wording'); } catch (e) {} }
       if (!done) { const t = fitPages(doc, ts, brand, n, {trim: true}); if (t.pages < out.pages) { doc = t.doc; out = t; done = true; } }
       /* still too long: leave out the least essential sections (optional ones first, never the opening or the ask) */
-      if (!done) { const cut = leastEssential(doc, doc.format === 'slide' ? out.pages - n : 99, doc.format === 'slide' ? null : contentFor(doc, ts, brand, n)); if (cut.length) { doc = applyOps(doc, cut.map(id => ({op: 'remove', section: id})), {}).doc; steps.push('Left out ' + cut.length + ' less essential section' + (cut.length === 1 ? '' : 's') + ' to keep ' + n + (doc.format === 'slide' ? ' slides' : ' pages')); done = true; } }
+      if (!done) {
+        /* one section at a time, least essential first, until it fits (slides: as many as are over) */
+        const order = leastEssential(doc, 99, null); const cut = [];
+        for (const id of order) {
+          if (doc.format === 'slide' && cut.length >= out.pages - n) break;
+          cut.push(id); const trial = applyOps(doc, [{op: 'remove', section: id}], {}).doc;
+          doc = trial; if (doc.format !== 'slide') { const t = fitPages(doc, ts, brand, n, {trim: !sample}); if (t.pages <= n) break; }
+        }
+        if (cut.length) { steps.push('Left out ' + cut.length + ' less essential section' + (cut.length === 1 ? '' : 's') + ' to keep ' + n + (doc.format === 'slide' ? ' slides' : n === 1 ? ' page' : ' pages')); done = true; }
+      }
       if (!done) break;
     }
   }
