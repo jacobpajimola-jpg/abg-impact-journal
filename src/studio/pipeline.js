@@ -166,8 +166,8 @@ function leastEssential(doc, k, c){
   const secs = doc.sections; if (secs.length <= 2 || k <= 0) return [];
   const keep = new Set([secs[0].id, (secs.filter(s => s.type === 'cta').pop() || secs[secs.length - 1]).id]);
   /* a one-pager keeps its photography over a row of figures */
-  const order = doc.category === 'one_pager' ? DROP_ORDER.filter(t => t !== 'stats' && t !== 'chart').slice(0, 9).concat(['chart', 'stats'], DROP_ORDER.slice(9).filter(t => t !== 'stats' && t !== 'chart')) : DROP_ORDER;
-  const score = s => (s.optional ? 0 : 100) + (/Added/.test(s.ai || '') ? 0 : 50) + (Object.keys(s.edited || {}).length ? 1000 : 0) + Math.max(0, order.indexOf(s.type)) * 2;
+  const typeOrder = doc.category === 'one_pager' ? DROP_ORDER.filter(t => t !== 'stats' && t !== 'chart').slice(0, 9).concat(['chart', 'stats'], DROP_ORDER.slice(9).filter(t => t !== 'stats' && t !== 'chart')) : DROP_ORDER;
+  const score = s => (s.optional ? 0 : 100) + (/Added/.test(s.ai || '') ? 0 : 50) + (Object.keys(s.edited || {}).length ? 1000 : 0) + Math.max(0, typeOrder.indexOf(s.type)) * 2;
   const order = secs.filter(s => !keep.has(s.id)).map((s, i) => ({s, sc: score(s) - i * 0.01})).sort((a, b) => a.sc - b.sc).map(x => x.s.id);
   /* letter pages: enough sections to cover the measured excess (at least one) */
   if (c && c.m) { const need = Math.max(1, (c.total || 0) - (c.roomAll || 0) * 0.95); const h = new Map(c.m.secs.map(x => [x.id, x.h + x.gap])); const out = []; let got = 0; for (const id of order) { if (got >= need && out.length) break; out.push(id); got += h.get(id) || 0; } return out.slice(0, secs.length - 2); }
