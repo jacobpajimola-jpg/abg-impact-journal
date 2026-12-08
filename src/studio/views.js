@@ -276,6 +276,8 @@ export function createStudioUI(ui){
     const rowRef = useRef(row0 ? clone(row0) : null);
     const [doc, setDoc] = useState(() => row0 && row0.composition && row0.composition.doc ? normalizeDoc(row0.composition.doc) : unsaved ? unsaved.doc : null);
     const [ts, setTs] = useState(null);
+    /* opened straight from an address (bookmark, reload): the library loads after the first render */
+    useEffect(() => { if (!doc && row0 && row0.composition && row0.composition.doc) { rowRef.current = clone(row0); setDoc(normalizeDoc(row0.composition.doc)); } }, [row0 && row0.id]);
     const [laid, setLaid] = useState(null); const [checks, setChecks] = useState([]);
     const [sel, setSel] = useState(null); const [field, setField] = useState(null); const [hover, setHover] = useState(null);
     const [editing, setEditing] = useState(null);
@@ -737,8 +739,13 @@ export function createStudioUI(ui){
     const [q, setQ] = useState(''); const [show, setShow] = useState('all');
     const items = mediaItems(app, lib, site).filter(m => (show === 'all' || (show === 'review' ? m.status === 'review' : show === 'approved' ? m.status === 'approved' : m.where.startsWith(show))) && (!q || (m.alt + ' ' + m.program + ' ' + m.where).toLowerCase().includes(q.toLowerCase())));
     const decide = async (m, status) => { try { await site.api.siteMediaPut({src: m.raw, page_url: m.page, alt: m.alt, program: m.program, status, updated_by: me()}); await site.reload(); } catch (e) { showToast(e.message); } };
+    /* every public website photo still awaiting review, in one step (an administrator's decision, confirmed first) */
+    const pending = mediaItems(app, lib, site).filter(m => m.status === 'review' && m.raw && m.where.startsWith('Website'));
+    const [bulk, setBulk] = useState('');
+    const approveAll = () => app.openSheet(close => html`<${ConfirmSheet} close=${close} title=${'Approve ' + pending.length + ' website photos?'} body="Each photo is already public on artsbridgingthegap.org. Approving them lets the Creative Studio use them in materials. You can unapprove or exclude any photo later." confirmLabel="Approve all" onConfirm=${async () => { close(); let n = 0; for (const m of pending) { setBulk('Approving ' + (++n) + ' of ' + pending.length + '…'); try { await site.api.siteMediaPut({src: m.raw, page_url: m.page, alt: m.alt, program: m.program, status: 'approved', updated_by: me()}); } catch (e) { showToast(e.message); break; } } await site.reload(); setBulk(''); showToast(n + ' photos approved.'); }} />`);
     return html`<section className="sd-pane" id="sd-media">
       <header className="sd-pane-head"><div><h2>Media Library</h2><p className="muted small">Authentic ABG photography from the Brand Library, the Content Bank and the website. A website photo is public, but that doesn’t make it approved for every use: an administrator approves each one before it appears in materials.</p></div></header>
+      ${isAdmin && pending.length > 1 ? html`<p className="row-btns"><button className="btn btn-ghost btn-sm" id="sd-approve-all" disabled=${!!bulk} onClick=${approveAll}>${bulk || 'Approve all ' + pending.length + ' website photos awaiting review'}</button></p>` : null}
       <div className="row-btns"><input className="input" placeholder="Search photos" value=${q} onChange=${e => setQ(e.target.value)} /><select className="select select-sm" id="sd-media-show" value=${show} onChange=${e => setShow(e.target.value)}><option value="all">All photos</option><option value="approved">Approved for use</option><option value="review">Awaiting review</option><option value="Website">From the website</option><option value="Brand Library">Brand Library</option></select></div>
       ${items.length ? html`<div className="sd-mgrid big">${items.map(m => html`<figure key=${m.key} className="sd-mcard"><${MediaThumb} m=${m} /><figcaption><strong>${m.alt || 'Photo'}</strong><small>${m.where}${m.program ? ' · ' + m.program : ''}</small>
         <span className=${'sd-mstat ' + m.status}>${m.status === 'approved' ? 'Approved for use' : m.status === 'review' ? 'Awaiting review' : 'Not usable (consent or permissions)'}</span>
