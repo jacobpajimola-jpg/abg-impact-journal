@@ -170,7 +170,7 @@ function heroFor(r, guide){
   const b = r.brief; const g = guide || {}; const tag = ((g.voice || {}).taglines || [])[0] || 'Every child deserves to experience the empowerment of the arts.';
   const titles = {schools: 'Creative learning for every classroom', corporate: 'Partner with Arts Bridging the Gap', foundations: tag, major_donors: tag, individual_donors: tag, community: 'Art made with the community', artists: 'Create with Arts Bridging the Gap', general: tag};
   const photo = r.photos[0] || null;
-  return {type: 'hero', variant: photo ? (b.category === 'slide_deck' || b.category === 'impact_report' ? 'photo' : 'split') : 'band', fields: {kicker: b.audienceText ? 'For ' + b.audienceText : 'Arts Bridging the Gap', title: titles[b.audience] || tag, subtitle: b.category === 'one_pager' || titles[b.audience] === tag ? trimTo(r.mission, 210) : tag, photo: photo ? {ref: photo.ref, src: photo.src, alt: photo.alt, permission: photo.permission} : null}, sources: [r.missionId]};
+  return {type: 'hero', variant: photo ? (b.category === 'slide_deck' || b.category === 'impact_report' ? 'photo' : 'split') : 'band', fields: {kicker: b.audienceText ? 'For ' + b.audienceText : 'Arts Bridging the Gap', title: b.category === 'slide_deck' && (titles[b.audience] || tag) === tag ? 'Arts Bridging the Gap' : titles[b.audience] || tag, subtitle: b.category === 'slide_deck' && (titles[b.audience] || tag) === tag ? tag : b.category === 'one_pager' || titles[b.audience] === tag ? trimTo(r.mission, 210) : tag, photo: photo ? {ref: photo.ref, src: photo.src, alt: photo.alt, permission: photo.permission} : null}, sources: [r.missionId]};
 }
 function ctaFor(r){
   const c = r.contact || {}; const contactPage = r.passages.find(p => /contact/i.test(p.title));

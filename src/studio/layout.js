@@ -48,10 +48,11 @@ function makeCtx(doc, ts, brand, state){
   const ty = {
     display: {font: H, weight: Hw, size: (anton ? 46 : pop ? 32 + (lv === 2 ? 3 : 0) : 34) * s, minSize: (anton ? 38 : 28) * s, lineHeight: anton ? 1.0 : pop ? 1.1 : 1.08},
     /* section headings open chapters more expressively in the campaign looks */
-    h2: {font: H, weight: Hw, size: (anton ? 22 : pop ? 15 + lv : 17) * s, minSize: (anton ? 19 : 15) * s, lineHeight: 1.12},
+    /* slide headlines read across a room: larger relative to the page than a letter heading */
+    h2: {font: H, weight: Hw, size: (anton ? 22 : pop ? 15 + lv : 17) * s * (slide ? 1.4 : 1), minSize: (anton ? 19 : 15) * s, lineHeight: 1.12},
     h3: {font: H, weight: anton ? 400 : pop ? 600 : 700, size: (anton ? 15 : pop ? 11.5 : 12.5) * s, lineHeight: 1.18},
     body: {font: B, weight: 400, size: 10 * s, lineHeight: 1.45},
-    lede: {font: B, weight: anton ? 300 : 400, size: 12.5 * s, lineHeight: 1.45},
+    lede: {font: B, weight: anton ? 300 : 400, size: 12.5 * s * (slide ? 1.15 : 1), lineHeight: 1.45},
     small: {font: B, weight: 400, size: 8.5 * s, lineHeight: 1.35},
     strong: {font: pop ? 'poppins' : B, weight: pop ? 600 : Bb, size: 10 * s, lineHeight: 1.35},
     label: {font: pop ? 'poppins' : B, weight: pop ? 600 : Bb, size: 7.5 * s, lineHeight: 1.2, upper: true, letterSpacing: 0.9 * s},
