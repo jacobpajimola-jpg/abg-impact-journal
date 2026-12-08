@@ -15,6 +15,10 @@
 //   job           staff: check an autofill job; on success returns the new design's edit and view links
 //   export        staff: start a PDF export of a generated design
 //   export_job    staff: check an export; on success the PDF is saved to the private materials bucket
+//   import        staff: send an editable PowerPoint built by the Material Builder to Canva's Design Import API
+//                 (POST /v1/imports), so it opens as a new, fully editable design in the connected Canva account
+//   import_job    staff: check an import; on success returns the new design's edit link (valid 30 days, and only
+//                 for the connected Canva user, so it opens for whoever is signed in to that Canva account)
 // Autofill needs the connected Canva user to be on Canva Pro, Teams, Enterprise or Canva for Nonprofits, and the
 // master design must have data fields (connected in Canva's Bulk Create / data autofill panel).
 
@@ -54,6 +58,13 @@ export function designIdFrom(input: string){
   const s = String(input || '').trim();
   const m = s.match(/canva\.com\/design\/([A-Za-z0-9_-]{6,})/) || s.match(/^([A-Za-z0-9_-]{6,})$/);
   return m ? m[1] : '';
+}
+export const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+export const IMPORT_MAX = 40 * 1024 * 1024;
+/* Canva's title_base64: Base64 of the UTF-8 title, 1 to 50 characters before encoding */
+export function importTitle(t: unknown){
+  const s = Array.from(String(t || '').replace(/[\u0000-\u001f]/g, ' ').trim()).slice(0, 50).join('') || 'ABG material';
+  return {title: s, title_base64: b64(enc.encode(s))};
 }
 const SAFE_PATH = /^generated\/[0-9a-f-]{36}\/[\w.-]+$|^media\/[\w./-]+$/;
 
@@ -259,6 +270,43 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     const up = await db.storage.from('materials').upload(path, bytes, {contentType: 'application/pdf', upsert: false});
     if (up.error) return fail('The PDF could not be saved.', 'server_error', 500);
     return json({status: 'success', path, size: bytes.length, pages: urls.length});
+  }
+  if (action === 'import') {
+    const raw = String(body.file || '');
+    if (!raw) return fail('Missing file.', 'bad_request');
+    if (raw.length > Math.ceil(IMPORT_MAX / 3) * 4 + 4) return fail('This presentation is too large to send to Canva (over 40 MB). Download the editable PowerPoint and import it in Canva instead.', 'too_large', 413);
+    let bytes: Uint8Array;
+    try { bytes = unb64(raw); } catch { return fail('The file could not be read.', 'bad_request'); }
+    /* only PowerPoint (a zip package) is accepted here */
+    if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 0x03 || bytes[3] !== 0x04) return fail('Only editable PowerPoint files from the Material Builder can be sent to Canva.', 'bad_request');
+    const meta = importTitle(body.title);
+    const r = await canva('/imports', {method: 'POST', headers: {'Content-Type': 'application/octet-stream', 'Import-Metadata': JSON.stringify({title_base64: meta.title_base64, mime_type: PPTX_MIME})}, body: bytes});
+    if (!r.ok) {
+      if (r.status === 403) return fail('Canva refused the import. The connected Canva account needs to be connected again so Canva can grant design import access.', 'canva_reconnect', 409);
+      return canvaError(r, 'Sending the presentation to Canva');
+    }
+    const job = (r.data && r.data.job) || {};
+    return json({jobId: job.id, status: job.status || 'in_progress', title: meta.title});
+  }
+  if (action === 'import_job') {
+    const id = String(body.jobId || '');
+    if (!/^[\w-]{4,200}$/.test(id)) return fail('Missing import job.', 'bad_request');
+    const r = await canva('/imports/' + encodeURIComponent(id));
+    if (!r.ok) return canvaError(r, 'Checking the Canva import');
+    const j = r.data.job || {};
+    if (j.status === 'failed') {
+      const code = String((j.error && j.error.code) || '');
+      const why: Record<string, string> = {
+        invalid_file: 'Canva could not read the presentation.',
+        duplicate_import: 'Canva already imported this exact file. Open it from your Canva designs, or change the material and try again.',
+        design_creation_throttled: 'Canva is limiting new designs for this account right now. Wait a few minutes and try again.',
+        design_import_throttled: 'Canva is limiting imports for this account right now. Wait a few minutes and try again.',
+      };
+      return json({status: 'failed', code, error: why[code] || (j.error && j.error.message) || 'Canva could not import the presentation.'});
+    }
+    if (j.status !== 'success') return json({status: 'in_progress'});
+    const d = ((j.result && j.result.designs) || [])[0] || {};
+    return json({status: 'success', design: {id: d.id, title: d.title || '', editUrl: d.urls ? d.urls.edit_url : d.url, viewUrl: d.urls ? d.urls.view_url : null, pages: d.page_count || null}});
   }
   return fail('Unknown action', 'bad_request');
 }

@@ -42,6 +42,8 @@ export async function createTypesetter(loadFont){
   async function preload(list){ for (const [f, w] of list) { const k = faceKey(f, w); if (!ready.has(k)) ready.set(k, await font(f, w)); } }
   const fontSync = (face, weight) => { const k = faceKey(face, weight); const f = ready.get(k); if (!f) throw new Error('Font not loaded: ' + k); return f; };
   const width = (text, face, weight, size, spacing) => { const f = fontSync(face, weight); const t = safeText(text); let w = 0; try { w = f.widthOfTextAtSize(t, size); } catch (e) { w = t.length * size * 0.55; } return w + (spacing || 0) * t.length; };
+  /* the font's own vertical metrics (hhea), as fractions of the em: slide apps place lines with these */
+  const vmetrics = (face, weight) => { const f = fontSync(face, weight); try { const k = f.embedder.font; const u = k.unitsPerEm || 1000; return {ascent: k.ascent / u, descent: Math.abs(k.descent) / u}; } catch (e) { return {ascent: 0.9, descent: 0.25}; } };
   const ascent = (face, weight, size) => { const f = fontSync(face, weight); try { return f.heightAtSize(size, {descender: false}); } catch (e) { return size * 0.8; } };
 
   /* runs: [{text, color, highlight, weight, face}] → lines of positioned segments */
@@ -93,7 +95,7 @@ export async function createTypesetter(loadFont){
   }
   /* the height a block of text needs at a given width (for stacking blocks) */
   const heightOf = el => layout(Object.assign({}, el, {h: null})).height;
-  return {doc, font, preload, fontSync, width, ascent, layout, heightOf};
+  return {doc, font, preload, fontSync, width, ascent, vmetrics, layout, heightOf};
 }
 
 /* every face/weight a page list uses */

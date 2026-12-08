@@ -1,7 +1,12 @@
 /* Draws composed pages into a PDF with pdf-lib. Every element is placed in points from the top-left corner of the page.
- * Element types: rect, ellipse, line, image, text, qr. Text is laid out by the typesetter (type.js), and the result of
- * each layout is returned so the checks and the PowerPoint export use exactly the same line breaks. */
-import { rgb, pushGraphicsState, popGraphicsState, moveTo, lineTo, appendBezierCurve, closePath, clip, endPath, setTextRenderingMode, TextRenderingMode, setLineWidth, setLineJoin, LineJoinStyle, setStrokingColor, LineCapStyle } from 'pdf-lib';
+ * Element types: rect, ellipse, line, image, text, qr, path. Text is laid out by the typesetter (type.js), and the result
+ * of each layout is returned so the checks and the PowerPoint export use exactly the same line breaks.
+ *
+ * Editable, not flattened: text is real text in embedded fonts (selectable, searchable, editable in Acrobat), shapes and
+ * brush strokes are vector paths, and every photo is its own image at its original resolution. Each embedded font also
+ * carries the full Latin character set (not only the letters on the page), so text can be retyped in Acrobat's Edit PDF
+ * with the same font. The stroke pass of outlined lettering is marked as an artifact, so the words are not read twice. */
+import { rgb, pushGraphicsState, popGraphicsState, moveTo, lineTo, appendBezierCurve, closePath, clip, endPath, setTextRenderingMode, TextRenderingMode, setLineWidth, setLineJoin, LineJoinStyle, setStrokingColor, LineCapStyle, setCharacterSpacing, beginMarkedContent, endMarkedContent } from 'pdf-lib';
 import { pathD } from '../studio/art.js';
 import qrcode from 'qrcode-generator';
 import { safeText } from './type.js';
@@ -36,9 +41,28 @@ export { placeImage } from './place.js';
 import { placeImage } from './place.js';
 
 /* render pages → {bytes, laid: [[{id, ...layout}]]}. ts: typesetter; loadImage(src) → {bytes, type, w, h} */
+/* characters kept in every embedded font so text stays editable with the same font: basic Latin, Latin-1, typographic punctuation */
+let EDIT_CHARS = '';
+for (let c = 0x20; c < 0x7f; c++) EDIT_CHARS += String.fromCharCode(c);
+for (let c = 0xa1; c <= 0xff; c++) EDIT_CHARS += String.fromCharCode(c);
+EDIT_CHARS += '\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u2022\u20ac\u2122';
+export { EDIT_CHARS };
+/* for each line break: the width of a space plus the first piece of the next line that a slide app could pull up
+   (up to the first space or hyphen, since PowerPoint and Canva also break after hyphens) */
+function nextBreaks(ts, e, L){
+  const out = [];
+  for (let i = 1; i < L.lines.length; i++) {
+    const seg = L.lines[i].segs.find(x => !x.space) || L.lines[i].segs[0]; if (!seg) { out.push(0); continue; }
+    const run = L.runs[seg.ri] || {}; const face = run.face || e.font, wt = run.weight || e.weight;
+    const chunk = (String(seg.text).replace(/^\s+/, '').match(/^[^\s\-\u2013\u2014]*[\-\u2013\u2014]?/) || [''])[0];
+    try { out.push(ts.width(' ', face, wt, L.size, e.letterSpacing) + ts.width(chunk, face, wt, L.size, e.letterSpacing)); } catch (err) { out.push(0); }
+  }
+  return out;
+}
 export async function renderPdf(pages, ts, loadImage, meta){
   const doc = ts.doc;
-  if (meta) { try { doc.setTitle(meta.title || 'Arts Bridging the Gap'); doc.setAuthor('Arts Bridging the Gap'); doc.setCreator('ABG Impact Hub Creative Studio'); doc.setProducer('ABG Impact Hub'); doc.setSubject(meta.subject || ''); } catch (e) {} }
+  if (meta) { try { doc.setTitle(meta.title || 'Arts Bridging the Gap', {showInWindowTitleBar: true}); doc.setAuthor('Arts Bridging the Gap'); doc.setCreator('ABG Impact Hub Creative Studio'); doc.setProducer('ABG Impact Hub'); doc.setSubject(meta.subject || ''); doc.setKeywords(['Arts Bridging the Gap'].concat(meta.subject ? [meta.subject] : [])); doc.setLanguage('en-US'); } catch (e) {} }
+  const fontsDrawn = new Set();
   const imgCache = new Map();
   async function img(src){
     const key = typeof src === 'string' ? src : JSON.stringify(src);
@@ -98,18 +122,28 @@ export async function renderPdf(pages, ts, loadImage, meta){
               const run = L.runs[s.ri] || {};
               const f = ts.fontSync(run.face || e.font, run.weight || e.weight);
               if (run.mark && !s.space) page.drawRectangle({x: x - L.size * 0.08, y: H - base - L.size * 0.24, width: s.w + L.size * 0.16, height: L.size * 1.08, color: hex(run.mark)});
-              /* outlined lettering: the outline is drawn first at double width, then the fill on top (the outline sits outside the letters) */
-              if (e.outline && !s.space) { page.pushOperators(pushGraphicsState(), setTextRenderingMode(TextRenderingMode.Outline), setLineWidth(e.outline.width * 2), setLineJoin(LineJoinStyle.Round), setStrokingColor(hex(e.outline.color))); page.drawText(safeText(s.text), {x, y: H - base, size: L.size, font: f, color: hex(e.outline.color)}); page.pushOperators(popGraphicsState()); }
-              if (!s.space) page.drawText(safeText(s.text), {x, y: H - base, size: L.size, font: f, color: hex(run.color || e.color || '#000000'), opacity: e.opacity});
+              fontsDrawn.add(f);
+              /* letter spacing (tracked labels) as PDF character spacing, so the letters sit where the editor shows them */
+              const sp = e.letterSpacing || 0;
+              /* outlined lettering: the outline is drawn first at double width, then the fill on top (the outline sits outside the letters).
+                 The outline pass is an artifact, so copying, searching and screen readers see the words once. */
+              if (e.outline && !s.space) { page.pushOperators(beginMarkedContent('Artifact'), pushGraphicsState(), setTextRenderingMode(TextRenderingMode.Outline), setLineWidth(e.outline.width * 2), setLineJoin(LineJoinStyle.Round), setStrokingColor(hex(e.outline.color)), ...(sp ? [setCharacterSpacing(sp)] : [])); page.drawText(safeText(s.text), {x, y: H - base, size: L.size, font: f, color: hex(e.outline.color)}); page.pushOperators(popGraphicsState(), endMarkedContent()); }
+              if (!s.space) {
+                if (sp) page.pushOperators(pushGraphicsState(), setCharacterSpacing(sp));
+                page.drawText(safeText(s.text), {x, y: H - base, size: L.size, font: f, color: hex(run.color || e.color || '#000000'), opacity: e.opacity});
+                if (sp) page.pushOperators(popGraphicsState());
+              }
               x += s.w;
             });
           });
-          out.push({id: e.id, type: 'text', size: L.size, lines: L.lines.map(l => ({w: l.w, segs: l.segs.map(s => ({text: s.text, ri: s.ri, w: s.w, space: !!s.space}))})), height: L.height, fits: L.fits, broken: L.broken, y0});
+          out.push({id: e.id, type: 'text', size: L.size, lines: L.lines.map(l => ({w: l.w, segs: l.segs.map(s => ({text: s.text, ri: s.ri, w: s.w, space: !!s.space}))})), height: L.height, fits: L.fits, broken: L.broken, y0, asc, lineHeight: L.lineHeight, vm: ts.vmetrics ? ts.vmetrics(e.font, e.weight) : null, nb: nextBreaks(ts, e, L)});
         }
       } catch (err) { out.push({id: e.id, type: e.type, error: String(err && err.message || err)}); }
     }
     laid.push(out);
   }
+  /* keep the whole Latin character set of every font used, so retyped text keeps its font in Acrobat */
+  fontsDrawn.forEach(f => { try { const have = new Set(f.getCharacterSet()); const chars = Array.from(EDIT_CHARS).filter(c => have.has(c.codePointAt(0))).join(''); if (chars) f.encodeText(chars); } catch (e) {} });
   const bytes = await doc.save();
   return {bytes, laid};
 }

@@ -10,7 +10,7 @@ const OLD_KINDS = {donor_summary: 'Donor impact summary', fundraising: 'Fundrais
 const creativeKindLabel = k => OLD_KINDS[k] || 'Material';
 
 export function createMaterialsUI(ui){
-  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h, Studio, Templates, References, Resources, StudioPreview} = ui;
+  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h, Studio, Templates, References, Resources, StudioPreview, EX} = ui;
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16); }));
   const useMat = () => useApp().mat;
   const who = email => { const e = String(email || ''); if (!e || e === 'system') return 'ABG'; const n = e.split('@')[0].split(/[._-]/)[0]; return n ? n.charAt(0).toUpperCase() + n.slice(1) : e; };
@@ -161,7 +161,12 @@ export function createMaterialsUI(ui){
       ${r.cat ? item('edit', 'Edit', () => nav('creative', {id: x.id}), !(x.status === 'draft' && mine)) : null}
       ${r.cat ? item('copy', 'Duplicate and adapt', () => nav('materials', {tab: 'studio', adapt: x.id}), false, 'menu-adapt') : null}
       ${item('refresh', 'Regenerate', () => nav('materials', {tab: 'studio', from: x.id}))}
-      ${pdf ? item('download', 'Export PDF', () => get(pdf)) : null}${pptx ? item('download', 'Export PowerPoint', () => get(pptx)) : null}${png ? item('download', 'Export PNG', () => get(png)) : null}
+      ${r.cat && x.composition && x.composition.doc ? html`<div className="mt-menu-sep" role="separator"></div>
+        ${item('share', 'Edit in Canva', () => nav('creative', {id: x.id, export: 'canva'}), false, 'menu-canva')}
+        ${item('present', 'Download Editable PowerPoint (.pptx)', () => nav('creative', {id: x.id, export: 'pptx'}), false, 'menu-pptx')}
+        ${item('file', 'Download Editable PDF (.pdf)', () => nav('creative', {id: x.id, export: 'pdf'}), false, 'menu-pdf')}
+        <div className="mt-menu-sep" role="separator"></div>` : html`${pdf ? item('download', 'Download PDF', () => get(pdf)) : null}${pptx ? item('download', 'Download PowerPoint', () => get(pptx)) : null}`}
+      ${png ? item('image', 'Download PNG', () => get(png)) : null}
       ${item('archive', 'Archive', () => setStatus('archived', 'Archived.'), !(x.status === 'approved' ? isAdmin : mine) || x.status === 'archived')}
       ${x.status === 'draft' && mine ? item('trash', 'Delete draft', del) : null}
     </div>`;
@@ -192,7 +197,12 @@ export function createMaterialsUI(ui){
     const updateTemplate = () => nav('template-edit', {mode: 'update', familyId: x.family_id});
     const edit = () => { if (locked) { showToast('This material is ' + x.status + ' and preserved. Duplicate it to make changes.'); return; } nav('builder', {materialId: x.id, step: 6}); };
     const setStatus = async (status, msg) => { try { await mat.api.update('mat_materials', x.id, {status}); await mat.reload(); showToast(msg); } catch (e) { showToast(e.message); } };
-    return {locked, mine, files, dl, duplicate, regenerate, updateTemplate, edit, setStatus};
+    /* a generated PowerPoint is already native and editable: send that file to Canva */
+    const pptxFile = files.find(f => f.kind === 'pptx');
+    const toCanva = () => { if (!pptxFile || !EX) return; openSheet(close => html`<${EX.CanvaSheet} close=${close} title=${asStr(x.title) || 'ABG material'} fileName=${String(pptxFile.name || 'abg-material').replace(/\.pptx$/i, '')}
+      warn=${x.status === 'approved' ? '' : 'This material isn’t approved yet, so it is not for external use.'} getPptx=${() => mat.api.materialFile(pptxFile.path)}
+      onImported=${async () => { try { await mat.api.log('exported', x.id, {canva: true, files: [pptxFile.name]}); } catch (e) {} }} />`); };
+    return {locked, mine, files, dl, duplicate, regenerate, updateTemplate, edit, setStatus, pptxFile, toCanva};
   }
   function ActionMenu({x, close}){
     const {nav, isAdmin} = useApp();
@@ -202,6 +212,7 @@ export function createMaterialsUI(ui){
       ${item('eye', 'Preview', () => nav('material', {id: x.id}))}
       ${item('edit', 'Edit content', a.edit, a.locked || !a.mine)}
       ${item('download', 'Download' + (a.files[0] ? ' (' + a.files.map(f => f.kind.toUpperCase()).join(', ') + ')' : ''), a.dl, !a.files.length)}
+      ${a.pptxFile && !(x.output || {}).canva ? item('share', 'Edit in Canva', a.toCanva, false, 'menu-m-canva') : null}
       ${item('copy', 'Duplicate', a.duplicate)}
       ${item('refresh', 'Regenerate', a.regenerate)}
       ${isAdmin ? item('layers', 'Update Template', a.updateTemplate, false, 'menu-update-template') : null}
@@ -535,6 +546,7 @@ export function createMaterialsUI(ui){
       <div className="mt-actions mt-mactions">
         ${!a.locked && a.mine ? html`<button className="btn btn-ghost btn-sm" id="m-edit" onClick=${a.edit}><${Icon} name="edit" size=${16} /> Edit content</button>` : null}
         <button className="btn btn-ghost btn-sm" id="m-download" disabled=${!a.files.length} onClick=${a.dl}><${Icon} name="download" size=${16} /> Download</button>
+        ${a.pptxFile && !(x.output || {}).canva ? html`<button className="btn btn-ghost btn-sm" id="m-canva" onClick=${a.toCanva}><${Icon} name="share" size=${16} /> Edit in Canva</button>` : null}
         ${(x.output || {}).canva ? html`<a className="btn btn-ghost btn-sm" href=${x.output.canva.editUrl || ('https://www.canva.com/design/' + x.output.canva.id + '/edit')} target="_blank" rel="noopener"><span className="mt-canva-dot">C</span> Open in Canva</a>` : null}
         <button className="btn btn-ghost btn-sm" id="m-duplicate" onClick=${a.duplicate}><${Icon} name="copy" size=${16} /> Duplicate</button>
         <button className="btn btn-ghost btn-sm" id="m-regenerate" onClick=${a.regenerate}><${Icon} name="refresh" size=${16} /> Regenerate</button>

@@ -3039,3 +3039,31 @@ body,.main{background:var(--bg)}
 .sd-dir-sheet .sd-dir-opt small{font-size:.76rem;font-weight:400;color:var(--ed-ink-3)}
 @media (max-width:640px){.sd-dir-sheet{grid-template-columns:minmax(0,1fr)}}
 :root[data-theme="dark"] .sd-dir-opt.on{background:#3A2A55;color:#F3D8BB;border-color:#F3D8BB}
+
+/* ---------- editable exports (Export menu, Edit in Canva) ---------- */
+.mt-menu-sep,.xp-sep{height:1px;background:var(--line);margin:5px 6px}
+.xp-menu{min-width:340px;max-width:min(400px,calc(100vw - 24px));padding:8px}
+.xp-head{margin:2px 8px 6px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
+.cr-menu-pop .xp-item{display:grid;grid-template-columns:36px 1fr;gap:12px;align-items:start;padding:10px;border-radius:10px}
+.xp-ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--surface-2);color:var(--ink)}
+.xp-ic-canva{color:#00A3CC}
+.xp-ic-pptx{color:#C2410C}
+.xp-ic-pdf{color:#B42318}
+[data-theme="dark"] .xp-ic-canva{color:#5FD3F0}[data-theme="dark"] .xp-ic-pptx{color:#F59E6B}[data-theme="dark"] .xp-ic-pdf{color:#F08A80}
+.xp-txt{display:grid;gap:2px;min-width:0}
+.xp-txt strong{font-size:.92rem;font-weight:650;line-height:1.25}
+.xp-txt small{font-size:.8rem;line-height:1.35;color:var(--ink-2);white-space:normal}
+.xp-badge{font-style:normal;font-size:.68rem;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);vertical-align:middle}
+.cr-menu-pop .xp-minor{font-size:.84rem;padding:7px 10px;gap:8px}
+.xp-minor .muted{font-size:.78rem}
+.xp-sheet{display:grid;gap:12px}
+.xp-sheet .xp-h{font-size:.98rem;margin:6px 0 0}
+.xp-progress{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;background:var(--surface-2);font-weight:600}
+.spinner{width:18px;height:18px;flex:none;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--ink);animation:xp-spin .8s linear infinite}
+@keyframes xp-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.spinner{animation-duration:2.4s}}
+.xp-done,.xp-manual{display:grid;gap:10px;justify-items:start}
+.xp-ok{display:flex;align-items:center;gap:8px;margin:0;font-weight:650;color:var(--good)}
+.xp-steps{margin:0;padding-left:20px;display:grid;gap:6px}
+.xp-list{margin:0;padding-left:18px;display:grid;gap:5px}
+.xp-foot{border-top:1px solid var(--line);padding-top:10px;margin:4px 0 0}

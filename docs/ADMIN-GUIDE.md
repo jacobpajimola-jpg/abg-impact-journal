@@ -40,7 +40,7 @@ The database enforces these rules on the server, not just in the interface.
 - **Brand Library** (also under Materials › Brand & Resources): logos, fonts, the color palette, the brand guide, reference sets and approved quotes. **Import brand kit** loads ABG's starter kit (the `abg-brand-kit.zip` file).
 - **Reference documents:** uploads that teach the AI ABG's voice and design. They're treated as reference data, never as instructions or as current figures.
 - **Official website:** the Creative Studio reads artsbridgingthegap.org weekly for programs, published figures and photos. Photos it finds wait for an administrator's approval (Materials › Brand & Resources › Media Library). Run **Refresh** after big website changes.
-- **Canva:** optional. Connects ABG's Canva account so Canva designs can be templates. Server setup steps are under "One-time server setup".
+- **Canva:** optional. Connects ABG's Canva account so Canva designs can be templates, and so **Edit in Canva** (Export menu) can open any generated material as a new editable design in that account. Designs land in the connected account's Projects; Canva's edit link opens for whoever is signed in to that account. Without a connection, Edit in Canva offers a Canva-ready PowerPoint to import by hand. Server setup steps are under "One-time server setup".
 - **AI rules:** the AI only uses approved stories, Content Bank figures, the website, approved references and the brand guide. It doesn't invent statistics, quotes or partnerships, and nothing it writes is approved automatically.
 
 ## Data (Settings › Data & Privacy)

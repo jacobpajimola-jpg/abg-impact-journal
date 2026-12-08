@@ -5,6 +5,7 @@ import { createMaterialsUI } from './materials/views.js';
 import { createBrandUI } from './brand/views.js';
 import { createCreativeUI } from './creative/views.js';
 import { createStudioUI } from './studio/views.js';
+import { createExportUI } from './creative/export-ui.js';
 import { APP_VERSION } from './version.js';
 import { kindById } from './creative/brief.js';
 import { catById, categoryOfCreative, categoryOfType, CATEGORIES as CREATIVE_CATS } from './creative/categories.js';
@@ -6833,8 +6834,9 @@ const MAT_HELPERS = {isTest, isCommunity, reportable, externalName, externalEvid
   audienceEmphasis: tag => ((byId(AUDIENCES, tag) || {}).emphasis || ''), aiErrorMessage, interviewDrafts: () => ivDrafts().length};
 const BR = createBrandUI({html, useState, useEffect, useMemo, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc});
 const CR = createCreativeUI({html, useState, useEffect, useMemo, useRef, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS});
-const SD = createStudioUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS, CR, BR});
-const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, Studio: SD.StudioHome, Templates: CR.ManageTemplates, References: CR.CreativeReferences, Resources: SD.ResourcesView, StudioPreview: SD.DocPreview});
+const EX = createExportUI({html, useState, useEffect, useRef, useApp, Icon, SheetHead});
+const SD = createStudioUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS, CR, EX, BR});
+const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, EX, Studio: SD.StudioHome, Templates: CR.ManageTemplates, References: CR.CreativeReferences, Resources: SD.ResourcesView, StudioPreview: SD.DocPreview});
 function AnalyticsView(){ return html`<${ProgramAnalytics} />`; }
 /* URLs and browser history. Every page change gets a history entry and a readable hash
    (/app#materials?tab=library), so Back/Forward work, a page can be bookmarked or shared with a colleague,
@@ -7062,7 +7064,7 @@ function App(){
       case 'help': content = html`<${HelpView} key=${route.key} topic=${p.topic} />`; break;
       case 'pilot-results': content = html`<${M.PilotResultsView} key=${route.key} />`; break;
       case 'brand': content = html`<${M.MaterialsView} key=${route.key} params=${{tab: 'resources', sub: 'brand', brand: p}} />`; break;
-      case 'creative': content = html`<${SD.StudioEditor} key=${p.id} id=${p.id} />`; break;
+      case 'creative': content = html`<${SD.StudioEditor} key=${p.id} id=${p.id} autoExport=${p.export} />`; break;
       case 'analytics': content = html`<${AnalyticsView} key=${route.key} />`; break;
       case 'guide': content = html`<${GuideView} key=${route.key} />`; break;
       case 'submissions': content = html`<${SubmissionsView} key=${route.key} tab=${p.tab} />`; break;

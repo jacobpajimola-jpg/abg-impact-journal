@@ -42,6 +42,7 @@ Cloudflare Pages ──────────── Supabase (Postgres + RLS, 
 | `src/studio/` | Creative Studio: document schema, knowledge engine, compose, layout, QA, editor |
 | `src/creative/` | Typesetting, PDF/PPTX renderers, references, legacy Studio pieces |
 | `src/materials/` | Materials Library, templates, Content Bank, Pilot Results, Canva |
+| `src/creative/render-pdf.js`, `render-pptx.js`, `export-ui.js` | Editable PDF and PowerPoint exports (one object per layout element), Edit in Canva (Design Import API via the `canva` function) |
 | `src/brand/` | Brand Library (guide, assets, testimonials, projects) |
 | `src/community.js` | Public Share Your Story portal |
 | `functions/api/` | Cloudflare Pages Functions (`session.js`, `site.js`) |

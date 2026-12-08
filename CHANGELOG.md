@@ -2,6 +2,29 @@
 
 All notable changes to the ABG Impact Hub. Versions follow `src/version.js`.
 
+## 1.2.0 (December 2026)
+
+### Added
+- **Editable exports on every generated material.** The Export menu in the Creative Studio (and the Materials Library menu)
+  offers three editable options plus a flat PNG:
+  - **Edit in Canva**: builds the editable PowerPoint and sends it to Canva's Design Import API through the `canva` Edge
+    Function, into the ABG Canva account connected in Settings, then opens the new design in Canva's editor. When Canva isn't
+    deployed, set up or connected, it offers the same Canva-ready file with step-by-step import instructions.
+  - **Download Editable PowerPoint (.pptx)**: every text box, shape, brush stroke, photo, tint and frame is its own native
+    object in the original stacking order, with readable layer names, alt text, adjustable photo crops, exact line spacing and
+    the same line breaks as the Studio.
+  - **Download Editable PDF (.pdf)**: live text in embedded fonts that carry the full Latin character set (so Acrobat can retype
+    it in the same font), letter spacing kept, vector shapes, photos as separate full-resolution images, document metadata.
+  - "What stays editable" explains each format and its known limits.
+- Template materials with a generated PowerPoint can also be sent to Canva.
+- The `canva` Edge Function gains `import` and `import_job` (Design Import API). Redeploy the function to use Edit in Canva.
+
+### Fixed
+- PowerPoint exports: photos keep the Studio's crop (focus point) instead of a centered crop; text sits at the same baseline
+  as the PDF (it was up to 0.2 em off); angled bars keep their shape; diagonal lines keep their direction; photo tints are exported.
+- PDF exports: tracked (letter-spaced) labels are drawn with their spacing; the outline pass of outlined lettering no longer
+  makes copied text read twice in Acrobat.
+
 ## 1.1.0 (December 2026)
 
 ### Added

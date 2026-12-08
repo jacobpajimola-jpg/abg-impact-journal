@@ -26,7 +26,7 @@ const ago = iso => { if (!iso) return 'never'; const d = (Date.now() - Date.pars
 const srcKey = s => typeof s === 'string' ? s : JSON.stringify(s || '');
 
 export function createStudioUI(ui){
-  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h, CR, BR} = ui;
+  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h, CR, BR, EX} = ui;
   const useLib = CR.useLib; const apiFor = CR.apiFor; const saveBlob = CR.saveBlob;
   const me = () => String((window.__platform && window.__platform.email) || '').toLowerCase();
 
@@ -266,7 +266,7 @@ export function createStudioUI(ui){
   }
 
   /* ================= the editing studio ================= */
-  function StudioEditor({id}){
+  function StudioEditor({id, autoExport}){
     const app = useApp(); const {caps, nav, showToast, openSheet, isAdmin} = app; const lib = useLib(); const site = useSite();
     const unsaved = id === 'unsaved' ? window.__studioUnsaved : null;
     const row0 = unsaved ? null : (lib.creative || []).find(x => x.id === id);
@@ -293,6 +293,9 @@ export function createStudioUI(ui){
     /* reflow and check after every change */
     useEffect(() => { if (!ts || !doc) return; const l = layoutDoc(doc, ts, brand, {auto: false}); setLaid(l); setChecks(checkDoc(doc, l, {ts, allowed: allowedForDoc(doc), imageErrors: imageErrors(), external: true})); }, [doc, ts, brand, images.size]);
     const keyRef = useRef(null); const preEdit = useRef(null); const [menu, setMenu] = useState(false);
+    /* opened from the Materials Library with an export already chosen (runs once, when the pages are laid out) */
+    const autoRan = useRef(false); const exportRef = useRef(null);
+    useEffect(() => { if (!autoExport || autoRan.current || !laid || !ts || !exportRef.current) return; autoRan.current = true; try { history.replaceState(history.state, '', location.href.replace(/([?&])export=[^&]*&?/, '$1').replace(/[?&]$/, '')); } catch (e) {} exportRef.current(autoExport); }, [autoExport, laid, ts]);
     useEffect(() => { const k = e => keyRef.current && keyRef.current(e); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
     if (legacy) return html`<${LegacyBridge} row=${row0} />`;
     if (!doc) return html`<div className="view">${app.brand && app.brand.state !== 'ready' ? html`<div className="skeleton mt-skel"></div>` : html`<div className="empty"><h3>This material isn’t in the library</h3><button className="btn btn-primary" onClick=${() => nav('materials', {tab: 'studio'})}>Creative Studio</button></div>`}</div>`;
@@ -397,20 +400,38 @@ export function createStudioUI(ui){
       return {bytes, pages: l.pages, drawn, loader, problems};
     }
     const slugName = () => asStr(doc.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'abg-material';
+    /* the editable PowerPoint, from the same layout and line breaks as the PDF (also what Canva imports) */
+    async function makePptx(f){
+      const {renderPptx} = await import('../creative/render-pptx.js');
+      let report = null;
+      const bytes = await renderPptx(f.pages, f.drawn, f.loader, {title: doc.title, subject: CAT_LABEL[doc.category], report: x => { report = x; }});
+      if (report && report.skipped.length) showToast(report.skipped.length + ' element' + (report.skipped.length === 1 ? '' : 's') + ' couldn’t be exported to PowerPoint: ' + report.skipped.slice(0, 3).join(', ') + '.');
+      return {bytes, report};
+    }
+    const draftNote = () => { const errs = blocking(checks); return errs.length ? 'This is a draft copy: ' + errs.length + ' error' + (errs.length === 1 ? ' is' : 's are') + ' still unresolved, so it isn’t ready for approval or external use.' : ''; };
     async function exportAs(kind){
-      const errs = blocking(checks);
-      if (errs.length) showToast('Exporting a draft copy: ' + errs.length + ' error' + (errs.length === 1 ? ' is' : 's are') + ' still unresolved, so it isn’t ready for approval.');
-      setBusy('Making the ' + (kind === 'pptx' ? 'PowerPoint' : kind.toUpperCase()) + '…');
+      if (kind === 'help') { openSheet(close => html`<${EX.ExportHelpSheet} close=${close} />`); return; }
+      if (kind === 'canva') {
+        const warn = draftNote();
+        openSheet(close => html`<${EX.CanvaSheet} close=${close} title=${asStr(doc.title) || 'ABG material'} fileName=${slugName()} warn=${warn}
+          getPptx=${async () => { const f = await makeFiles(); if (f.problems.length) showToast(f.problems[0]); const p = await makePptx(f); window.__lastExport = {kind: 'canva', pages: f.pages.length, problems: f.problems, report: p.report}; return p.bytes; }}
+          onImported=${async d => { const r = rowRef.current; if (!r) return; const hist2 = (r.history || []).concat([{at: new Date().toISOString(), by: me(), action: 'canva_import', note: 'Sent to Canva as an editable design', designId: d.id}]); r.history = hist2; try { await app.brand.api.update('creative_materials', r.id, {history: hist2}); } catch (e) {} }} />`);
+        return;
+      }
+      const dn = draftNote(); if (dn) showToast(dn);
+      setBusy('Making the ' + (kind === 'pptx' ? 'editable PowerPoint' : kind === 'pdf' ? 'editable PDF' : 'PNG') + '…');
       try {
         const f = await makeFiles();
         if (f.problems.length) showToast(f.problems[0]);
+        let report = null;
         if (kind === 'pdf') saveBlob(f.bytes, slugName() + '.pdf', 'application/pdf');
         if (kind === 'png') { const eng = await import('../creative/engine.js'); const pngs = await eng.pdfToPngs(f.bytes, doc.format); pngs.forEach((b, i) => saveBlob(b, slugName() + (pngs.length > 1 ? '-' + (i + 1) : '') + '.png', 'image/png')); }
-        if (kind === 'pptx') { const {renderPptx} = await import('../creative/render-pptx.js'); const pp = await renderPptx(f.pages, f.drawn, f.loader, {title: doc.title}); saveBlob(pp, slugName() + '.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'); }
-        window.__lastExport = {kind, pages: f.pages.length, problems: f.problems};
+        if (kind === 'pptx') { const p = await makePptx(f); report = p.report; saveBlob(p.bytes, slugName() + '.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'); }
+        window.__lastExport = {kind, pages: f.pages.length, problems: f.problems, report};
       } catch (e) { console.error(e); showToast(e.message || 'The export failed.'); }
       setBusy('');
     }
+    exportRef.current = exportAs;
     async function finalize(){
       /* files for the library and for approval: always made from the current version */
       const r = rowRef.current; if (!r) return null;
@@ -462,8 +483,8 @@ export function createStudioUI(ui){
         <input className="sd-title" id="sd-title" aria-label="Title" value=${doc.title} readOnly=${readOnly} onChange=${e => change([{op: 'title', value: e.target.value}], 'Rename', {coalesce: true, autofix: false})} />
         <span className="sd-top-meta"><${Pill} tone=${status === 'approved' ? 'good' : status === 'in_review' ? 'purple' : 'neutral'} dot=${true}>${status === 'unsaved' ? 'Not saved' : status.replace('_', ' ')}<//><span className=${'sd-saved ' + saveState} id="sd-saved">${!r ? 'Not saved: set up the Brand Library to keep drafts' : readOnly ? 'Preserved' : saveState === 'saving' ? 'Saving…' : saveState === 'unsaved' ? 'Unsaved changes' : saveState === 'error' ? 'Not saved' : html`<${Icon} name="check" size=${14} /> Saved`}</span></span>
         <div className="sd-top-btns">
-          <div className="cr-menu"><button className="btn btn-ghost btn-sm" id="sd-export" aria-expanded=${menu} onClick=${() => setMenu(m => !m)}><${Icon} name="download" size=${16} /> Export</button>
-            ${menu ? html`<div className="cr-menu-pop sd-export-menu" role="menu">${[['pdf', 'PDF'], ['png', 'PNG image' + (laid && laid.pages.length > 1 ? 's' : '')], ['pptx', 'PowerPoint (editable)']].map(([k, l]) => html`<button key=${k} role="menuitem" id=${'sd-export-' + k} onClick=${() => { setMenu(false); exportAs(k); }}>${l}</button>`)}</div>` : null}</div>
+          <div className="cr-menu"><button className="btn btn-ghost btn-sm" id="sd-export" aria-haspopup="menu" aria-expanded=${menu} disabled=${!laid || !!busy} onClick=${() => setMenu(m => !m)}><${Icon} name="download" size=${16} /> Export</button>
+            ${menu ? html`<div className="cr-menu-pop sd-export-menu xp-menu" role="menu" aria-label="Export"><p className="xp-head">Export an editable copy</p><${EX.ExportItems} pages=${laid ? laid.pages.length : 1} onPick=${k => { setMenu(false); exportAs(k); }} /></div>` : null}</div>
           ${r && !readOnly ? html`<button className="btn btn-ghost btn-sm" id="sd-versions" onClick=${openVersions}><${Icon} name="clock" size=${16} /> Versions</button>` : null}
           ${r && status === 'draft' ? html`<button className="btn btn-purple btn-sm" id="sd-submit" disabled=${!!busy} onClick=${submit}>Send for review</button>` : null}
           ${r && isAdmin && (status === 'draft' || status === 'in_review') ? html`<button className="btn btn-primary btn-sm" id="sd-approve" disabled=${!!busy || errs.length > 0} title=${errs.length ? 'Resolve the errors first' : ''} onClick=${approve}><${Icon} name="check" size=${16} /> Approve</button>` : null}
