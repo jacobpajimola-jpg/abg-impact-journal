@@ -292,7 +292,9 @@ export function createStudioUI(ui){
     useEffect(() => { measurer().then(setTs); }, []);
     useEffect(() => { const el = canvasRef.current; if (!el || !window.ResizeObserver) return; const ro = new ResizeObserver(() => setCw(el.clientWidth)); ro.observe(el); setCw(el.clientWidth); return () => ro.disconnect(); }, [canvasRef.current]);
     /* reflow and check after every change */
-    useEffect(() => { if (!ts || !doc) return; const l = layoutDoc(doc, ts, brand, {auto: false}); setLaid(l); setChecks(checkDoc(doc, l, {ts, allowed: allowedForDoc(doc), imageErrors: imageErrors(), external: true})); }, [doc, ts, brand, images.size]);
+    useEffect(() => { if (!ts || !doc) return; const l = layoutDoc(doc, ts, brand, {auto: false}); const ck = checkDoc(doc, l, {ts, allowed: allowedForDoc(doc), imageErrors: imageErrors(), external: true}); setLaid(l); setChecks(ck);
+      /* for quality checks in the browser: what the editor shows (this material only, never stored elsewhere) */
+      window.__abgStudio = {id, doc, pages: l.pages.length, checks: ck}; }, [doc, ts, brand, images.size]);
     const keyRef = useRef(null); const preEdit = useRef(null); const [menu, setMenu] = useState(false);
     /* opened from the Materials Library with an export already chosen (runs once, when the pages are laid out) */
     const autoRan = useRef(false); const exportRef = useRef(null);
