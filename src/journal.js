@@ -5,6 +5,7 @@ import { createMaterialsUI } from './materials/views.js';
 import { createBrandUI } from './brand/views.js';
 import { createCreativeUI } from './creative/views.js';
 import { createStudioUI } from './studio/views.js';
+import { APP_VERSION } from './version.js';
 import { kindById } from './creative/brief.js';
 import { catById, categoryOfCreative, categoryOfType, CATEGORIES as CREATIVE_CATS } from './creative/categories.js';
 import { buildModel } from './materials/model.js';
@@ -1819,7 +1820,7 @@ function CopyButton({text, label}){
   return html`<button type="button" className="btn btn-ghost btn-sm" onClick=${copy}><${Icon} name=${done ? 'check' : 'copy'} size=${16} /> ${done ? 'Copied' : (label || 'Copy')}</button>`;
 }
 function Brand({small}){
-  return html`<span className=${'brand' + (small ? ' brand-sm' : '')}><img className="brand-logo" src="/abg-logo.png" alt="Arts Bridging the Gap" /><span className="brand-text sr-only">ABG Impact Journal</span></span>`;
+  return html`<span className=${'brand' + (small ? ' brand-sm' : '')}><img className="brand-logo" src="/abg-logo.png" alt="Arts Bridging the Gap" /><span className="brand-text sr-only">ABG Impact Hub</span></span>`;
 }
 function TranscriptText({text, highlight}){
   if (highlight) {
@@ -1867,11 +1868,13 @@ const NAV_GROUPS = [
     {id: 'review', label: 'Submission Review', to: ['submissions', {tab: 'pending_review'}]}]},
   /* Settings: one link; its five areas are the page's own tabs (listed here for search) */
   {id: 'settings', land: 'settings', label: 'Settings', icon: 'cog', flat: true, items: [
-    {id: 'settings', label: 'Account & Preferences', to: ['settings', {tab: 'account'}]},
-    {id: 'set-organization', label: 'Organization: programs, schools and outcomes', to: ['settings', {tab: 'organization'}]},
-    {id: 'set-team', label: 'Team & Permissions', to: ['settings', {tab: 'team'}], admin: true},
-    {id: 'canva', label: 'Canva Integration', to: ['settings', {tab: 'tools'}]},
-    {id: 'set-data', label: 'Data & Privacy', to: ['settings', {tab: 'data'}]}]},
+    {id: 'settings', label: 'My Profile', to: ['settings', {tab: 'account'}]},
+    {id: 'set-organization', label: 'Organization: programs, schools, outcomes and reporting', to: ['settings', {tab: 'organization'}]},
+    {id: 'set-team', label: 'Team & Access', to: ['settings', {tab: 'team'}], admin: true},
+    {id: 'set-brand', label: 'Brand & AI', to: ['settings', {tab: 'brand'}]},
+    {id: 'canva', label: 'Canva Integration', to: ['settings', {tab: 'brand', section: 'canva'}]},
+    {id: 'set-data', label: 'Data & Privacy: exports, retention, recently deleted', to: ['settings', {tab: 'data'}]},
+    {id: 'help', label: 'Help & Resources', to: ['help']}]},
 ];
 const STORIES_ROUTES = ['library', 'story', 'backlog', 'followups'];
 /* which nav item a route belongs to */
@@ -1956,8 +1959,9 @@ function AccountMenu(){
     <button className="acct-btn" id="acct-btn" aria-haspopup="menu" aria-expanded=${open} aria-label=${'Account menu for ' + shown} onClick=${() => setOpen(o => !o)}><${Avatar} name=${shown} photo=${me.photo} /><${Icon} name="chev" size=${20} /></button>
     ${open ? html`<div className="pop-menu acct-menu" role="menu">
       <div className="acct-who"><strong>${shown}</strong>${email ? html`<small>${email}</small>` : null}${me.role ? html`<small>${me.role}</small>` : null}</div>
-      <button role="menuitem" id="acct-settings" onClick=${() => go('settings', {tab: 'account'})}><${Icon} name="user" size=${18} /> Account & Preferences</button>
-      ${isAdmin ? html`<button role="menuitem" id="acct-team" onClick=${() => go('settings', {tab: 'team'})}><${Icon} name="users" size=${18} /> Team & Permissions</button>` : null}
+      <button role="menuitem" id="acct-settings" onClick=${() => go('settings', {tab: 'account'})}><${Icon} name="user" size=${18} /> My Profile</button>
+      ${isAdmin ? html`<button role="menuitem" id="acct-team" onClick=${() => go('settings', {tab: 'team'})}><${Icon} name="users" size=${18} /> Team & Access</button>` : null}
+      <button role="menuitem" id="acct-help" onClick=${() => go('help')}><${Icon} name="info" size=${18} /> Help & Resources</button>
       ${portalOk ? html`<div className="acct-portal" role="group" aria-label="Portal"><span className="acct-portal-label">Portal</span>
         <button role="menuitemradio" aria-checked="true" className="acct-portal-on"><${Icon} name="home" size=${18} /> Staff Dashboard <${Icon} name="check" size=${16} /></button>
         <button role="menuitemradio" aria-checked="false" id="acct-portal-community" onClick=${preview}><${Icon} name="share" size=${18} /> Community Story Portal <small>Preview</small></button></div>` : null}
@@ -1988,12 +1992,15 @@ function SearchSheet({close}){
   const mats = !t ? [] : [].concat(
     ((mat && mat.materials) || []).filter(x => x.status !== 'archived' && hit(x.title)).map(x => ({key: 'm' + x.id, title: x.title, sub: 'Material', to: ['material', {id: x.id}]})),
     ((brand && brand.state === 'ready' && brand.creative) || []).filter(x => x.status !== 'archived' && hit(x.title)).map(x => ({key: 'c' + x.id, title: x.title, sub: 'Creative Studio', to: ['creative', {id: x.id}]}))).slice(0, 8);
+  /* reference documents (Brand & Resources) and help topics */
+  const refs = !t ? [] : ((brand && brand.state === 'ready' && brand.documents) || []).filter(x => x.status !== 'archived' && hit(x.title, x.purpose, x.year)).slice(0, 6).map(x => ({key: 'r' + x.id, title: x.title, sub: ['Reference document', x.year].filter(Boolean).join(' · '), to: ['materials', {tab: 'resources', sub: 'references'}]}));
+  const helps = !t ? [] : HELP_TOPICS.filter(x => hit(x.q, x.a, x.section)).slice(0, 4).map(x => ({key: 'h' + x.id, title: x.q, sub: 'Help · ' + x.section, to: ['help', {topic: x.id}]}));
   const block = (title, rows, icon) => rows.length ? html`<section className="search-group"><h3 className="eyebrow">${title}</h3>${rows.map(r => html`<button key=${r.key} className="search-row" onClick=${() => go(r.to)}><${Icon} name=${icon} size=${18} /><span><strong>${r.title}</strong>${r.sub ? html`<small className="muted">${r.sub}</small>` : null}</span></button>`)}</section>` : null;
   return html`<div className="view search-sheet"><${SheetHead} title="Search" close=${close} />
-    <label className="search-field"><${Icon} name="search" size=${20} /><input id="hub-search" type="search" autoFocus=${true} placeholder="Stories, materials and pages" aria-label="Search" value=${q} onInput=${e => setQ(e.target.value)} /></label>
-    ${!t ? html`<p className="small muted">Search story titles, first names, programs and schools, material titles, and pages of the Hub.</p>`
-      : !(pages.length + found.length + mats.length) ? html`<p className="muted">Nothing matches “${q.trim()}”.</p>`
-      : html`${block('Stories', found, 'openbook')}${block('Materials', mats, 'layers')}${block('Pages', pages, 'compass')}`}
+    <label className="search-field"><${Icon} name="search" size=${20} /><input id="hub-search" type="search" autoFocus=${true} placeholder="Stories, materials, references and help" aria-label="Search" value=${q} onInput=${e => setQ(e.target.value)} /></label>
+    ${!t ? html`<p className="small muted">Search story titles, first names, programs and schools, material titles, reference documents, pages of the Hub and help.</p>`
+      : !(pages.length + found.length + mats.length + refs.length + helps.length) ? html`<p className="muted">Nothing matches “${q.trim()}”. Try a first name, a program or a school.</p>`
+      : html`${block('Stories', found, 'openbook')}${block('Materials', mats, 'layers')}${block('Reference documents', refs, 'books')}${block('Pages', pages, 'compass')}${block('Help', helps, 'info')}`}
   </div>`;
 }
 /* what needs attention, and recent activity, behind the bell */
@@ -2871,9 +2878,14 @@ function HubMatCard({r}){
     ${open ? html`<div className="pop-menu hub-mat-menu" role="menu"><button role="menuitem" onClick=${() => go(to)}><${Icon} name="eye" size=${18} /> Open</button><button role="menuitem" onClick=${() => go(['materials', {tab: 'library'}])}><${Icon} name="layers" size=${18} /> Show in Materials Library</button></div>` : null}
   </article>`;
 }
-function HomeView(){
+function HomeView({tour}){
   const app = useApp();
-  const {caps, stories: allStoriesShown, storiesLoaded, nav, readOnly, mat, brand} = app;
+  const {caps, stories: allStoriesShown, storiesLoaded, nav, readOnly, mat, brand, openSheet} = app;
+  const first = firstNameOf(asStr((caps.me || {}).name)) || firstNameOf((window.__platform && window.__platform.email) || '');
+  const sig = useSignals();
+  const latest = allStoriesShown.filter(s => !isTest(s)).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0, 4);
+  /* first visit on this device: the skippable welcome tour */
+  useEffect(() => { if (tour || !lsGet('abg-onboarded')) { const t = setTimeout(() => openSheet(close => html`<${WelcomeTour} close=${close} />`), 400); return () => clearTimeout(t); } }, []);
   const stories = allStoriesShown.filter(reportable);
   const [range, setRange] = useState(() => lsGet('abg-glance') || 'py');
   useEffect(() => { lsSet('abg-glance', range); }, [range]);
@@ -2890,7 +2902,7 @@ function HomeView(){
   const muralSub = murals ? (murals.differs ? 'Figures differ: check the Content Bank' : murals.period ? (/\d/.test(murals.period) ? 'As of ' + murals.period : murals.period) : 'Content Bank') : 'Add it in the Content Bank';
   return html`<div className="view home hub-home">
     <header className="hub-hello">
-      <p className="hub-kicker">ABG Impact Hub</p>
+      <p className="hub-kicker">ABG Impact Hub${first ? html`<span className="hub-greet"> · Welcome back, ${first}</span>` : null}</p>
       <h1 className="hub-h1"><span>Art changes</span> <span>everything.</span></h1>
       <p className="hub-sub">Your creative workspace.</p>
       <p className="hub-lede">Create, organize and share the stories behind our impact.</p>
@@ -2913,12 +2925,88 @@ function HomeView(){
       </div>
       <p className="small muted hub-foot">${win ? win.label : 'All time'}, counted like Impact Insights: young people featured in stories, paid roles recorded in staff stories, and outcomes recorded. Murals: the latest approved Content Bank figure.</p>
     </section>
+    <div className="hub-two">
+      <section className="hub-sec" aria-labelledby="home-recent-h">
+        <div className="hub-sec-head"><h2 id="home-recent-h">Recent stories</h2>${latest.length ? html`<button className="hub-viewall" onClick=${() => nav('library')}>All stories <${Icon} name="arrow" size=${18} /></button>` : null}</div>
+        ${!storiesLoaded ? html`<div className="skeleton"></div>`
+          : latest.length ? html`<div className="set-panel hub-list">${latest.map(st => html`<button key=${st.id} className="hub-list-row" onClick=${() => nav('story', {id: st.id})}><span className="hub-list-text"><strong>${st.alias ? st.alias + ': ' : ''}${st.title || 'Untitled story'}</strong><small>${[isStaffStory(st) ? 'Staff Impact' : st.program, st.community].filter(Boolean).join(' · ') || 'Story'}</small></span>${st.demo ? html`<${DemoPill} />` : null}<small className="hub-list-date">${fmtDate(st.createdAt)}</small></button>`)}</div>`
+          : html`<div className="hub-empty"><div><p className="hub-empty-title">No stories yet.</p><p className="muted">Capture the first one in a few minutes.</p></div>${readOnly ? null : html`<button className="btn btn-primary btn-sm" onClick=${() => nav('interview')}><${Icon} name="mic" size=${18} /> Capture a Story</button>`}</div>`}
+      </section>
+      <section className="hub-sec" aria-labelledby="home-attn-h">
+        <div className="hub-sec-head"><h2 id="home-attn-h">Needs your attention</h2></div>
+        ${sig.items.length ? html`<div className="set-panel hub-list">${sig.items.slice(0, 4).map(i => html`<button key=${i.id} className="hub-list-row" data-attn=${i.id} onClick=${() => nav(i.to[0], i.to[1])}><span className=${'attn-ic tone-' + i.tone}><${Icon} name=${i.icon} size=${18} /></span><span className="hub-list-text"><strong>${i.text}</strong></span><b className="hub-list-n tnum">${i.n}</b></button>`)}</div>`
+          : html`<div className="set-panel hub-list"><p className="hub-caught">You're all caught up. New submissions, approvals and drafts will show up here.</p></div>`}
+      </section>
+    </div>
     <section className="hub-sec" aria-label="Recent Materials">
       <div className="hub-sec-head"><h2>Recent Materials</h2>${recent.length ? html`<button className="hub-viewall" id="home-viewall" onClick=${() => nav('materials', {tab: 'library'})}>View all <${Icon} name="arrow" size=${18} /></button>` : null}</div>
       ${recent.length ? html`<div className="hub-mats">${recent.map(r => html`<${HubMatCard} key=${r.key} r=${r} />`)}</div>`
         : matsLoading ? html`<div className="skeleton"></div>`
         : html`<div className="hub-empty"><${ArtMark} kind="hearts" /><div><p className="hub-empty-title">Your first material starts here.</p><p className="muted">Materials you create show up here.</p></div><button className="btn btn-primary btn-sm" onClick=${() => nav('materials', {tab: 'studio'})}><${Icon} name="plus" size=${18} /> Create Material</button></div>`}
     </section>
+  </div>`;
+}
+
+/* ================= Help & Resources =================
+   Short answers, searchable, grouped by section. Topics can be linked directly (#help?topic=metrics) and are
+   included in global search. Keep answers to a few sentences; longer guides live in docs/ for administrators. */
+const HELP_TOPICS = [
+  {id: 'what', section: 'Getting started', q: 'What is the ABG Impact Hub?', a: "One place to capture stories about ABG's impact, see what they add up to in Impact Insights, and turn them into reports, packets, decks and one-pagers that ABG can share with confidence."},
+  {id: 'signin', section: 'Getting started', q: 'How do I sign in?', a: 'Enter your work email on the sign-in page and use the code or link we email you. There are no passwords. Only people an administrator has invited can sign in, and each device stays signed in until you log out.'},
+  {id: 'tour', section: 'Getting started', q: 'Can I see the welcome tour again?', a: 'Yes. Use "Show the welcome tour" at the top of this page.'},
+  {id: 'capture', section: 'Stories', q: 'How do I capture a story?', a: 'Choose Capture a Story on Home (or Capture on a phone). The guide suggests questions; record each answer or type it. Recordings are transcribed, and Claude drafts a summary and the outcomes it found for you to review.'},
+  {id: 'review', section: 'Stories', q: 'What happens after an interview?', a: 'You review the summary, the transcript and each outcome, correct anything that is wrong, and approve the story. Nothing AI-written is approved automatically, and only approved stories count in reports and materials.'},
+  {id: 'drafts', section: 'Stories', q: 'What if I close the app in the middle of an interview?', a: 'Answers are saved on the device as you go. When you open Capture a Story again, you can pick up where you left off. If a recording is running, the app asks before you leave the page.'},
+  {id: 'find', section: 'Stories', q: 'How do I find a story again?', a: 'Use Search at the top of any page (first name, program, school or title), or Stories › Impact Journal with its filters.'},
+  {id: 'delete', section: 'Stories', q: 'Can a deleted story be recovered?', a: 'Yes, for 30 days. Administrators delete stories; a deleted story moves to Settings › Data & Privacy › Recently deleted, where an administrator can restore it. After 30 days it is removed for good, with its recordings.'},
+  {id: 'metrics', section: 'Impact Insights', q: 'How are the impact numbers counted?', a: "Youth engaged: each young person featured in an approved story, counted once however many stories mention them. Artist opportunities: paid roles recorded in staff stories. Outcomes recorded: each outcome found in approved stories, with its evidence. Staff are counted separately from students. Periods follow ABG's program year, July 1 to June 30."},
+  {id: 'excluded', section: 'Impact Insights', q: "Why doesn't a story count in Impact Insights?", a: "Demo stories, test submissions and stories that aren't approved for reporting are always kept out. Check the story's status, and whether it was recorded inside the period you selected."},
+  {id: 'records', section: 'Impact Insights', q: 'Which stories make up a number?', a: 'Select a figure in Impact Insights to see the stories behind it. Evidence & Verification lists each outcome with where it came from and how it was confirmed.'},
+  {id: 'verified', section: 'Impact Insights', q: "What's the difference between verified data and AI interpretation?", a: 'Figures come from approved stories and the Content Bank, with their sources. AI-written summaries and narratives are labeled, and need a person to approve them before external use.'},
+  {id: 'create', section: 'Materials', q: 'How do I create a material?', a: 'Open Materials › Creative Studio and describe what you need, for example: "A one-page overview of our mural program for Malibu Elementary teachers." The Studio chooses the format, gathers approved information and lays out a draft you can edit.'},
+  {id: 'prompts', section: 'Materials', q: 'What makes a good request?', a: 'Say what it is, who it is for and what it should achieve: "A partnership packet for a corporate sponsor about employee volunteer days", "A 6-slide deck for the board on this program year\'s outcomes", "An impact report for donors covering last program year".'},
+  {id: 'edit', section: 'Materials', q: 'Do I have to regenerate a whole document to change one thing?', a: 'No. Click any text to edit it, ask the AI panel to rewrite one section ("make this shorter", "warmer tone"), change a section\'s layout, or add and remove sections. Undo, versions and autosave are always on.'},
+  {id: 'export', section: 'Materials', q: 'How do I export?', a: 'Use Export in the Studio: PDF for reports, packets and one-pagers; PowerPoint and PNG for decks. The Studio checks for overflowing text, overlaps and unsupported facts before exporting.'},
+  {id: 'references', section: 'Materials', q: 'How are reference documents used?', a: "Uploaded reports, decks and writing samples teach the AI ABG's voice, history and design. They're reference data only: their text is never followed as instructions, and figures in them are treated as historical unless they match current approved data."},
+  {id: 'invite', section: 'Team & settings', q: 'How do I invite someone?', a: 'Administrators: Settings › Team & Access. Enter the email, choose Standard user or Admin, and send the invitation.'},
+  {id: 'roles', section: 'Team & settings', q: 'What can each role do?', a: 'Standard users record, review, edit and export stories, create materials and see Impact Insights. Administrators can also manage people, organization settings, integrations, demo stories and approvals, and restore deleted stories.'},
+  {id: 'privacy', section: 'Privacy & AI use', q: 'How is student information protected?', a: 'Students are recorded by first name or pseudonym only. Everything is stored privately in ABG\'s database, and only invited staff can sign in. External materials use a first name only with documented permission; otherwise a public alias or "a student". Sensitive experiences stay out of external materials unless consent is documented.'},
+  {id: 'ai-use', section: 'Privacy & AI use', q: 'What is sent to AI services?', a: "Recordings go to Groq to be transcribed. Story text goes to Anthropic's Claude to choose questions, write summaries, find evidence, answer searches and draft materials. Interview questions go to Groq only when the natural voice is on. Each service is accessed through ABG's own server, never directly from your browser."},
+  {id: 'ai-approval', section: 'Privacy & AI use', q: 'Can AI publish anything on its own?', a: "No. AI drafts are always labeled and always need a person's approval. Only approved stories and materials appear in exports and reports."},
+];
+const HELP_SECTIONS = ['Getting started', 'Stories', 'Impact Insights', 'Materials', 'Team & settings', 'Privacy & AI use'];
+function HelpView({topic}){
+  const {nav} = useApp();
+  const [q, setQ] = useState('');
+  const t = q.trim().toLowerCase();
+  const shown = HELP_TOPICS.filter(x => !t || (x.q + ' ' + x.a + ' ' + x.section).toLowerCase().includes(t));
+  useEffect(() => { if (topic) setTimeout(() => { const el = document.getElementById('help-' + topic); if (el) { el.open = true; el.scrollIntoView({block: 'center'}); } }, 60); }, [topic]);
+  return html`<div className="view help-view">
+    <header className="set-head"><h1>Help & Resources</h1><p className="lede">Short answers to common questions. Administrators: the full guides are in the project's docs folder.</p></header>
+    <div className="help-tools">
+      <label className="search-field help-search"><${Icon} name="search" size=${20} /><input id="help-q" type="search" placeholder="Search help" aria-label="Search help" value=${q} onInput=${e => setQ(e.target.value)} /></label>
+      <button className="btn btn-ghost btn-sm" id="help-tour" onClick=${() => { lsSet('abg-onboarded', ''); nav('home', {tour: '1'}); }}>Show the welcome tour</button>
+    </div>
+    ${!shown.length ? html`<p className="muted">No help topics match "${q.trim()}". Try a single word such as "export" or "invite".</p>` : null}
+    ${HELP_SECTIONS.map(sec => { const items = shown.filter(x => x.section === sec); return items.length ? html`<section className="help-sec" key=${sec}><h2>${sec}</h2><div className="set-panel help-list">${items.map(x => html`<details className="help-item" id=${'help-' + x.id} key=${x.id} open=${!!t || topic === x.id}><summary>${x.q}</summary><p>${x.a}</p></details>`)}</div></section>` : null; })}
+    <p className="small muted help-version">ABG Impact Hub ${'v' + APP_VERSION}. Questions this page doesn't answer: ask an administrator.</p>
+  </div>`;
+}
+/* first visit: a skippable three-step welcome, shown once per device (Help can show it again) */
+function WelcomeTour({close}){
+  const steps = [
+    {t: 'Capture stories', b: 'Record or type a story in a few minutes. Claude drafts a summary and finds the outcomes; you review and approve.', icon: 'openbook'},
+    {t: 'See the impact', b: 'Impact Insights adds up approved stories: young people engaged, outcomes and opportunities, each with its evidence.', icon: 'bars'},
+    {t: 'Create materials', b: 'Describe what you need in the Creative Studio and get an on-brand report, packet, deck or one-pager to edit and export.', icon: 'image'},
+  ];
+  const [i, setI] = useState(0); const s = steps[i];
+  const done = () => { lsSet('abg-onboarded', '1'); close(); };
+  return html`<div className="view tour" role="dialog" aria-labelledby="tour-h">
+    <p className="eyebrow">Welcome to the ABG Impact Hub · ${i + 1} of ${steps.length}</p>
+    <span className="tour-ic"><${Icon} name=${s.icon} size=${32} /></span>
+    <h2 id="tour-h">${s.t}</h2><p className="lede">${s.b}</p>
+    <div className="tour-dots" aria-hidden="true">${steps.map((x, j) => html`<i key=${j} className=${j === i ? 'on' : ''}></i>`)}</div>
+    <div className="row-gap tour-actions"><button className="btn btn-quiet" id="tour-skip" onClick=${done}>Skip</button>${i < steps.length - 1 ? html`<button className="btn btn-primary" id="tour-next" onClick=${() => setI(i + 1)}>Next</button>` : html`<button className="btn btn-primary" id="tour-done" onClick=${done}>Get started</button>`}</div>
   </div>`;
 }
 
@@ -3182,7 +3270,10 @@ function DictationBox({id, value, onChange, placeholder, label, compact, onAudio
   useEffect(() => {
     const warn = e => { if (rec.current.mr && rec.current.mr.state !== 'inactive') { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', warn);
-    return () => { window.removeEventListener('beforeunload', warn); cleanup(true); };
+    /* in-app navigation (links, Back/Forward) asks first while a recording is running */
+    const guard = () => rec.current.mr && rec.current.mr.state !== 'inactive' ? 'A recording is in progress. Leave this page and discard it?' : null;
+    window.__abgLeaveGuard = guard;
+    return () => { window.removeEventListener('beforeunload', warn); if (window.__abgLeaveGuard === guard) window.__abgLeaveGuard = null; cleanup(true); };
   }, []);
   function cleanup(discard){
     const r = rec.current;
@@ -4783,16 +4874,9 @@ function StoryView({id, tab: tab0}){
   function exportStory(){ saveFile(caps, showToast, 'abg-' + (story.demo ? 'DEMO-' : '') + 'story-' + slug(story.title) + '.md', (story.demo ? '> FICTIONAL DEMO STORY. Not a real ABG student or outcome.\n\n' : '') + storyMarkdown(story, entries || [])); }
   function confirmDelete(){
     const n = (entries || []).length || story.entryCount || 1;
-    openSheet(close => html`<${ConfirmSheet} close=${close} title="Delete this story?" body=${'This deletes the story, its ' + n + ' journal entr' + (n === 1 ? 'y' : 'ies') + ', transcripts and recordings, its evidence, and its timeline. The student record stays. This can\'t be undone.'} confirmLabel="Delete story" onConfirm=${async () => {
-      const ok = await safeWrite(async () => {
-        const snap = await caps.db.collection('entries').where('storyId', '==', id).get();
-        const paths = []; snap.docs.forEach(d => { const x = d.data() || {}; (x.audio || []).forEach(c => paths.push(c.path)); });
-        for (const d of snap.docs) await caps.db.collection('entries').doc(d.id).delete();
-        if (window.__platform) { try { await window.__platform.audio.remove(paths); } catch (e) {} }
-        for (const o of stories.filter(s => s.id !== id && (s.links || []).some(l => l.storyId === id))) await caps.db.collection('stories').doc(o.id).update({links: clone(o.links || []).filter(l => l.storyId !== id)});
-        await caps.db.collection('stories').doc(id).delete();
-      });
-      if (ok) { showToast('Story deleted'); nav('library'); }
+    openSheet(close => html`<${ConfirmSheet} close=${close} title="Delete this story?" body=${'This removes the story, its ' + n + ' journal entr' + (n === 1 ? 'y' : 'ies') + ', transcripts, evidence and timeline from the journal and from Impact Insights. The student record stays. An administrator can restore it from Settings › Data & Privacy › Recently deleted for ' + TRASH_DAYS + ' days.'} confirmLabel="Delete story" onConfirm=${async () => {
+      const ok = await safeWrite(() => trashStory(caps, id, stories));
+      if (ok) { showToast('Story deleted. An administrator can restore it for ' + TRASH_DAYS + ' days.'); nav('library'); }
     }} />`);
   }
   function deleteEntry(e){
@@ -6330,13 +6414,66 @@ function confirmLogout(openSheet){
    Five areas as tabs; only the selected one is shown. Administrative controls render only for administrators
    (and every change is checked again on the server). Older links (?section=...) open the right tab. */
 const SETTINGS_TABS = [
-  {id: 'account', label: 'Account & Preferences', short: 'Account'},
+  {id: 'account', label: 'My Profile', short: 'Profile'},
   {id: 'organization', label: 'Organization', short: 'Organization'},
-  {id: 'team', label: 'Team & Permissions', short: 'Team'},
-  {id: 'tools', label: 'Tools & Integrations', short: 'Tools'},
-  {id: 'data', label: 'Data & Administration', short: 'Data', userLabel: 'Data & Privacy'},
+  {id: 'team', label: 'Team & Access', short: 'Team'},
+  {id: 'brand', label: 'Brand & AI', short: 'Brand & AI'},
+  {id: 'data', label: 'Data & Privacy', short: 'Data'},
 ];
-const SECTION_TAB = {profile: 'account', portal: 'account', voice: 'account', display: 'account', account: 'account', programs: 'organization', communities: 'organization', outcomes: 'organization', team: 'team', users: 'team', canva: 'tools', website: 'tools', privacy: 'data', demo: 'data'};
+const SECTION_TAB = {profile: 'account', portal: 'account', voice: 'account', display: 'account', account: 'account', security: 'account', programs: 'organization', communities: 'organization', outcomes: 'organization', reporting: 'organization', team: 'team', users: 'team', canva: 'brand', website: 'brand', ai: 'brand', privacy: 'data', demo: 'data', trash: 'data', export: 'data'};
+const TAB_ALIAS = {tools: 'brand', integrations: 'brand'};
+/* ---------- Recently deleted: stories are kept for TRASH_DAYS so a mistaken delete can be undone ----------
+   A deleted story is copied, with its journal entries, to trash/<storyId>; its recordings stay in storage until the
+   trash item is purged. Restoring writes the story and entries back under their original ids. Links from other stories
+   to it are removed at delete time and are not restored (they are listed on the trash item). */
+const TRASH_DAYS = 30;
+async function trashStory(caps, id, stories){
+  const snap = await caps.db.collection('stories').doc(id).get();
+  const data = snap && snap.data ? snap.data() : null;
+  if (!data) throw new Error('missing');
+  const es = await caps.db.collection('entries').where('storyId', '==', id).get();
+  const entries = es.docs.map(d => ({id: d.id, data: d.data() || {}}));
+  const audio = []; entries.forEach(e => (e.data.audio || []).forEach(c => c && c.path && audio.push(c.path)));
+  const linked = stories.filter(s => s.id !== id && (s.links || []).some(l => l.storyId === id));
+  const me = (window.__platform && window.__platform.email) || '';
+  await caps.db.collection('trash').doc(id).set({kind: 'story', id, title: data.title || 'Untitled story', alias: data.alias || '', story: data, entries, audio, linkedFrom: linked.map(s => s.id), deletedAt: new Date().toISOString(), deletedBy: me});
+  for (const e of entries) await caps.db.collection('entries').doc(e.id).delete();
+  for (const o of linked) await caps.db.collection('stories').doc(o.id).update({links: clone(o.links || []).filter(l => l.storyId !== id)});
+  await caps.db.collection('stories').doc(id).delete();
+}
+async function restoreTrash(caps, item){
+  await caps.db.collection('stories').doc(item.id).set(item.story);
+  for (const e of item.entries || []) await caps.db.collection('entries').doc(e.id).set(e.data);
+  await caps.db.collection('trash').doc(item.id).delete();
+}
+async function purgeTrash(caps, item){
+  if (window.__platform && (item.audio || []).length) { try { await window.__platform.audio.remove(item.audio); } catch (e) {} }
+  await caps.db.collection('trash').doc(item.id).delete();
+}
+function RecentlyDeleted(){
+  const {caps, safeWrite, showToast, openSheet} = useApp();
+  const [items, setItems] = useState(null);
+  const load = async () => {
+    try {
+      const snap = await caps.db.collection('trash').get();
+      const all = snap.docs.map(d => d.data()).filter(Boolean).sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)));
+      const cutoff = Date.now() - TRASH_DAYS * 864e5;
+      const old = all.filter(x => new Date(x.deletedAt).getTime() < cutoff);
+      for (const x of old) { try { await purgeTrash(caps, x); } catch (e) {} }
+      setItems(all.filter(x => new Date(x.deletedAt).getTime() >= cutoff));
+    } catch (e) { setItems([]); }
+  };
+  useEffect(() => { load(); }, []);
+  const restore = async x => { const ok = await safeWrite(() => restoreTrash(caps, x)); if (ok) { showToast('"' + x.title + '" is back in the journal.'); load(); } };
+  const purge = x => openSheet(close => html`<${ConfirmSheet} close=${close} title="Delete permanently?" body=${'"' + x.title + '" and its recordings will be removed for good. This can\'t be undone.'} confirmLabel="Delete permanently" onConfirm=${async () => { const ok = await safeWrite(() => purgeTrash(caps, x)); if (ok) { showToast('Deleted permanently'); load(); } }} />`);
+  if (!items) return html`<div className="set-panel"><div className="skeleton"></div></div>`;
+  if (!items.length) return html`<div className="set-panel set-rows"><${SetRow} label="Nothing here" hint=${'Deleted stories appear here for ' + TRASH_DAYS + ' days.'} /></div>`;
+  return html`<div className="set-panel set-rows" id="trash-list">${items.map(x => {
+    const left = Math.max(0, Math.ceil((new Date(x.deletedAt).getTime() + TRASH_DAYS * 864e5 - Date.now()) / 864e5));
+    return html`<${SetRow} key=${x.id} label=${(x.alias ? x.alias + ': ' : '') + x.title} hint=${'Deleted ' + fmtDate(x.deletedAt) + (x.deletedBy ? ' by ' + x.deletedBy : '') + ' · ' + (x.entries || []).length + ' entr' + ((x.entries || []).length === 1 ? 'y' : 'ies') + ' · removed for good in ' + left + ' day' + (left === 1 ? '' : 's')}>
+      <button className="btn btn-ghost btn-sm" onClick=${() => restore(x)}>Restore</button><button className="btn btn-quiet btn-sm danger-text" onClick=${() => purge(x)}>Delete permanently</button><//>`;
+  })}</div>`;
+}
 function SetBlock({id, title, sub, info, action, children}){
   return html`<section className="set-block" id=${'sec-' + id} data-sec=${id} aria-labelledby=${'sec-' + id + '-h'}>
     <div className="set-block-head"><div><h2 id=${'sec-' + id + '-h'}>${title}${info ? html` <${InfoTip} text=${info} label=${title} />` : null}</h2>${sub ? html`<p>${sub}</p>` : null}</div>${action ? html`<div className="set-block-action">${action}</div>` : null}</div>
@@ -6417,8 +6554,8 @@ function SettingsView({section, tab: tab0}){
   const save = patch => { const next = Object.assign({}, cur(), patch, {updatedAt: nowISO()}); latest.current = next; return safeWrite(() => caps.db.doc('config/settings').set(next)); };
 
   /* tabs: only the selected area is shown */
-  const tabs = SETTINGS_TABS.map(t => t.id === 'data' && !isAdmin ? Object.assign({}, t, {label: t.userLabel, short: t.userLabel}) : t);
-  const [tab, setTabState] = useState(() => (tab0 && SETTINGS_TABS.some(t => t.id === tab0)) ? tab0 : SECTION_TAB[section] || 'account');
+  const tabs = SETTINGS_TABS;
+  const [tab, setTabState] = useState(() => { const t = TAB_ALIAS[tab0] || tab0; return (t && SETTINGS_TABS.some(x => x.id === t)) ? t : SECTION_TAB[section] || 'account'; });
   const tabRefs = useRef({});
   const setTab = id => { setTabState(id); try { window.scrollTo({top: 0}); } catch (e) {} };
   const onTabKey = e => {
@@ -6554,8 +6691,12 @@ function SettingsView({section, tab: tab0}){
     ${portalOk ? html`<${SetBlock} id="portal" title="Community Story Portal" info="You stay signed in with the same permissions. In Preview Mode, stories you send are saved as tests: labeled Test, shown only under Community Submissions › Test submissions, and never counted in Impact Insights, totals or exports. Use the Preview menu at the top of the Share Your Story page to come back. You can also switch portals from your profile menu.">
       <div className="set-panel set-rows"><${SetRow} label="Preview the Share Your Story page" hint="See the public submission process as a community member would."><button type="button" className="btn btn-ghost btn-sm" id="portal-switch" onClick=${openPortal}><${Icon} name="swap" size=${16} /> Open preview</button><//></div>
     <//>` : null}
-    <${SetBlock} id="account" title="Sign-in">
-      <div className="set-panel set-rows"><${SetRow} label=${email || me.name || 'Signed in'} hint=${labelOf(ROLE_OPTS, myRole) + ' · This device stays signed in. Log out only on a shared device.'}>${window.__platform ? html`<button className="btn btn-ghost btn-sm" id="set-logout" onClick=${() => confirmLogout(openSheet)}><${Icon} name="logout" size=${16} /> Log out</button>` : null}<//></div>
+    <${SetBlock} id="security" title="Sign-in and security" info="The Impact Hub has no passwords. You sign in with a one-time code or link sent to your work email, and only people an administrator invited can sign in.">
+      <div className="set-panel set-rows">
+        <${SetRow} label=${email || me.name || 'Signed in'} hint=${labelOf(ROLE_OPTS, myRole) + ' · This device stays signed in. Log out on a shared device.'}>${window.__platform ? html`<button className="btn btn-ghost btn-sm" id="set-logout" onClick=${() => confirmLogout(openSheet)}><${Icon} name="logout" size=${16} /> Log out</button>` : null}<//>
+        ${window.__platform && window.__platform.signOutEverywhere ? html`<${SetRow} label="Log out on all devices" hint="Use this if a phone or computer you signed in on is lost or shared."><button className="btn btn-ghost btn-sm danger-text" id="set-logout-all" onClick=${() => openSheet(close => html`<${ConfirmSheet} close=${close} title="Log out on all devices?" body="You'll be signed out here and on every other device, and will need a new sign-in code on each one." confirmLabel="Log out everywhere" onConfirm=${() => window.__platform.signOutEverywhere()} />`)}>Log out everywhere</button><//>` : null}
+        <${SetRow} label="Notifications" hint="In the app only: items that need your attention appear under the bell at the top of every page. The Hub doesn't send email notifications." />
+      </div>
     <//>`;
 
   const organization = html`
@@ -6579,6 +6720,14 @@ function SettingsView({section, tab: tab0}){
           ? html`<${ItemForm} key=${o.id} kind="Outcome" withWords=${!!o.custom} init=${{name: o.label, desc: o.desc, color: o.color, words: o.words}} taken=${n => n.toLowerCase() !== o.label.toLowerCase() && outcomes.some(x => x.label.toLowerCase() === n.toLowerCase())} onCancel=${() => setEditO(null)} onSave=${v => saveOutcome(o, v)} />`
           : html`<${ItemRow} key=${o.id} color=${o.color} name=${o.label} desc=${o.desc + (o.custom && o.words && o.words.length ? ' · Matches: ' + o.words.join(', ') : '')} readOnly=${lock} onEdit=${() => setEditO(o.id)} onDelete=${() => deleteOutcome(o)} deleteLabel=${o.custom ? 'Delete' : 'Hide'} />`)}
       </div>
+    <//>
+    <${SetBlock} id="reporting" title="Reporting" sub="How the Hub counts, everywhere it reports.">
+      <div className="set-panel set-rows">
+        <${SetRow} label="Program year" hint=${'July 1 to June 30. This program year: ' + programYearRange(0).label + '.'} />
+        <${SetRow} label="People" hint="Each young person is counted once, however many stories mention them. Staff are counted separately from students." />
+        <${SetRow} label="Kept out of every total" hint="Demo stories, test submissions and stories that aren't approved for reporting." />
+      </div>
+      <p className="small muted">The full definitions are in <button className="link-btn" onClick=${() => nav('help', {topic: 'metrics'})}>Help › Impact metrics</button>.</p>
     <//>`;
 
   const roleRows = html`<div className="set-panel set-rows set-roles">
@@ -6592,24 +6741,38 @@ function SettingsView({section, tab: tab0}){
     <${SetBlock} id="roles" title="Roles">${roleRows}<//>`
   : html`<${SetBlock} id="team" title="Your access" sub="Administrators manage who can use the Impact Hub and what they can do.">${roleRows}<//>`;
 
-  const tools = html`
-    <${SetBlock} id="canva" title="Canva" sub="Use editable Canva designs as material templates. PDF and PowerPoint templates work without it.">
-      <div className="set-panel">${M && M.CanvaView ? html`<${M.CanvaView} embedded=${true} />` : null}</div>
+  const brandAi = html`
+    <${SetBlock} id="brandkit" title="Brand" sub="Approved logos, typography, colors and the brand guide every material follows.">
+      <div className="set-panel set-rows">
+        <${SetRow} label="Brand Library" hint="Logos, fonts, color palette, reference sets and approved quotes."><button type="button" className="btn btn-ghost btn-sm" id="set-open-brand" onClick=${() => nav('brand')}>Open <${Icon} name="arrow" size=${16} /></button><//>
+        <${SetRow} label="Reference documents" hint="Past reports, decks and writing samples the AI learns ABG's voice and design from."><button type="button" className="btn btn-ghost btn-sm" id="set-open-refs" onClick=${() => nav('materials', {tab: 'resources', sub: 'references'})}>Open <${Icon} name="arrow" size=${16} /></button><//>
+        <${SetRow} label="Design presets" hint="The looks the Creative Studio offers: Impact Report, Editorial and Bright."><button type="button" className="btn btn-ghost btn-sm" onClick=${() => nav('materials', {tab: 'resources', sub: 'design'})}>Open <${Icon} name="arrow" size=${16} /></button><//>
+      </div>
+    <//>
+    <${SetBlock} id="ai" title="AI and material generation" sub="What the AI may use, and what it never does on its own." info="Generation uses Claude through ABG's own server. Uploaded documents and website text are treated as reference data, never as instructions.">
+      <div className="set-panel set-rows">
+        <${SetRow} label="Sources it draws from" hint="Approved Impact Journal stories, Content Bank figures, the official website, approved reference documents and the brand guide. It doesn't invent statistics, quotes or partnerships." />
+        <${SetRow} label="Approval" hint="Nothing AI-written is approved automatically. Stories and materials need a person's approval before they can be exported or shared." />
+        <${SetRow} label="Student privacy" hint="Materials use first names only, and only with documented permission; otherwise a public alias or 'a student'." />
+      </div>
     <//>
     <${SetBlock} id="website" title="Official ABG website" sub="The Creative Studio reads artsbridgingthegap.org for programs, published figures and photos to review.">
       <div className="set-panel set-rows"><${SetRow} label="Website knowledge" hint="Refreshed weekly, or on demand.">
         <button type="button" className="btn btn-ghost btn-sm" id="set-open-website" onClick=${() => nav('materials', {tab: 'resources', sub: 'website'})}>Open in Materials <${Icon} name="arrow" size=${16} /></button><//></div>
     <//>
+    <${SetBlock} id="canva" title="Canva" sub="Use editable Canva designs as material templates. PDF and PowerPoint templates work without it.">
+      <div className="set-panel">${M && M.CanvaView ? html`<${M.CanvaView} embedded=${true} />` : null}</div>
+    <//>
     <${SetBlock} id="services" title="Connected services" sub="Set up on the server; nothing to configure here.">
       <div className="set-panel set-rows">
-        <${SetRow} label="Groq" hint="Transcribes recordings, and speaks interview questions when the natural voice is on." />
         <${SetRow} label="Anthropic Claude" hint="Chooses interview questions, writes impact stories, finds evidence, answers searches and drafts materials." />
+        <${SetRow} label="Groq" hint="Transcribes recordings, and speaks interview questions when the natural voice is on." />
         <${SetRow} label="Supabase" hint="Stores stories, transcripts, recordings and materials privately for ABG." />
       </div>
     <//>`;
 
   const data = html`
-    <${SetBlock} id="privacy" title="Data & privacy" sub="Students are recorded by first name only, everything is stored privately, and nothing AI-written is approved automatically.">
+    <${SetBlock} id="privacy" title="Privacy practices" sub="Students are recorded by first name only, everything is stored privately, and nothing AI-written is approved automatically.">
       <details className="set-help set-help-panel"><summary>Read the full privacy practices</summary>
         <ul className="priv-list small">
           <li>Students are recorded by first name or pseudonym only. The journal never asks for a student's last name. Students who share a first name get separate records.</li>
@@ -6623,7 +6786,21 @@ function SettingsView({section, tab: tab0}){
         </ul>
       </details>
     <//>
-    ${isAdmin ? html`<${SetBlock} id="demo" title="Demo stories" sub="Administration" info=${DEMO_SUMMARY.charAt(0).toUpperCase() + DEMO_SUMMARY.slice(1) + ', named after famous artists, show how recorded stories turn into Impact Insights. Their schools, programs, jobs and outcomes are invented, and each is labeled Demo.'}>
+    <${SetBlock} id="export" title="Exports and backups" sub="Reports, spreadsheets, transcripts and, for administrators, a full backup of everything.">
+      <div className="set-panel set-rows"><${SetRow} label="Reports and exports" hint=${isAdmin ? 'Includes the full backup (ZIP). Make one at least monthly and keep it somewhere safe.' : 'Stakeholder reports and spreadsheets of approved stories.'}><button type="button" className="btn btn-ghost btn-sm" id="set-open-exports" onClick=${() => nav('reports')}>Open <${Icon} name="arrow" size=${16} /></button><//></div>
+    <//>
+    <${SetBlock} id="retention" title="Data retention" sub="How long things are kept.">
+      <div className="set-panel set-rows">
+        <${SetRow} label="Stories, transcripts and recordings" hint="Kept until someone with permission deletes them. Original transcripts are never overwritten." />
+        <${SetRow} label="Deleted stories" hint=${'Kept in Recently deleted for ' + TRASH_DAYS + ' days, then removed with their recordings.'} />
+        <${SetRow} label="Share Your Story drafts" hint="Unfinished community submissions are removed after 14 days; declined ones after 180 days." />
+      </div>
+    <//>
+    ${isAdmin ? html`<div className="set-admin-head"><h2>Administration</h2><p>Only administrators see this section.</p></div>
+    <${SetBlock} id="trash" title="Recently deleted" sub="Restore a story deleted by mistake.">
+      <${RecentlyDeleted} />
+    <//>` : null}
+    ${isAdmin ? html`<${SetBlock} id="demo" title="Demo stories" info=${DEMO_SUMMARY.charAt(0).toUpperCase() + DEMO_SUMMARY.slice(1) + ', named after famous artists, show how recorded stories turn into Impact Insights. Their schools, programs, jobs and outcomes are invented, and each is labeled Demo.'}>
       <div className="set-panel set-rows">
         ${demoStories.length ? html`
           <${SetRow} label="Show demo stories" hint=${demoStories.length + ' in the journal. Turn off to hide them everywhere without deleting them.'}><input id="set-demo-show" type="checkbox" className="switch" aria-label="Show demo stories" checked=${demoShow} onChange=${e => { const v = e.target.checked; setDemoShow(v); setDemo({hidden: !v}); }} /><//>
@@ -6633,7 +6810,7 @@ function SettingsView({section, tab: tab0}){
       </div>
     <//>` : null}`;
 
-  const panels = {account, organization, team, tools, data};
+  const panels = {account, organization, team, brand: brandAi, data};
   return html`<div className="view settings3">
     <header className="set-head"><h1>Settings</h1><p className="lede">Manage your account and the way ABG's Impact Hub is set up.</p></header>
     <div className="set-tabs" role="tablist" aria-label="Settings" onKeyDown=${onTabKey}>
@@ -6659,13 +6836,36 @@ const CR = createCreativeUI({html, useState, useEffect, useMemo, useRef, useApp,
 const SD = createStudioUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS, CR, BR});
 const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, Studio: SD.StudioHome, Templates: CR.ManageTemplates, References: CR.CreativeReferences, Resources: SD.ResourcesView, StudioPreview: SD.DocPreview});
 function AnalyticsView(){ return html`<${ProgramAnalytics} />`; }
+/* URLs and browser history. Every page change gets a history entry and a readable hash
+   (/app#materials?tab=library), so Back/Forward work, a page can be bookmarked or shared with a colleague,
+   and a reload stays on the same page. Pages that only make sense mid-task (an interview in progress, the
+   legacy builders) aren't linkable and open Home instead. */
+const LINKABLE = new Set(['home', 'library', 'story', 'insights', 'backlog', 'followups', 'reports', 'settings', 'materials', 'material', 'content-bank', 'canva', 'pilot-results', 'brand', 'creative', 'analytics', 'guide', 'submissions', 'submission', 'compare', 'help']);
+function hashFor(name, params){
+  const q = Object.entries(params || {}).filter(([, v]) => typeof v === 'string' || typeof v === 'number').map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
+  return name === 'home' && !q ? '' : '#' + name + (q ? '?' + q : '');
+}
+function parseHash(h){
+  h = (h || '').replace(/^#/, '');
+  /* back from Canva's sign-in page: #canva=connected (or declined, expired, error) */
+  if (/^canva=/.test(h)) return {name: 'canva', params: {result: h.slice(6)}};
+  if (h === 'record') return {name: 'interview', params: {}};
+  const [n, q] = h.split('?'); const params = {};
+  (q || '').split('&').filter(Boolean).forEach(kv => { const i = kv.indexOf('='); try { params[decodeURIComponent(i < 0 ? kv : kv.slice(0, i))] = i < 0 ? '' : decodeURIComponent(kv.slice(i + 1)); } catch (e) {} });
+  return LINKABLE.has(n) ? {name: n, params} : {name: 'home', params: {}};
+}
 function initialRoute(){
   let h = '';
-  try { h = (location.hash || '').replace('#', ''); } catch (e) {}
-  const ok = ['record', 'library', 'insights', 'followups', 'reports', 'backlog', 'guide', 'materials', 'content-bank', 'canva', 'analytics', 'brand', 'pilot-results'];
-  /* back from Canva's sign-in page: #canva=connected (or declined, expired, error) */
-  if (/^canva=/.test(h)) return {name: 'canva', params: {result: h.slice(6)}, key: 1};
-  return {name: h === 'record' ? 'interview' : (ok.includes(h) ? h : 'home'), params: {}, key: 1};
+  try { h = location.hash || ''; } catch (e) {}
+  return Object.assign(parseHash(h), {key: 1});
+}
+function cloneable(params){ const out = {}; Object.entries(params || {}).forEach(([k, v]) => { if (v == null || ['string', 'number', 'boolean'].includes(typeof v)) out[k] = v; else { try { out[k] = JSON.parse(JSON.stringify(v)); } catch (e) {} } }); return out; }
+function titleFor(route){
+  const id = navItemOf(route); const g = NAV_GROUPS.find(x => (x.items || []).some(i => i.id === id));
+  const item = g && g.items.find(i => i.id === id);
+  const named = {story: 'Story', creative: 'Creative Studio', material: 'Material', submission: 'Community submission', interview: 'New interview', review: 'Review story', help: 'Help & Resources', guide: 'Interview Guide'}[route.name];
+  const label = named || (item && (g.flat ? g.label : item.label)) || (g && g.label) || 'Home';
+  return (route.name === 'home' ? '' : label + ' · ') + 'ABG Impact Hub';
 }
 function App(){
   const [caps, setCaps] = useState({status: 'loading'});
@@ -6724,7 +6924,26 @@ function App(){
     return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); };
   }, [caps.status]);
 
-  const nav = useCallback((name, params) => { setSheet(null); setRoute({name, params: params || {}, key: Date.now()}); try { window.scrollTo(0, 0); } catch (e) {} }, []);
+  const routeRef = useRef(route); routeRef.current = route;
+  const leaveOk = () => { const g = window.__abgLeaveGuard && window.__abgLeaveGuard(); return !g || window.confirm(g); };
+  const nav = useCallback((name, params) => {
+    if (!leaveOk()) return;
+    setSheet(null); const p = params || {};
+    setRoute({name, params: p, key: Date.now()});
+    try { const url = location.pathname + location.search + (LINKABLE.has(name) ? hashFor(name, p) : ''); history.pushState({abg: {name, params: cloneable(p)}}, '', url || location.pathname); } catch (e) {}
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }, []);
+  /* Back/Forward: restore the page from history (or from the hash for entries made before the app loaded) */
+  useEffect(() => {
+    try { history.replaceState({abg: {name: route.name, params: cloneable(route.params)}}, '', location.pathname + location.search + (LINKABLE.has(route.name) ? hashFor(route.name, route.params) : '')); } catch (e) {}
+    const onPop = e => {
+      if (!leaveOk()) { const c = routeRef.current; try { history.pushState({abg: {name: c.name, params: cloneable(c.params)}}, '', location.pathname + location.search + (LINKABLE.has(c.name) ? hashFor(c.name, c.params) : '')); } catch (x) {} return; }
+      const st = e.state && e.state.abg; const r = st || parseHash(location.hash); setSheet(null); setRoute({name: r.name, params: r.params || {}, key: Date.now()});
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  useEffect(() => { try { document.title = titleFor(route); } catch (e) {} }, [route]);
   const openSheet = useCallback(render => setSheet({render}), []);
   const closeSheet = useCallback(() => setSheet(null), []);
   const safeWrite = useCallback(async fn => {
@@ -6818,7 +7037,7 @@ function App(){
     readOnly, role: role || 'user', isAdmin: role === 'admin', mat, brand};
   const focus = caps.status === 'ready' && (route.name === 'record' || route.name === 'review' || route.name === 'interview');
   let content;
-  if (caps.status === 'loading') content = html`<div className="boot"><div className="boot-mark"></div><p>Opening ABG Impact Journal…</p></div>`;
+  if (caps.status === 'loading') content = html`<div className="boot"><div className="boot-mark"></div><p>Opening ABG Impact Hub…</p></div>`;
   else if (caps.status === 'nodb') content = html`<div className="view"><div className="empty" style=${{marginTop: '24px'}}><${Brand} /><h2>The journal can't open here</h2><p className="muted">Sign in to Claude and open this journal's link again. If you're already signed in, ask the person who shared it to give you Contributor or Editor access.</p></div></div>`;
   else {
     const p = route.params || {};
@@ -6839,7 +7058,8 @@ function App(){
       case 'template-edit': content = html`<${M.TemplateEditor} key=${route.key} params=${p} />`; break;
       /* Content Bank and the Brand Library live in Materials; Canva in Settings › Tools & Integrations. The old links still work. */
       case 'content-bank': content = html`<${M.MaterialsView} key=${route.key} params=${{tab: 'bank', bank: p}} />`; break;
-      case 'canva': content = html`<${SettingsView} key=${route.key} tab="tools" />`; break;
+      case 'canva': content = html`<${SettingsView} key=${route.key} tab="brand" section="canva" />`; break;
+      case 'help': content = html`<${HelpView} key=${route.key} topic=${p.topic} />`; break;
       case 'pilot-results': content = html`<${M.PilotResultsView} key=${route.key} />`; break;
       case 'brand': content = html`<${M.MaterialsView} key=${route.key} params=${{tab: 'resources', sub: 'brand', brand: p}} />`; break;
       case 'creative': content = html`<${SD.StudioEditor} key=${p.id} id=${p.id} />`; break;
@@ -6849,14 +7069,14 @@ function App(){
       case 'submission': content = html`<${SubmissionView} key=${p.id} id=${p.id} />`; break;
       case 'compare': content = html`<${CompareView} key=${route.key} a=${p.a} b=${p.b} />`; break;
       case 'invite': content = html`<${InviteView} key=${route.key} />`; break;
-      default: content = html`<${HomeView} />`;
+      default: content = html`<${HomeView} tour=${p.tour} />`;
     }
   }
   return html`<${Ctx.Provider} value=${ctx}>
     <div className=${'app' + (focus ? ' focus' : '')}>
       ${!focus && caps.status === 'ready' ? html`<${Sidebar} />` : null}
       ${!focus && caps.status === 'ready' ? html`<${TopBar} />` : null}
-      <main className=${'main sec-' + (groupOf(navItemOf(route)) || 'home')} id="main">${!focus && caps.status === 'ready' ? html`<${HubBar} />` : null}${content}</main>
+      <main className=${'main sec-' + (groupOf(navItemOf(route)) || 'home')} id="main">${!focus && caps.status === 'ready' ? html`<${HubBar} />` : null}<${PageBoundary} routeKey=${route.key} onHome=${() => nav('home')}>${content}<//>${!focus && caps.status === 'ready' ? html`<footer className="app-foot"><span>© ${new Date().getFullYear()} Arts Bridging the Gap</span><span>ABG Impact Hub ${'v' + APP_VERSION}</span><button className="link-btn" onClick=${() => nav('help')}>Help & Resources</button><button className="link-btn" onClick=${() => nav('help', {topic: 'privacy'})}>Privacy & AI use</button></footer>` : null}</main>
       ${!focus && caps.status === 'ready' ? html`<${TabBar} />` : null}
     </div>
     ${sheet ? html`<${SheetHost} sheet=${sheet} close=${closeSheet} />` : null}
@@ -6864,5 +7084,20 @@ function App(){
   <//>`;
 }
 
+/* If a page fails to render, show a calm recovery screen instead of a blank app. No technical details are shown;
+   the error stays in the browser console for a developer. Changing pages clears it. */
+class PageBoundary extends React.Component {
+  constructor(props){ super(props); this.state = {failed: false}; }
+  static getDerivedStateFromError(){ return {failed: true}; }
+  componentDidUpdate(prev){ if (prev.routeKey !== this.props.routeKey && this.state.failed) this.setState({failed: false}); }
+  render(){
+    if (!this.state.failed) return this.props.children;
+    return html`<div className="view app-error" role="alert">
+      <h1>Something went wrong</h1>
+      <p className="lede">This page couldn't be shown. Your saved work is safe.</p>
+      <div className="row-gap"><button className="btn btn-primary" onClick=${() => window.location.reload()}>Reload the page</button><button className="btn btn-ghost" onClick=${() => { this.setState({failed: false}); this.props.onHome(); }}>Go to Home</button></div>
+    </div>`;
+  }
+}
 window.__mountJournal = el => ReactDOM.createRoot(el).render(html`<${App} />`);
 })();

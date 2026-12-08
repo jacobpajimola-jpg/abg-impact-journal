@@ -3,3 +3,4 @@
   Referrer-Policy: same-origin
   X-Content-Type-Options: nosniff
   Permissions-Policy: microphone=(self), camera=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains

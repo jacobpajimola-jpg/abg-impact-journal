@@ -31,12 +31,8 @@ export const ellipsePath = (w, h) => `M0,${h / 2} A${w / 2},${h / 2} 0 1 0 ${w},
 const shapeRadius = e => e.shape === 'circle' || e.shape === 'oval' ? null : (e.shape === 'round' ? (e.radius != null ? e.radius : Math.min(e.w, e.h) * 0.12) : (e.radius || 0));
 
 /* image cover/contain placement inside a box */
-export function placeImage(e, iw, ih){
-  const fit = e.fit || 'cover';
-  const s = fit === 'contain' ? Math.min(e.w / iw, e.h / ih) : Math.max(e.w / iw, e.h / ih);
-  const dw = iw * s, dh = ih * s; const fx = e.focus ? e.focus.x : 0.5, fy = e.focus ? e.focus.y : 0.5;
-  return {x: e.x + (e.w - dw) * (fit === 'contain' ? 0.5 : fx), y: e.y + (e.h - dh) * (fit === 'contain' ? 0.5 : fy), w: dw, h: dh};
-}
+export { placeImage } from './place.js';
+import { placeImage } from './place.js';
 
 /* render pages → {bytes, laid: [[{id, ...layout}]]}. ts: typesetter; loadImage(src) → {bytes, type, w, h} */
 export async function renderPdf(pages, ts, loadImage, meta){

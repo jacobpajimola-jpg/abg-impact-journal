@@ -2975,3 +2975,55 @@ body,.main{background:var(--bg)}
 .set-panel.item-list{gap:0}
 .set-panel.item-list .item-row{padding:12px 4px;border:0;border-bottom:1px solid var(--ed-line);border-radius:0;background:none;box-shadow:none}
 .set-panel.item-list .item-form{margin:10px 0;border-radius:var(--ed-r-md)}
+
+/* ===== v1.0 additions ===== */
+/* Home: recent stories and items needing attention, side by side on desktop */
+.hub-two{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+@media (min-width:1000px){.hub-two{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
+.hub-greet{letter-spacing:.12em;color:var(--ed-ink-2)}
+.hub-list{display:grid;padding:4px 18px}
+.hub-list-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 0;border:0;border-bottom:1px solid var(--ed-line);background:none;text-align:left;color:var(--ed-ink);cursor:pointer;font:inherit}
+.hub-list-row:last-child{border-bottom:0}
+.hub-list-row:hover .hub-list-text strong{text-decoration:underline;text-underline-offset:3px}
+.hub-list-row:focus-visible{outline:none;box-shadow:var(--ed-focus);border-radius:6px}
+.hub-list-text{display:grid;gap:2px;flex:1;min-width:0}
+.hub-list-text strong{font:600 .96rem/1.3 var(--font-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hub-list-text small{font-size:.82rem;color:var(--ed-ink-3)}
+.hub-list-date{flex:none;font-size:.8rem;color:var(--ed-ink-3)}
+.hub-list-n{flex:none;min-width:28px;text-align:right;font-family:var(--font-hub);font-weight:400;font-size:1.3rem}
+.hub-caught{margin:14px 0;font-size:.92rem;color:var(--ed-ink-2)}
+/* footer */
+.app-foot{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-top:56px;padding:18px 0 8px;border-top:1px solid var(--ed-line);font-size:.8rem;color:var(--ed-ink-3)}
+.app-foot .link-btn{font-size:.8rem;color:var(--ed-ink-2)}
+@media (max-width:899px){.app-foot{margin-bottom:84px}}
+/* error page */
+.app-error{max-width:640px;padding-top:24px}
+.app-error .lede{margin:14px 0 22px;color:var(--ed-ink-2)}
+/* Help & Resources */
+.help-view{max-width:880px;display:grid;gap:26px}
+.help-tools{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.help-search{flex:1 1 320px}
+.help-sec h2{margin:0 0 10px;font:600 1.15rem var(--font-body);text-transform:none;color:var(--ed-ink)}
+.help-list{display:grid;padding:2px 22px}
+.help-item{border-bottom:1px solid var(--ed-line)}
+.help-item:last-child{border-bottom:0}
+.help-item > summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 0;cursor:pointer;list-style:none;font-weight:600;color:var(--ed-ink)}
+.help-item > summary::-webkit-details-marker{display:none}
+.help-item > summary::after{content:"";flex:none;width:8px;height:8px;border-right:1.6px solid var(--ed-ink-2);border-bottom:1.6px solid var(--ed-ink-2);transform:rotate(45deg);transition:transform .15s}
+.help-item[open] > summary::after{transform:rotate(-135deg)}
+.help-item > summary:focus-visible{outline:none;box-shadow:var(--ed-focus);border-radius:6px}
+.help-item p{margin:0 0 16px;max-width:70ch;color:var(--ed-ink-2);line-height:1.55}
+/* welcome tour */
+.tour{display:grid;justify-items:start;gap:10px;max-width:520px;padding:8px 4px}
+.tour .eyebrow{color:var(--ed-ink-3)}
+.tour-ic{display:grid;place-items:center;width:56px;height:56px;border-radius:14px;background:var(--ed-tint-blue);color:var(--abg-blue-ink);margin:6px 0}
+.tour h2{margin:0;font-family:var(--font-hub);font-weight:400;text-transform:uppercase;font-size:2rem;line-height:1}
+.tour .lede{margin:0;color:var(--ed-ink-2)}
+.tour-dots{display:flex;gap:6px;margin:8px 0}
+.tour-dots i{width:8px;height:8px;border-radius:50%;background:var(--ed-line-2)}
+.tour-dots i.on{background:var(--abg-turquoise)}
+.tour-actions{width:100%;justify-content:flex-end}
+/* settings: administration separator */
+.set-admin-head{padding-top:18px;border-top:1px solid var(--ed-line)}
+.set-admin-head h2{margin:0;font-family:var(--font-hub);font-weight:400;text-transform:uppercase;font-size:1.5rem;letter-spacing:.01em;color:var(--ed-ink)}
+.set-admin-head p{margin:4px 0 0;font-size:.88rem;color:var(--ed-ink-3)}

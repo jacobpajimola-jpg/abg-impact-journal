@@ -1,8 +1,7 @@
 /* Typesetting for the Creative Studio: loads the brand fonts once, measures and wraps text, and fits a text box
  * (shrinking within limits). The same measurements drive layout, the PDF, the PNG and the PowerPoint export, so
  * every format breaks lines in the same places. */
-import { PDFDocument } from 'pdf-lib';
-import fontkit from '@pdf-lib/fontkit';
+/* pdf-lib and fontkit (~1 MB) load only when text is first measured, not with the app */
 
 /* face id → weights available (files in /public/fonts) */
 export const FACES = {
@@ -28,6 +27,7 @@ const SAFE = {'‑': '-', ' ': ' ', ' ': ' ', '​': '', '−': '-'};
 export const safeText = s => String(s == null ? '' : s).replace(/[‑  ​−]/g, c => SAFE[c]).replace(/[\r\t]/g, ' ');
 
 export async function createTypesetter(loadFont){
+  const [{PDFDocument}, {default: fontkit}] = await Promise.all([import('pdf-lib'), import('@pdf-lib/fontkit')]);
   const load = loadFont || defaultFontLoader;
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);

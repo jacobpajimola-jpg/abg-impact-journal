@@ -21,7 +21,7 @@ const html = htm.bind(React.createElement);
 const {useState} = React;
 
 function Brand(){
-  return html`<div className="brand login-brand"><img className="brand-logo" src="/abg-logo.png" alt="Arts Bridging the Gap" /><span className="brand-text">Impact Journal</span></div>`;
+  return html`<div className="brand login-brand"><img className="brand-logo" src="/abg-logo.png" alt="Arts Bridging the Gap" /><span className="brand-text">Impact Hub</span></div>`;
 }
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -181,11 +181,23 @@ function Landing(){
   return html`<main className="landing">
     <div className="landing-card">
       <img className="landing-logo" src="/abg-logo.png" alt="Arts Bridging the Gap" />
-      <h1>ABG Impact Journal</h1>
+      <h1>ABG Impact Hub</h1>
       <p className="landing-lede">Stories of how Arts Bridging the Gap makes a difference in students' lives, careers and communities.</p>
       <a className="btn btn-primary btn-lg landing-share" href="/share" id="landing-share">Share Your Story</a>
       <p className="small muted">For students, alumni, staff, parents, volunteers and friends of ABG. No account needed.</p>
       <a className="landing-staff" href="/app" id="landing-staff">Staff Sign In</a>
+    </div>
+  </main>`;
+}
+/* any other address: a branded "page not found" with the two ways in */
+function NotFound(){
+  return html`<main className="landing">
+    <div className="landing-card">
+      <img className="landing-logo" src="/abg-logo.png" alt="Arts Bridging the Gap" />
+      <h1>Page not found</h1>
+      <p className="landing-lede">There's nothing at this address. It may have moved, or the link may be incomplete.</p>
+      <a className="btn btn-primary btn-lg landing-share" href="/app" id="nf-app">Go to the Impact Hub</a>
+      <a className="landing-staff" href="/share" id="nf-share">Share Your Story</a>
     </div>
   </main>`;
 }
@@ -214,7 +226,9 @@ async function boot(){
     window.__platform = {audio: makeAudio(sb, URL_, KEY), speech: makeSpeech(sb, URL_, KEY), email: user.email,
       admin: makeAdmin(sb, URL_, KEY), getRole: makeRole(sb, user.email),
       // logs out this device only; other devices stay signed in
-      signOut: async () => { leaving = true; await keeper.forget(); try { await sb.auth.signOut({scope: 'local'}); } catch (e) {} window.location.replace(window.location.pathname); }};
+      signOut: async () => { leaving = true; await keeper.forget(); try { await sb.auth.signOut({scope: 'local'}); } catch (e) {} window.location.replace(window.location.pathname); },
+      /* ends every session for this account (lost or shared device) */
+      signOutEverywhere: async () => { leaving = true; await keeper.forget(); try { await sb.auth.signOut({scope: 'global'}); } catch (e) {} window.location.replace(window.location.pathname); }};
     window.__platform.community = makeCommunityAdmin(sb, URL_, KEY);
     window.__platform.canPreviewPortal = makePortalAccess(sb);
     window.__platform.materials = makeMaterials(sb, URL_, KEY);
@@ -269,4 +283,7 @@ if (PORTAL === 'share') {
   };
   const leavePortal = () => lsSet('abg-portal', 'staff');
   import('./community.js').then(m => m.mountCommunity(root, {url: URL_, key: KEY, staffToken, leavePortal, wantsPreview: () => lsGet('abg-portal') === 'community'})).catch(() => { root.innerHTML = '<p style="padding:24px;font-family:sans-serif">The page could not load. Check your connection and reload.</p>'; });
+} else if (PORTAL === 'root' && !['/', '/index.html'].includes(PATH)) {
+  document.title = 'Page not found · ABG Impact Hub';
+  ReactDOM.createRoot(root).render(html`<${NotFound} />`);
 } else boot();

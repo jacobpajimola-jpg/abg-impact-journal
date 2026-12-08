@@ -5,7 +5,7 @@ import { TYPES, VARIANT_LABELS, ACCENTS, PAPERS, HEADINGS, PRESETS, CATEGORY_RUL
 import { layoutDoc, statNum } from './layout.js';
 import { checkDoc, blocking } from './qa.js';
 import { faceKey } from '../creative/type.js';
-import { placeImage } from '../creative/render-pdf.js';
+import { placeImage } from '../creative/place.js';
 import { buildKnowledge, syncSite, syncDue, KIND_LABEL, SITE } from './site.js';
 import { retrieve, interpret } from './knowledge.js';
 import { refinePrompt, checkOps, condensePrompt, longestSections, fromLegacy } from './compose.js';
