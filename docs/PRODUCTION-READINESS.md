@@ -25,9 +25,9 @@ Recovery point before this pass: git tag `v0.9-pre-release-audit` (commit `f5ba4
 | Version / changelog / footer | Version 1.0.0 in package.json but not shown; no changelog or copyright line. | P3 | Done |
 | Security: auth | Passwordless, invitation-only (Supabase Auth `shouldCreateUser: false`). Deactivation is a long ban. | n/a | Done (reviewed) |
 | Security: Edge Functions | All staff functions verify the bearer token server-side; admin actions check the role and write `audit_log`. CORS is `*` (acceptable for bearer-token APIs, tightening recommended). | P3 | Partial (see security review) |
-| Security: AI usage limits | Request size caps exist; no per-user hourly cap on the `ai` function. | P2 | Blocked: needs an Edge Function deploy (see security review) |
-| Security: headers | X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy present. No HSTS or CSP. | P3 | Partial: HSTS added; CSP documented, not enabled (needs a live test) |
-| Database | Every table created by the SQL files enables RLS; writes are limited to active users, admin-only fields are guarded by triggers. | n/a | Done (reviewed) |
+| Security: AI usage limits | Request size caps exist; no per-user hourly cap on the `ai` function. | P2 | Blocked: needs an Edge Function deploy. Interim control: Anthropic spend limit (admin guide). |
+| Security: headers | X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy present. No HSTS or CSP. | P3 | Partial: HSTS added; CSP recommended, not enabled (needs a live test) |
+| Database | Every table enables RLS. **Gap:** any active user could delete a story through the API (the UI limits it to admins). | P1 | Partial: fix written (`supabase/v1-hardening.sql`); blocked on ABG's OK to run it in production |
 | Backups | Admin "Full backup (ZIP)" in Reports & exports; Supabase daily backups depend on the plan. | P2 | Documented in technical guide |
 
 ## Phase 2–3: Design system, Home, navigation, Settings
@@ -43,7 +43,7 @@ Recovery point before this pass: git tag `v0.9-pre-release-audit` (commit `f5ba4
 
 - [x] Autosave with visible status in interviews and the Studio editor; unsaved-change warning on interviews. *Existing, verified by test-story and test-creative.*
 - [x] Unique-person counting, staff separated from students, demo/test excluded from reporting. *Existing, verified by test-impact (37 checks).*
-- [ ] Undo for archived/deleted stories. *Open: stories use soft archive; hard delete asks for confirmation. Recovery path documented in the admin guide.*
+- [x] Recovery for deleted stories: Recently deleted keeps them 30 days; administrators restore them. *Done, verified by test-settings (delete → restore). Links from other stories aren't restored (known limitation).*
 
 ## Phase 5: Material Builder and Reference Library
 
@@ -59,11 +59,11 @@ Recovery point before this pass: git tag `v0.9-pre-release-audit` (commit `f5ba4
 
 ## Phase 7: Security and reliability
 
-See `docs/SECURITY-REVIEW.md`.
+See `docs/SECURITY-REVIEW.md`. Fixed: story deletion enforced server-side (script ready). Recommended: AI per-user cap, CORS, CSP.
 
 ## Phase 8: QA
 
-See `docs/TEST-RESULTS.md`.
+See `docs/TEST-RESULTS.md`: 8 suites, 382 checks, 0 failures.
 
 ## Phase 9: Deployment and handoff
 
@@ -75,4 +75,5 @@ See `docs/TEST-RESULTS.md`.
 
 ## Phase 10: Release review
 
-- [ ] Remove test accounts and demo data from production. *Blocked: needs ABG's approval; list in the admin guide.*
+- [ ] Remove test accounts and demo data from production. *Blocked: needs ABG's approval (steps in the admin guide, "Before go-live").*
+- [ ] Deploy v1.0 to production. *Waiting for approval.*

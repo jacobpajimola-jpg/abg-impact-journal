@@ -15,6 +15,10 @@ Secret keys live only in Supabase Edge Function secrets. The browser only ever s
 
 ---
 
+## Documentation
+
+The v1.0 handoff package is in `docs/`: quick-start and administrator guides, technical documentation, operating costs, ownership and maintenance, security review, test results, demo script, roadmap, release notes and the production-readiness checklist. Changes are listed in `CHANGELOG.md`.
+
 ## Launch checklist (about 20 minutes)
 
 You need the accounts from Part 1: GitHub, Anthropic Console (with credits and a spend limit), Groq, Supabase (project created), and Cloudflare.
@@ -120,7 +124,7 @@ One site, one database, two experiences:
 - The database (`supabase/community.sql`) lets signed-in active staff **read** submitted stories (never unfinished drafts); only **administrators** can review, change or delete them. Nobody can insert submissions except the function. Every status or review change is logged in `submission_events` by a database trigger.
 - **Minors:** anyone under 18 can only take part through a personal invitation that an administrator created after recording a parent or guardian's permission. This is enforced on the server, not just hidden in the page. Stories by or about minors are never shared publicly with names.
 - **Voice:** contributors must agree to recording first. Audio is transcribed by Groq and immediately discarded; only the text is kept.
-- **Preview Mode (portal switching):** accounts listed in `public.portal_preview_users` (seeded with `jacob.pajimola@pepperdine.edu`) who are also active administrators see **Settings › Portal Access** and can switch to `/share` without signing out. The journal shows the section only when `public.can_preview_portal()` returns true, and the community function re-checks the person's real Supabase sign-in, the list and the admin role before it accepts a test story. Test submissions are marked `is_test` by the server only (a database trigger blocks changing it from the browser), appear under Community Submissions › Test submissions, become journal stories labeled Test if approved, and are excluded from every count, chart, comparison and export. The browser can't read or change the preview list. To add someone, insert their email into `portal_preview_users` in the SQL Editor.
+- **Preview Mode (portal switching):** accounts listed in `public.portal_preview_users` (seeded in `supabase/community.sql` with the consultant's address) who are also active administrators see the portal switch in the profile menu and in **Settings › My Profile** and can switch to `/share` without signing out. The journal shows the section only when `public.can_preview_portal()` returns true, and the community function re-checks the person's real Supabase sign-in, the list and the admin role before it accepts a test story. Test submissions are marked `is_test` by the server only (a database trigger blocks changing it from the browser), appear under Community Submissions › Test submissions, become journal stories labeled Test if approved, and are excluded from every count, chart, comparison and export. The browser can't read or change the preview list. To add someone, insert their email into `portal_preview_users` in the SQL Editor.
 - **Retention:** unfinished drafts are deleted after 14 days, rejected submissions after 180 days, and test submissions after 30 days. A contributor's removal request withdraws an approved story from all reporting at once; an administrator then deletes it. Administrators can delete any submission at any time.
 
 **Inside the journal**
@@ -240,7 +244,7 @@ On phones, the bottom bar has Home, Materials, Capture, Stories and Insights, an
       - `CANVA_TOKEN_KEY` (any long random text; it encrypts the stored Canva tokens)
       - `SITE_URL` (the journal's address)
    5. Deploy [`supabase/functions/canva/index.ts`](supabase/functions/canva/index.ts) as a function named `canva`, with **Verify JWT turned off**. Canva's redirect arrives without a sign-in, and the function checks the sign-in itself on every other request.
-   6. An administrator then opens **Settings › Canva Integration** and presses **Connect Canva**.
+   6. An administrator then opens **Settings › Brand & AI › Canva** and presses **Connect Canva**.
 
    **Canva requirements:**
    - Autofill needs the connected Canva account to be on Canva Pro, Teams, Enterprise or Canva for Nonprofits, with two-step sign-in turned on.
@@ -313,7 +317,7 @@ Nothing is ever emailed, posted or published automatically.
 - **Images:** an image of an identifiable person needs documented consent (from a guardian for a minor) and must be permitted for that use.
 - **What reaches the AI:** only approved story text, with names removed where permission isn't documented, plus approved quotes, statistics and approved messaging. Never transcripts or private details.
 
-### Content Bank (Settings › Content Bank)
+### Content Bank (Impact Materials › Content Bank)
 - **Core messaging:** mission, organization description, program descriptions, audience-specific messaging, calls to action.
 - **Verified statistics:** value, source, period, verification level and approval status, plus an owner, the date it was last verified and how often it is re-checked. An item past its review date shows "Needs re-checking", appears in Home › Needs Your Attention, and carries a warning in any material that uses it.
 - **AI disclosure:** add Core messaging of the kind "AI disclosure" (suggested wording is filled in). Templates print it through a field whose content is "AI disclosure line"; materials made with a template that has no such field get a reminder.
@@ -322,7 +326,7 @@ Nothing is ever emailed, posted or published automatically.
 
 Only administrators change the Content Bank.
 
-### Pilot Results (Settings › Pilot Results)
+### Pilot Results (Impact › Pilot Results)
 The three measures from the pilot plan:
 - **Message consistency:** the share of generated materials whose statistics all came from approved Content Bank figures or Impact Journal counts (target 90%).
 - **Time saved:** the typical active time spent building a material in the Material Builder (counting stops after 3 minutes without activity), compared with a by-hand baseline (target 50% less).
@@ -371,7 +375,7 @@ Impact Materials has three areas: **Creative Studio** (create, edit, refine, exp
 
 **Media Library.** Photos from the Brand Library, the Content Bank and the website. Website photos start as awaiting review: a public photo isn't automatically approved for every use, so none appears in a material until an administrator approves it. Young people's names in website testimonials are not reused.
 
-**Brand Library** (Settings › Brand Library) keeps the brand guide, reference documents, assets, testimonials and project facts:
+**Brand Library** (Impact Materials › Brand & Resources › Brand Library) keeps the brand guide, reference documents, assets, testimonials and project facts:
 - **Brand guide:** colors measured from ABG's vector artwork, type pairings with licensed substitutes, voice and storytelling principles, the four creative directions, contact details and QR links, which direction leads which material, and the figures that differ between documents. Administrators publish new versions; published versions never change.
 - **References:** the original documents in private storage with page images. Adding or updating a reference reads it in the browser (page images, text, fonts, main colors, figures to check) and Claude summarizes its strengths and cautions. Each reference can be set to lead specific material types; its strengths then guide the Studio's writing.
 - **Assets:** logos, icons, illustrations, textures and photography, each with source document and page, tags, program, people, consent and permitted uses. Replacing an asset keeps the old one. Identifiable people are never placed until consent is documented (a guardian's for minors).
@@ -380,7 +384,7 @@ Impact Materials has three areas: **Creative Studio** (create, edit, refine, exp
 
 ### Setup (one time)
 1. In Supabase, run [`supabase/brand.sql`](supabase/brand.sql) after `materials.sql`. It adds the tables above, their access rules and the private `brand` storage bucket. Then run [`supabase/creative-references.sql`](supabase/creative-references.sql) and [`supabase/creative-studio.sql`](supabase/creative-studio.sql) (website knowledge, media permissions and document versions). The `/api/site` function deploys with the website; it uses the Supabase variables already set for the build.
-2. In the app, open **Settings › Brand Library › Import brand kit** and choose `abg-brand-kit.zip` (about 100 MB). It adds the five reference sets from Kyle, 77 page images, 117 assets, 9 published testimonials, 8 LAUSD project facts and brand guide version 1. Running it again skips what's already there.
+2. In the app, open **Impact Materials › Brand & Resources › Brand Library › Import brand kit** and choose `abg-brand-kit.zip` (about 100 MB). It adds the five reference sets from Kyle, 77 page images, 117 assets, 9 published testimonials, 8 LAUSD project facts and brand guide version 1. Running it again skips what's already there.
 3. Review the assets marked "Consent not recorded" and the testimonials, and record consent and permitted uses before they can appear in materials.
 
 Before step 1 the Studio still works with the built-in guide and the graphics in `public/brand` (logos, icons, hearts, brushstrokes; no people). Fonts (Anton, Lilita One, Outfit, Poppins, Lato, Bitter, all SIL Open Font License) are in `public/fonts` with their licenses.

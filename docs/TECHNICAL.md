@@ -1,0 +1,146 @@
+# ABG Impact Hub: Technical Documentation
+
+For developers maintaining the Hub. Step-by-step first-time setup is in the repository `README.md` (Launch checklist).
+
+## Architecture
+
+```
+Browser (React 18 + htm, no build-time JSX)
+   │  static files                    │  data, auth, storage            │  AI and admin actions
+   ▼                                  ▼                                 ▼
+Cloudflare Pages ──────────── Supabase (Postgres + RLS, Auth, Storage) ── Supabase Edge Functions (Deno)
+  /api/session  (keeps people signed in)                                    admin · ai · transcribe · speak
+  /api/site     (reads artsbridgingthegap.org)                              canva · community
+                                                                              │
+                                                       Anthropic Claude API ──┤── Groq (Whisper, Orpheus TTS)
+                                                                              └── Canva Connect API (optional)
+```
+
+- **One site, three entry points** (`src/main.js`): `/` landing page, `/app` staff Hub (signed in), `/share` public Share Your Story portal. Any other path shows a branded 404.
+- **Staff Hub** (`src/journal.js` plus feature modules) loads after sign-in as a separate chunk.
+- **Routing** is state-based with browser history: every page change pushes `/app#<page>?<params>`, so Back/Forward, bookmarks and reloads work. `LINKABLE` lists the pages that can be opened from a URL.
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| UI | React 18.3, htm 3.1 (tagged templates), plain CSS with design tokens (`src/styles.css`, `--ed-*` and `--art-*`) |
+| Build | Vite 5 |
+| Hosting | Cloudflare Pages (static files, `_headers`, Pages Functions in `functions/`) |
+| Database, auth, files | Supabase: Postgres with row-level security, Auth (email OTP / magic link), Storage |
+| Server functions | Supabase Edge Functions (Deno, TypeScript) in `supabase/functions/` |
+| Documents | pdf-lib + fontkit (PDF), pptxgenjs (PowerPoint), pdf.js (previews, PNG), JSZip |
+| AI | Anthropic Claude (Sonnet 5.5 default, Haiku 5.5 for quick tasks), Groq Whisper (transcription), Groq Orpheus (optional voice) |
+
+## Source layout
+
+| Path | Purpose |
+|---|---|
+| `src/main.js` | Entry: Supabase client, sign-in, landing, 404, portal routing, `window.__platform` API |
+| `src/platform.js` | Data access: `docs` table as collections, materials, brand, backups, admin calls |
+| `src/journal.js` | Staff Hub shell, navigation, Home, stories, interviews, Impact Insights, Settings, Help |
+| `src/studio/` | Creative Studio: document schema, knowledge engine, compose, layout, QA, editor |
+| `src/creative/` | Typesetting, PDF/PPTX renderers, references, legacy Studio pieces |
+| `src/materials/` | Materials Library, templates, Content Bank, Pilot Results, Canva |
+| `src/brand/` | Brand Library (guide, assets, testimonials, projects) |
+| `src/community.js` | Public Share Your Story portal |
+| `functions/api/` | Cloudflare Pages Functions (`session.js`, `site.js`) |
+| `supabase/*.sql` | Database schema and policies, run in order (see below) |
+| `supabase/functions/` | Edge Functions |
+| `docs/` | This documentation set |
+
+## Database
+
+Run these in the Supabase SQL Editor, in order; each is safe to run again:
+`setup.sql`, `admin-roles.sql`, `community.sql`, `materials.sql`, `materials-consolidate.sql`, `deck-alignment.sql`,
+`brand.sql`, `creative-references.sql`, `creative-studio.sql`, `v1-hardening.sql`.
+
+| Table | Holds |
+|---|---|
+| `docs` | Journal data as JSON documents by path: `stories/`, `entries/`, `students/`, `staff/`, `metrics/`, `config/`, `members/`, `trash/` |
+| `user_roles` | Who may sign in, their role (admin/user) and active status |
+| `audit_log` | Access changes: invitations, roles, deactivation |
+| `community_submissions`, `submission_events`, `community_invites`, `portal_preview_users` | Share Your Story portal |
+| `mat_*` | Materials, templates, audiences, activity, Content Bank, outreach results |
+| `creative_materials`, `creative_versions` | Creative Studio documents and their version history |
+| `brand_*`, `reference_chunks` | Brand Library and searchable reference notes |
+| `site_pages`, `site_sync`, `site_media` | Knowledge read from the official website, and photo approvals |
+| `canva_connection`, `canva_oauth_states` | Optional Canva link (tokens encrypted) |
+
+Storage buckets: `recordings` (interview audio, and the spoken-question cache used by `speak`), `materials` (generated
+files), `templates` (uploaded material templates), `brand` (private brand files and people photos).
+
+Row-level security is on for every table. Helper functions `is_active_user()` and `is_admin()` (from `admin-roles.sql`)
+are used by the policies.
+
+## Authentication
+
+Supabase Auth, passwordless: email one-time code or magic link, `shouldCreateUser: false` (invited addresses only).
+The browser keeps the session; `/api/session` also keeps the refresh token in an HttpOnly cookie so people stay signed in
+when a browser clears storage. Invitations are sent by the `admin` Edge Function. Deactivation is a long ban on the
+auth user. "Log out on all devices" calls `signOut({scope: 'global'})`.
+
+## Environment variables and secrets (names only)
+
+**Cloudflare Pages** (Settings › Environment variables): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+(public by design), and for the Pages Functions `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
+
+**Supabase Edge Function secrets:**
+
+| Secret | Used by | Required |
+|---|---|---|
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_SECRET_KEYS` | all (provided by Supabase) | yes |
+| `ANTHROPIC_API_KEY` | ai, community | yes |
+| `ANTHROPIC_MODEL`, `ANTHROPIC_MODEL_FAST`, `ANTHROPIC_WORKSPACE_ID` | ai, community | no (defaults set) |
+| `GROQ_API_KEY` | transcribe, speak | yes |
+| `GROQ_WHISPER_MODEL`, `GROQ_TTS_MODEL`, `GROQ_TTS_VOICE` | transcribe, speak | no |
+| `TTS_PROVIDER`, `GOOGLE_TTS_API_KEY`, `GOOGLE_TTS_VOICE` | speak (alternative voice provider) | no |
+| `SITE_URL` | admin (invitation links) | yes |
+| `CANVA_CLIENT_ID`, `CANVA_CLIENT_SECRET`, `CANVA_TOKEN_KEY` | canva | only for Canva |
+
+Never commit values. `.env.example` lists the two browser variables with placeholders.
+
+## Deployment
+
+- **App:** push to `main` on GitHub; Cloudflare Pages builds (`npm run build`, output `dist/`) and deploys in about a minute.
+  Every commit also gets a preview URL. Roll back from Cloudflare Pages › Deployments › "Rollback to this deployment".
+- **Edge Functions:** `supabase functions deploy <name>` with the Supabase CLI (or paste in the dashboard editor).
+  Functions are not deployed by pushing to GitHub.
+- **Database changes:** run the SQL file in the Supabase SQL Editor. Keep every change in a new file in `supabase/`.
+- **Releases:** update `src/version.js`, `package.json` and `CHANGELOG.md`; tag the commit (`git tag v1.0.0`).
+
+### Custom domain (impact.artsbridgingthegap.org)
+
+Needs ABG's approval and access to the DNS for artsbridgingthegap.org (currently managed with the website host).
+1. Cloudflare Pages › the project › Custom domains › Set up a domain › `impact.artsbridgingthegap.org`.
+2. Add the CNAME record Cloudflare shows (`impact` → `abg-impact-journal.pages.dev`) at the DNS provider.
+3. Supabase › Authentication › URL Configuration: set Site URL to `https://impact.artsbridgingthegap.org` and add it (with `/app`) to the redirect URLs. Keep the pages.dev address in the list during the switch.
+4. Update the `SITE_URL` Edge Function secret, and Canva's redirect URL if Canva is used.
+5. Send staff the new address; old links keep working on pages.dev.
+
+## Backups and recovery
+
+| What | How | Where it's kept |
+|---|---|---|
+| Database (all tables) | Supabase daily backups on paid plans (Pro keeps 7 days). Free plan has no automatic backups. | Supabase |
+| Everything, portable | Hub › Reports & exports › **Full backup (ZIP)** (administrators): every table as JSON plus recordings and files | ABG's shared drive, monthly at minimum |
+| Code | GitHub repository, tags for releases | GitHub |
+| Deleted stories | Recently deleted, 30 days | `docs` table, `trash/` paths |
+
+**Restoring.** A single deleted story: Settings › Data & Privacy › Recently deleted › Restore. A bad change to data:
+restore from Supabase's daily backup (Database › Backups) or re-import rows from the full-backup JSON. A bad deploy:
+Cloudflare Pages rollback. A lost Edge Function: redeploy from `supabase/functions/`.
+
+## Testing
+
+Automated end-to-end suites (Playwright against a production build with an in-memory fake Supabase) were run for
+every change in this release; results are in `docs/TEST-RESULTS.md`. They live outside this repository in the
+consultant's workspace; adding them to the repository is on the roadmap.
+
+## Maintenance
+
+- **Monthly:** full backup; glance at Supabase usage and the Anthropic/Groq bills.
+- **Each semester:** review administrators and active users; run `npm audit` and update dependencies (test exports after updating pdf-lib, pptxgenjs or pdfjs-dist).
+- **When AI models change:** update `ANTHROPIC_MODEL` / `ANTHROPIC_MODEL_FAST` secrets; no code change is needed.
+- **When the website changes a lot:** Materials › Brand & Resources › Official ABG Website › Refresh.
+- **Supabase Free plan:** projects pause after a week of inactivity. Upgrade to Pro for production use.
