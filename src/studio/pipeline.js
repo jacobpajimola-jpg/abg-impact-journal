@@ -8,6 +8,7 @@ import { checkDoc } from './qa.js';
 import { interpret, interpretPrompt, mergeInterpretation, retrieve, allowedFrom } from './knowledge.js';
 import { composePrompt, fromProposal, fallbackDoc, buildDoc, condensePrompt, longestSections, checkOps, expandPrompt, fillerSections, shrinkPrompt, planPrompt, pagesPrompt, pageGroups, pagesFor } from './compose.js';
 import { fitPages, contentFor, targetOf, pageMap } from './pages.js';
+import { trimTo } from './compose.js';
 import { defaultPages } from './guides.js';
 import { applyOps } from './schema.js';
 import { numbersIn } from './qa.js';
@@ -105,7 +106,7 @@ export async function enforcePages(doc0, o){
     const ctaAt = doc.sections.findIndex(s => s.type === 'cta' || s.type === 'contact'); const after = ctaAt > 0 ? doc.sections[ctaAt - 1].id : doc.sections[doc.sections.length - 1].id;
     let prev = after; const ops = extra.map(sec => { const op = {op: 'add', after: prev, section: sec}; prev = sec.id; return op; });
     doc = applyOps(doc, ops, {}).doc; carrySources(doc, r); steps.push('Added ' + extra.length + ' section' + (extra.length === 1 ? '' : 's') + ' from ABG sources to reach ' + n + (doc.format === 'slide' ? ' slides' : ' pages')); return true; };
-  let out = null; let filled = false; let condensed = 0;
+  let out = null; let filled = false; let condensed = 0; let tightened = false;
   for (let round = 0; round < 6; round++) {
     /* too little content for the count (fewer sections than pages, or pages that would be mostly empty) */
     if (n > 1) {
@@ -141,6 +142,9 @@ export async function enforcePages(doc0, o){
       /* condensing gets two tries; after that, the least essential sections go */
       if (sample && condensed < 2) { condensed++; try { done = apply(await sample.json(n === 1 ? condensePrompt(doc, longestSections(doc, 3)) : shrinkPrompt(doc, pageMap(out.laid), n, out.pages)), 'Condensed wording'); } catch (e) {} }
       if (!done) { const t = fitPages(doc, ts, brand, n, {trim: true}); if (t.pages < out.pages) { doc = t.doc; out = t; done = true; } }
+      /* a one-pager: shorten list descriptions to their first clause before anything is left out (photos stay) */
+      if (!done && n === 1 && !tightened) { tightened = true; const ops = []; doc.sections.forEach(sec => { if (!['programs', 'steps', 'timeline'].includes(sec.type) || (sec.edited || {}).items) return; (sec.fields.items || []).forEach(it => { if (it.body && it.body.length > 120) ops.push({op: 'set', section: sec.id, field: 'items.' + it.id + '.body', value: trimTo(it.body, 110)}); }); });
+        if (ops.length) { doc = applyOps(doc, ops, {}).doc; steps.push('Shortened the list descriptions'); done = true; } }
       /* still too long: leave out the least essential sections (optional ones first, never the opening or the ask) */
       if (!done) {
         /* one section at a time, least essential first, until it fits (slides: as many as are over) */
