@@ -76,7 +76,7 @@ ${catalog()}
 How to work:
 1. First plan the ${unit}s: for each of the ${n} ${unit}s write its purpose in a few words ("plan"). Each ${unit} has a distinct purpose; no ${unit} repeats another.
 2. Then write the sections and give each one the ${unit} it belongs to ("page": 1..${n}). ${slides ? 'One section per slide: exactly ' + n + ' sections, pages 1..' + n + ' in order.' : 'Every page from 1 to ' + n + ' has at least one section, usually 2–4; fill each page with enough real content for its purpose (see Density), but never pad with repetition.'}
-3. Start with a hero. End with a cta${b.category === 'partnership_packet' ? ' and a contact section' : ''}. Every section that states facts lists its source ids in "sources". Photos: "photo": "I2" (photos field: ["I1","I3"]); use each photo once. Mark sections that could be dropped to save space with "optional": true.
+3. Start with a hero. End with a cta${b.category === 'partnership_packet' ? ' and a contact section' : ''}. Every section that states facts lists its source ids in "sources". Photos: "photo": "I2" (photos field: ["I1","I3"]); use each photo once. Use each testimonial once, and usually no more than one per ${unit}; a page of voices may hold two or three. Mark sections that could be dropped to save space with "optional": true.
 
 Reply with JSON only:
 {"title": "<short working title>", "plan": [{"page": 1, "purpose": "..."}], "sections": [{"page": 1, "type": "...", "variant": "...", "fields": {...}, "sources": ["P1"], "optional": false}], "notes": ["<anything the request asked for that the sources don't support>"]}`;
@@ -132,6 +132,8 @@ export function fromProposal(raw, r, guide){
     secs.push(normalizeSection(Object.assign(s, {fields: f})));
   });
   if (!secs.length) return null;
+  dedupe(secs, notes);
+  fillPhotos(secs, r, notes);
   if (secs[0].type !== 'hero') secs.unshift(normalizeSection(heroFor(r, guide)));
   if (!secs.some(s => s.type === 'cta' || s.type === 'contact')) secs.push(normalizeSection(ctaFor(r)));
   ((raw && raw.notes) || []).filter(x => typeof x === 'string' && x.trim()).slice(0, 4).forEach(x => notes.push(x.trim().slice(0, 240)));
@@ -139,6 +141,30 @@ export function fromProposal(raw, r, guide){
   return {sections: secs, title: raw.title, accent: raw.accent, notes, plan};
 }
 
+/* a photo slot the composer left empty (an unknown or reused photo id) gets an approved photo that isn't used yet;
+   with none left, a photo feature becomes a text section rather than showing an empty frame */
+export function fillPhotos(secs, r, notes){
+  const used = new Set(); secs.forEach(s => { const f = s.fields; if (f.photo && f.photo.ref) used.add(f.photo.ref); (f.photos || []).forEach(p => p && used.add(p.ref)); });
+  const free = (r.photos || []).filter(p => !used.has(p.ref));
+  const take = () => { const p = free.shift(); return p ? {ref: p.ref, src: p.src, alt: p.alt, permission: p.permission} : null; };
+  secs.forEach((s, i) => {
+    const f = s.fields;
+    if ((s.type === 'photo' || (s.type === 'hero' && (s.variant === 'photo' || s.variant === 'split'))) && !(f.photo && f.photo.src)) { const p = take(); if (p) f.photo = p; else if (s.type === 'photo') { secs[i] = normalizeSection(Object.assign({}, s, {type: 'text', variant: 'one', fields: {title: f.title || '', body: f.body || f.caption || ''}})); if (notes) notes.push('A photo feature had no approved photo, so it became a text section.'); } else s.variant = 'band'; }
+    if (s.type === 'collage') { const have = (f.photos || []).filter(p => p && p.src); while (have.length < 3) { const p = take(); if (!p) break; have.push(p); } f.photos = have; if (have.length < 2) secs[i] = null; }
+  });
+  for (let i = secs.length - 1; i >= 0; i--) if (!secs[i]) secs.splice(i, 1);
+}
+/* the same testimonial or the same photo twice in one material reads as filler: keep the first */
+export function dedupe(secs, notes){
+  const quotes = new Set(); const photos = new Set(); let dropped = 0;
+  for (let i = 0; i < secs.length; i++) {
+    const s = secs[i]; const f = s.fields;
+    if (s.type === 'quote') { const k = norm(f.text).slice(0, 80); if (quotes.has(k)) { secs.splice(i--, 1); dropped++; continue; } quotes.add(k); }
+    if (f.photo && f.photo.ref) { if (photos.has(f.photo.ref) && s.type !== 'hero') f.photo = null; else photos.add(f.photo.ref); }
+    if (Array.isArray(f.photos)) f.photos = f.photos.filter(p => p && !photos.has(p.ref) && photos.add(p.ref));
+  }
+  if (dropped && notes) notes.push('Left out ' + dropped + ' repeated testimonial' + (dropped === 1 ? '' : 's') + '.');
+}
 /* ---------- the deterministic composer ---------- */
 function heroFor(r, guide){
   const b = r.brief; const g = guide || {}; const tag = ((g.voice || {}).taglines || [])[0] || 'Every child deserves to experience the empowerment of the arts.';
@@ -265,6 +291,8 @@ export function checkOps(raw, doc, scopeId, r){
   });
   const res = applyOps(doc, good, {scope: scopeId || null, protect: true});
   res.rejected.forEach(x => notes.push('Skipped a change (' + x.why + ').'));
+  /* sections a change added with an unknown photo get an approved one (never an empty frame) */
+  if (r && res.changes.some(c => c.op === 'add')) { const added = new Set(res.changes.filter(c => c.op === 'add').map(c => c.section)); const secs = res.doc.sections.filter(s => added.has(s.id)); fillPhotos(secs, Object.assign({}, r, {photos: (r.photos || []).filter(p => !res.doc.sections.some(s => (s.fields.photo && s.fields.photo.ref === p.ref) || (s.fields.photos || []).some(x => x && x.ref === p.ref)))}), notes); const keep = new Set(secs.map(s => s.id)); secs.forEach(sn => { const i = res.doc.sections.findIndex(s => s.id === sn.id); if (i >= 0) res.doc.sections[i] = sn; }); res.doc.sections = res.doc.sections.filter(s => !added.has(s.id) || keep.has(s.id)); }
   return {doc: res.doc, changes: res.changes, notes, summary: String((raw && raw.summary) || '').slice(0, 300)};
 }
 export function condensePrompt(doc, ids){

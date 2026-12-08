@@ -314,7 +314,9 @@ B.photo = (ctx, sec, box) => {
   const tb = stack([f.title ? titleBlock(ctx, sec, {x: tx0, w: tw, bg: box.bg}, 'h2') : null, f.body ? paras(ctx, sec, 'body', {x: tx0, w: tw, bg: box.bg}) : null], 8 * s);
   const h = Math.max(tb.h, flexH(ctx, sec, ctx.slide ? 360 : 140, ctx.slide ? 560 : 240));
   const els = [photoEl(ctx, sec, 'photo', f.photo, px, 0, pw, h)].concat(shift(tb.els, 0, Math.max(0, (h - tb.h) / 2)));
-  return Object.assign(stack([blk(h, els), cap && blk(cap.h, [Object.assign(cap, {x: px, w: pw})])], 6 * s), {flex: true});
+  /* the caption sits under the photo, so it is measured at the photo's width */
+  const cap2 = f.caption ? tx(ctx, px, 0, pw, ctx.ty.small, f.caption, {role: 'caption', sec: sec.id, field: 'caption', color: MUTED, bg: box.bg}) : null;
+  return Object.assign(stack([blk(h, els), cap2 && blk(cap2.h, [cap2])], 6 * s), {flex: true});
 };
 B.collage = (ctx, sec, box) => {
   const ps = sec.fields.photos || []; const s = ctx.s; const g = 8 * s;
