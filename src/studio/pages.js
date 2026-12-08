@@ -109,7 +109,9 @@ export function fitPages(doc0, ts, brand, n, opts){
 }
 function finish(doc, laid, ts, brand, n, steps){
   const pages = laid.pages.length;
-  return {doc, laid, pages, target: n, ok: !n || pages === n, short: n && pages < n ? n - pages : 0, long: n && pages > n ? pages - n : 0, steps};
+  /* pages with too little on them (the last page may end a little early) */
+  const thin = !n || isSlides(doc) || doc.category === 'one_pager' ? [] : (laid.fill || []).map((f, i) => ({page: i + 1, f})).filter(x => x.f < (x.page === pages ? 0.5 : 0.68)).map(x => x.page);
+  return {doc, laid, pages, target: n, ok: !n || pages === n, short: n && pages < n ? n - pages : 0, long: n && pages > n ? pages - n : 0, thin, steps};
 }
 export { pageLimit };
 

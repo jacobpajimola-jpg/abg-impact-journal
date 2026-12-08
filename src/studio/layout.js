@@ -756,12 +756,13 @@ export function layoutDoc(doc, ts, brand, opts){
   /* 6. use the space well */
   const fixedDoc = applyFixes(doc, fixes);
   res = distribute(fixedDoc, ts, brand, state, res); state = res.state || state;
+  /* how full each page is, measured before any spacing is spread out */
+  const fill = res.pages.map((p, i) => fillOf(res, i));
   if (doc.category === 'one_pager' && res.pages.length === 1) spread(res);
   /* planned pages: the sections of a page that still has room share it, so a page never ends in a large empty block */
   else if (doc.format !== 'slide' && doc.settings.pages) res.pages.forEach((p, i) => { if (fillOf(res, i) < 0.92) spread(res, i); });
   decorate(res.ctx, res);
   const overflow = res.pages.length > max ? {pages: res.pages.length, max, excess: Math.round(excessOf(res, max)), canAddPages: !limited, options: limited ? ['condense', 'convert'] : ['condense', 'more_pages']} : null;
-  const fill = res.pages.map((p, i) => fillOf(res, i));
   return {hasLogoAsset: !!(brand && brand.asset && brand.asset('logo-color')), art: res.ctx.art, pages: res.pages.map(p => ({w: p.w, h: p.h, bg: p.bg, els: p.els})), boxes: res.boxes, fixes, steps, overflow, fill, state, area: {top: res.TOP, bottom: res.BOTTOM, margin: res.ctx.M, width: res.ctx.fmt.w, height: res.ctx.fmt.h}};
 }
 export { statNum };

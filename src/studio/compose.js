@@ -291,9 +291,11 @@ export { newId };
 
 /* ---------- page count corrections ---------- */
 /* too little content for the requested count: Claude adds sections for the missing pages (validated like any change) */
-export function expandPrompt(doc, pageOf, n, missing, r){
+export function expandPrompt(doc, pageOf, n, missing, r, thin){
   const slides = doc.format === 'slide'; const unit = slides ? 'slide' : 'page';
-  return `You are the designer of an Arts Bridging the Gap ${doc.category.replace('_', ' ')} for ${doc.audience || 'a general audience'}. It must have EXACTLY ${n} ${unit}s, but its content only fills about ${n - missing}. Add new sections so it fills ${n} ${unit}s, with ${missing} more ${unit}${missing === 1 ? '' : 's'} of real content.
+  const ask = thin && thin.length ? `It has the right ${n} pages, but page${thin.length === 1 ? ' ' + thin[0] + ' is' : 's ' + thin.join(', ') + ' are'} only partly filled. Add one section to each of ${thin.length === 1 ? 'that page' : 'those pages'} (insert it after that page's last section, without "pageBreak"), with real content that fits the page's purpose: a photo feature, a testimonial, program detail, where ABG works, or a short text section from the sources.`
+    : `It must have EXACTLY ${n} ${unit}s, but its content only fills about ${n - missing}. Add new sections so it fills ${n} ${unit}s, with ${missing} more ${unit}${missing === 1 ? '' : 's'} of real content.`;
+  return `You are the designer of an Arts Bridging the Gap ${doc.category.replace('_', ' ')} for ${doc.audience || 'a general audience'}. ${ask}
 ${guideText(doc.category, n)}
 Rules: each new ${unit} gets its own purpose that the document doesn't cover yet (for example a single program in depth, where ABG works now, a story or testimonial, photographs of the work, ways to get involved). Never repeat content already in the document. ${slides ? 'One section per slide.' : 'Mark the first section of each new page with "pageBreak": true; give each new page 2–3 sections.'} Keep the call to action last: add new sections before it. Use ONLY facts from the sources; never invent figures, quotes, programs, partners, prices or commitments. If the sources truly can't fill a ${unit}, use a photo feature or collage with approved photos rather than filler text.
 ${ACCURACY}

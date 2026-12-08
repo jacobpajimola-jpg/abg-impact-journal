@@ -103,8 +103,8 @@ export async function enforcePages(doc0, o){
     const ctaAt = doc.sections.findIndex(s => s.type === 'cta' || s.type === 'contact'); const after = ctaAt > 0 ? doc.sections[ctaAt - 1].id : doc.sections[doc.sections.length - 1].id;
     let prev = after; const ops = extra.map(sec => { const op = {op: 'add', after: prev, section: sec}; prev = sec.id; return op; });
     doc = applyOps(doc, ops, {}).doc; carrySources(doc, r); steps.push('Added ' + extra.length + ' section' + (extra.length === 1 ? '' : 's') + ' from ABG sources to reach ' + n + (doc.format === 'slide' ? ' slides' : ' pages')); return true; };
-  let out = null;
-  for (let round = 0; round < 5; round++) {
+  let out = null; let filled = false;
+  for (let round = 0; round < 6; round++) {
     /* too little content for the count (fewer sections than pages, or pages that would be mostly empty) */
     if (n > 1) {
       const c = contentFor(doc, ts, brand, n);
@@ -118,6 +118,12 @@ export async function enforcePages(doc0, o){
     }
     out = fitPages(doc, ts, brand, n, {trim: !sample});
     doc = out.doc; out.steps.forEach(x => { if (!steps.includes(x)) steps.push(x); });
+    /* the right count, but pages that are only partly filled: one round of content for those pages */
+    if (out.ok && out.thin && out.thin.length && sample && !filled) {
+      filled = true; step('Developing page' + (out.thin.length === 1 ? ' ' + out.thin[0] : 's ' + out.thin.join(', ')) + ' further…');
+      let done = false; try { done = apply(await sample.json(expandPrompt(doc, pageMap(out.laid), n, 0, r, out.thin)), 'Added content to partly filled pages'); } catch (e) {}
+      if (done) continue;
+    }
     if (out.ok) break;
     if (out.short) {
       step('Adding content to reach ' + n + (doc.format === 'slide' ? ' slides' : ' pages') + '…');
