@@ -158,7 +158,8 @@ export async function enforcePages(doc0, o){
   return {doc: out.doc, laid: out.laid, steps, notes, ok: out.ok, pages: out.pages, target: n};
 }
 /* sections that can go first when a document is too long: optional, then added filler, then supporting types */
-const DROP_ORDER = ['collage', 'sources', 'quote', 'text', 'photo', 'partners', 'timeline', 'story', 'intro', 'chart', 'programs', 'steps', 'stats', 'contact'];
+/* photography goes last: a material without photos reads as a text document */
+const DROP_ORDER = ['sources', 'text', 'quote', 'partners', 'timeline', 'intro', 'story', 'chart', 'steps', 'contact', 'collage', 'photo', 'programs', 'stats'];
 function leastEssential(doc, k, c){
   const secs = doc.sections; if (secs.length <= 2 || k <= 0) return [];
   const keep = new Set([secs[0].id, (secs.filter(s => s.type === 'cta').pop() || secs[secs.length - 1]).id]);

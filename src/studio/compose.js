@@ -134,6 +134,11 @@ export function fromProposal(raw, r, guide){
   if (!secs.length) return null;
   dedupe(secs, notes);
   fillPhotos(secs, r, notes);
+  /* a one-pager with approved photos always shows some: a photo strip after the opening */
+  if (r.brief && r.brief.category === 'one_pager' && (r.photos || []).length >= 3 && !secs.some(s => s.type === 'collage' || s.type === 'photo' || (s.type !== 'hero' && s.fields.photo))) {
+    const used = new Set(secs.map(s => s.fields.photo && s.fields.photo.ref).filter(Boolean)); const ps = r.photos.filter(p => !used.has(p.ref)).slice(0, 3).map(p => ({ref: p.ref, src: p.src, alt: p.alt, permission: p.permission}));
+    if (ps.length >= 3) secs.splice(Math.min(secs.length, secs[0].type === 'hero' ? (secs[1] && secs[1].type === 'intro' ? 2 : 1) : 0), 0, normalizeSection({type: 'collage', variant: 'strip', fields: {photos: ps}}));
+  }
   if (secs[0].type !== 'hero') secs.unshift(normalizeSection(heroFor(r, guide)));
   if (!secs.some(s => s.type === 'cta' || s.type === 'contact')) secs.push(normalizeSection(ctaFor(r)));
   ((raw && raw.notes) || []).filter(x => typeof x === 'string' && x.trim()).slice(0, 4).forEach(x => notes.push(x.trim().slice(0, 240)));
