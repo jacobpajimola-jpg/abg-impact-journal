@@ -253,7 +253,10 @@ export function applyOps(doc0, ops, opts){
         const preset = op.theme && PRESETS[op.theme.preset] ? PRESETS[op.theme.preset].theme : {};
         /* a creative direction brings its whole look (paper, type, colors), unless the op sets those too */
         const look = op.theme && op.theme.direction && DTHEMES[op.theme.direction] && !op.theme.preset ? Object.assign({}, DTHEMES[op.theme.direction], {preset: undefined}) : {};
-        doc.theme = normalizeDoc({theme: Object.assign({}, doc.theme, look, preset, op.theme || {})}).theme;
+        const merged = Object.assign({}, doc.theme, look, preset, op.theme || {});
+        /* a design reference (preset) without a creative direction is that reference's own look */
+        if (op.theme && PRESETS[op.theme.preset] && !PRESETS[op.theme.preset].theme.direction && !op.theme.direction) merged.direction = undefined;
+        doc.theme = normalizeDoc({theme: merged}).theme;
         changes.push({op: 'theme', before, after: doc.theme, label: 'Design: ' + (op.theme && PRESETS[op.theme.preset] ? PRESETS[op.theme.preset].label : 'colors and type')});
         break;
       }

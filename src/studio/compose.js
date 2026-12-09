@@ -254,6 +254,7 @@ export function refinePrompt(doc, instruction, scopeId, r, pageOf, pageCount){
   return `You are editing an Arts Bridging the Gap ${doc.category.replace('_', ' ')} for ${doc.audience || 'a general audience'}${cur ? ' (currently ' + cur + ' ' + unit + 's' + (tgt ? ', set to ' + tgt : '') + ')' : ''}.
 Instruction from staff: ${JSON.stringify(String(instruction).slice(0, 800))}
 ${scope ? 'Change ONLY the selected section ' + scope.id + ' (' + TYPES[scope.type].label + '). Do not touch any other section.' : 'This is a document-wide change. Change only what the instruction concerns and keep everything else exactly as it is. Fields listed under "edited" were written by staff: leave them unless the instruction is about them.'}
+Never remove or rewrite sections the instruction doesn't concern: adding a page adds content, it doesn't take any away (remove only when asked to shorten, cut or reorganize).
 How to carry out common requests:
 - Length ("shorten this to three ${unit}s", "expand into a six-${unit} packet", "add another ${unit} about …"): ${doc.category === 'one_pager' ? 'a one-pager stays one page; tighten or remove instead.' : 'set the new count with {"op":"pages","count":N}, then add or remove sections to match (about 2–4 sections per letter page, one per slide); the first section of a new page gets "pageBreak": true; when shortening, remove the least essential sections and tighten wording. The Studio then balances the pages.'}
 - "Reorganize": move sections (and page breaks) into a clearer story order; hero first, call to action last.
@@ -267,7 +268,7 @@ ${ACCURACY}
 
 CURRENT DOCUMENT (with the ${unit} each section is on):
 ${JSON.stringify(compactDoc(doc, pageOf)).slice(0, 14000)}
-
+${r ? photosInUse(doc, r) : ''}
 ${r ? block(r) : ''}
 
 COMPONENTS:
@@ -275,6 +276,12 @@ ${catalog()}
 
 Reply with JSON only: {"summary": "<one sentence: what you changed>", "ops": [ ... ]}
 Operations: {"op":"set","section":"<id>","field":"title|body|subtitle|kicker|text|attribution|caption|action|intro|note|photo|items.<itemId>.<field>","value":"..."}, {"op":"items","section":"<id>","items":[{...}]}, {"op":"variant","section":"<id>","variant":"..."}, {"op":"style","section":"<id>","style":{"tone":"plain|tint|accent|dark","spacing":"tight|normal|loose","align":"left|center"}}${scope ? '' : ', {"op":"add","after":"<section id or null for the start>","section":{"type":"...","variant":"...","fields":{...},"sources":["..."],"pageBreak":false}}, {"op":"remove","section":"<id>"}, {"op":"move","section":"<id>","to":<index>}, {"op":"break","section":"<id>","on":true|false}, {"op":"pages","count":<n>}, {"op":"theme","theme":{"preset":"impact_report|editorial|bright|campaign"} or {"direction":"professional|signature|bold"} or {"accent":"...","heading":"bitter|anton|poppins","density":"airy|balanced|compact"}}'}. Photos: "photo":"I2".`;
+}
+/* which approved photo (I1, I2…) each section shows now, so "replace this photo" picks a different one */
+function photosInUse(doc, r){
+  const idOf = ref => { const i = (r.photos || []).findIndex(p => p.ref === ref); return i >= 0 ? 'I' + (i + 1) : 'a photo not in the list below'; };
+  const lines = []; doc.sections.forEach(s => { const f = s.fields; if (f.photo && f.photo.ref) lines.push(s.id + ': ' + idOf(f.photo.ref)); if ((f.photos || []).length) lines.push(s.id + ': ' + f.photos.map(p => idOf(p.ref)).join(', ')); });
+  return lines.length ? 'PHOTOS IN USE (section: photo): ' + lines.join('; ') + '\n' : '';
 }
 /* validate Claude's operations: scope, staff edits, quotes, programs and figures */
 export function checkOps(raw, doc, scopeId, r){
@@ -290,7 +297,12 @@ export function checkOps(raw, doc, scopeId, r){
   ops.forEach(op => {
     if (!op || typeof op !== 'object') return;
     const fix = o => { if (o.fields) { if (o.fields.photo) o.fields.photo = photo(o.fields.photo); if (Array.isArray(o.fields.photos)) o.fields.photos = o.fields.photos.map(photo).filter(Boolean); } return o; };
-    if (op.op === 'set' && /^photo/.test(op.field || '')) op.value = photo(op.value) || op.value;
+    if (op.op === 'set' && /^photo/.test(op.field || '')) {
+      op.value = photo(op.value) || op.value;
+      /* "replace" that lands on the same photo: take the next approved photo the document doesn't use */
+      const cur = (doc.sections.find(s => s.id === op.section) || {fields: {}}).fields.photo;
+      if (r && cur && op.value && op.value.ref === cur.ref) { const inUse = new Set(doc.sections.flatMap(s => [s.fields.photo && s.fields.photo.ref].concat((s.fields.photos || []).map(p => p && p.ref))).filter(Boolean)); const alt = (r.photos || []).find(p => !inUse.has(p.ref)); if (alt) op.value = {ref: alt.ref, src: alt.src, alt: alt.alt, permission: alt.permission}; }
+    }
     if (op.op === 'add' && op.section) { fix(op.section); op.section.ai = 'Added by Claude'; }
     const texts = op.op === 'set' ? [op.value] : op.op === 'items' ? (op.items || []).flatMap(it => Object.entries(it || {}).filter(([k]) => k !== 'value' && k !== 'id').map(([, v]) => v)) : op.op === 'add' && op.section ? Object.values(op.section.fields || {}).flatMap(v => Array.isArray(v) ? v.flatMap(it => it && typeof it === 'object' ? Object.values(it) : []) : [v]) : [];
     const bad = [...new Set(texts.filter(x => typeof x === 'string').flatMap(badNum))];

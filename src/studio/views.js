@@ -379,6 +379,8 @@ export function createStudioUI(ui){
     async function refine(instruction, scopeId){
       if (!asStr(instruction)) return;
       if (!caps.sample) { showToast('Claude isn’t available here. Edit the text directly, or use the layout and design controls.'); return; }
+      /* "this photo", "this section": staff mean the one they're looking at, so ask them to select it rather than guess */
+      if (!scopeId && /\bthis (photo|photograph|picture|image|section|quote|paragraph|headline)\b/i.test(instruction)) { setAiResult({summary: 'Select it on the page first (click it once), then ask again. Without a selection, the change would apply to the whole document.', changes: [], notes: []}); return; }
       setAiBusy('Thinking about “' + trunc(instruction, 50) + '”…'); setAiResult(null);
       try {
         const r = retrievalFor(instruction);
