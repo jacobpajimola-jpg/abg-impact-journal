@@ -2,6 +2,7 @@ import { DEMO_STORIES, DEMO_VERSION } from './demoData.js';
 import qrcode from 'qrcode-generator';
 import { PALETTE_ART, PALETTE_ART_VIEWBOX } from './ui/art.js';
 import { createMarks } from './ui/marks.js';
+import * as CL from './journal/checklist.js';
 import { createMaterialsUI } from './materials/views.js';
 import { createBrandUI } from './brand/views.js';
 import { createCreativeUI } from './creative/views.js';
@@ -11,6 +12,7 @@ import { APP_VERSION } from './version.js';
 import { kindById } from './creative/brief.js';
 import { catById, categoryOfCreative, categoryOfType, CATEGORIES as CREATIVE_CATS } from './creative/categories.js';
 import { buildModel } from './materials/model.js';
+import { storyUse } from './materials/content.js';
 import { CATEGORIES, THEMES, AUDIENCES, DOMAIN_GROUPS, DOMAINS, STAFF_DOMAINS, OBSERVERS, LINK_TYPES, METRIC_FIELDS, METRIC_STATUS, STORY_TYPES, STAFF_STATUS, EMPLOYMENT_TYPES, FORMER_STUDENT, STAFF_FIELDS, STAFF_STAGES, JOURNEY_STAGES, ABG_CONTEXT, INTERVIEW_STAGES, LISTEN_FOR, STAFF_LISTEN_FOR, ANALYSIS_SHAPE, STAFF_ANALYSIS_SHAPE, RELATIONSHIPS, SUBJECTS, communityAnalysisPrompt, communityContextText } from './core/shared.js';
 (function(){
 'use strict';
@@ -292,6 +294,15 @@ function ivDrafts(){
 function ivWrite(l){ lsSet(IV_DRAFTS, JSON.stringify(l.sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 12))); }
 function ivPut(id, patch){ const l = ivDrafts(); const i = l.findIndex(d => d.id === id); if (i >= 0) l[i] = Object.assign({}, l[i], patch); else l.push(Object.assign({id}, patch)); ivWrite(l); }
 function ivDel(id){ ivWrite(ivDrafts().filter(d => d.id !== id)); }
+/* drafts of the guided interview (Capture a Story keeps its own drafts in the same list, marked capture) */
+function ivInterviewDrafts(){ return ivDrafts().filter(d => !(d.state && d.state.capture)); }
+/* Capture a Story is the default; the guided interview opens when asked for, from the student list, or to resume one */
+function wantsGuided(p){
+  p = p || {};
+  if (p.guided || p.backlogId) return true;
+  if (p.resume && typeof p.resume === 'string') { const d = ivDrafts().find(x => x.id === p.resume); return !!(d && !(d.state && d.state.capture)); }
+  return false;
+}
 /* drafts are referred to as "ivd:<id>"; older flows (story updates, the student list) keep their own keys */
 function clearDraft(ref){ if (!ref) return; if (String(ref).startsWith('ivd:')) ivDel(String(ref).slice(4)); else lsDel(ref); }
 /* leaving without saving: back to the last saved draft if there is one, otherwise gone */
@@ -1714,6 +1725,7 @@ const ICONS = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   swap: '<path d="M7 4L3 8l4 4"/><path d="M3 8h13a4 4 0 0 1 4 4"/><path d="M17 20l4-4-4-4"/><path d="M21 16H8a4 4 0 0 1-4-4"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="3"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M19 11a7 7 0 0 1-14 0"/><path d="M12 18v3"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
   book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5V5.5"/><path d="M8 7h8"/>',
@@ -1893,7 +1905,7 @@ function navItemOf(route){
   if (n === 'builder') return 'mat-studio';
   if (n === 'template-edit') return 'mat-templates';
   if (STORIES_ROUTES.includes(n)) return 'library';
-  if (n === 'interview' || n === 'record' || n === 'review') return 'interview';
+  if (n === 'interview' || n === 'record' || n === 'review' || n === 'capture-review' || n === 'captured') return 'interview';
   if (n === 'insights' || n === 'reports') return 'insights';
   if (n === 'submissions' || n === 'submission') return p.tab === 'pending_review' ? 'review' : 'submissions';
   if (n === 'settings') return 'settings';
@@ -2978,9 +2990,9 @@ const HELP_TOPICS = [
   {id: 'what', section: 'Getting started', q: 'What is the ABG Impact Hub?', a: "One place to capture stories about ABG's impact, see what they add up to in Impact Insights, and turn them into reports, packets, decks and one-pagers that ABG can share with confidence."},
   {id: 'signin', section: 'Getting started', q: 'How do I sign in?', a: 'Enter your work email on the sign-in page and use the code or link we email you. There are no passwords. Only people an administrator has invited can sign in, and each device stays signed in until you log out.'},
   {id: 'tour', section: 'Getting started', q: 'Can I see the welcome tour again?', a: 'Yes. Use "Show the welcome tour" at the top of this page.'},
-  {id: 'capture', section: 'Stories', q: 'How do I capture a story?', a: 'Choose Capture a Story on Home (or Capture on a phone). The guide suggests questions; record each answer or type it. Recordings are transcribed, and Claude drafts a summary and the outcomes it found for you to review.'},
-  {id: 'review', section: 'Stories', q: 'What happens after an interview?', a: 'You review the summary, the transcript and each outcome, correct anything that is wrong, and approve the story. Nothing AI-written is approved automatically, and only approved stories count in reports and materials.'},
-  {id: 'drafts', section: 'Stories', q: 'What if I close the app in the middle of an interview?', a: 'Answers are saved on the device as you go. When you open Capture a Story again, you can pick up where you left off. If a recording is running, the app asks before you leave the page.'},
+  {id: 'capture', section: 'Stories', q: 'How do I capture a story?', a: 'Choose Capture a Story on Home (or Capture on a phone) and press Start recording, or type, or upload a recording or transcript. The transcript appears about every 30 seconds while you speak, and the impact checklist beside it shows what the story already covers, using the same outcome areas as Impact Insights. Nothing is required: not every metric applies to every story. Need guidance? opens suggested questions or the step-by-step guided interview.'},
+  {id: 'review', section: 'Stories', q: 'What happens after an interview?', a: 'One review screen (Let’s bring it together): the story, who it is about (with any possible existing participant to confirm; nothing is combined automatically), each outcome with its transcript passage, optional questions, and consent. Confirm what is right; outcomes you leave unconfirmed are saved as unconfirmed and are not counted as confirmed. Nothing is approved for outside use until you approve it.'},
+  {id: 'drafts', section: 'Stories', q: 'What if I close the app in the middle of an interview?', a: 'Capture a Story saves the transcript, the recording segments and the checklist on this device as you go. When you open it again, Pick up where you left off lists your drafts; nothing reopens by itself. If a recording is running, the app asks before you leave the page.'},
   {id: 'find', section: 'Stories', q: 'How do I find a story again?', a: 'Use Search at the top of any page (first name, program, school or title), or Stories › Impact Journal with its filters.'},
   {id: 'delete', section: 'Stories', q: 'Can a deleted story be recovered?', a: 'Yes, for 30 days. Administrators delete stories; a deleted story moves to Settings › Data & Privacy › Recently deleted, where an administrator can restore it. After 30 days it is removed for good, with its recordings.'},
   {id: 'metrics', section: 'Impact Insights', q: 'How are the impact numbers counted?', a: "Youth engaged: each young person featured in an approved story, counted once however many stories mention them. Artist opportunities: paid roles recorded in staff stories. Outcomes recorded: each outcome found in approved stories, with its evidence. Staff are counted separately from students. Periods follow ABG's program year, July 1 to June 30."},
@@ -3529,6 +3541,699 @@ function ComposerView({params}){
   </div>`;
 }
 
+/* ================= Capture a Story: Capture → Review → Save =================
+   The everyday way to document a story. Kyle (or any staff member) starts recording at once; the transcript
+   arrives in short segments while he speaks, and a live checklist built from ABG's measurement framework
+   (src/journal/checklist.js) shows what the transcript already covers. Finishing runs the full analysis (the same
+   analysis prompts as before) and opens one review screen. The guided interview is still available from "Need
+   guidance?" and for the student list; community submissions are unchanged. */
+const SEG_SECONDS = 30;
+const STATE_ICON = {captured: 'check', partial: 'minus', confirm: 'flag', na: 'close', absent: ''};
+function suggestedQuestions(ctx, kind){
+  if (ctx === 'update') return [UPDATE_PROMPT, 'Has anything changed at school, at home, in their art or at work?', 'Did they reach a milestone, take on a new role or face a setback?', 'Who noticed the change, and how do you know?'];
+  if (ctx === 'staff' || kind === 'staff') return ['How did they first become involved with ABG, and were they an ABG student first?', 'Is their work at ABG paid, a stipend or internship, or volunteer? Since when?', 'What skills, training or responsibilities have they gained?', 'How do they contribute to ABG students and the community now?', 'Where are they headed next?'];
+  if (ctx === 'program') return ['Which program, mural or event was it, where, and when?', 'Who took part: roughly how many students, schools or families?', 'What did participants create or experience?', 'What changed for the participants or the community, and who noticed?'];
+  return ['Who is the story about, and how did they become involved with ABG?', 'What was happening before ABG, and what changed?', 'Can you describe a specific moment that shows the change?', 'Who observed it: you, a teacher, a parent, the student?', 'Where are they now, and is anything still unknown?'];
+}
+/* reads a transcript file (.txt, .md, .vtt, .srt): timing lines and cue numbers are removed */
+function transcriptFromFile(text){
+  return String(text || '').replace(/^﻿/, '').replace(/^WEBVTT.*$/m, '').split(/\r?\n/)
+    .filter(l => !/^\s*\d+\s*$/.test(l) && !/-->/.test(l) && !/^(NOTE|STYLE|REGION)\b/.test(l)).join('\n').replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/* the checklist panel (live during capture; final in review) */
+function MetricChecklist({defs, states, suggestions, status, onRetry, open, onToggle, compact}){
+  const [openItem, setOpenItem] = useState('');
+  const S = id => (states[id] || {}).state || 'absent';
+  const tally = g => { const c = {captured: 0, partial: 0, confirm: 0}; g.items.forEach(i => { const s = S(i.id); if (c[s] != null) c[s]++; }); return c; };
+  const total = defs.items.reduce((n, i) => n + (S(i.id) === 'captured' ? 1 : 0), 0);
+  const statusLine = status === 'running' ? 'Checking the latest words…' : status === 'error' ? 'The live check paused. Your recording and transcript are unaffected.' : status === 'off' ? 'The live check needs Claude, which isn’t available here. The full analysis still runs when you finish.' : status === 'final' ? 'From the full analysis of the whole transcript.' : 'Updates as the transcript grows.';
+  return html`<section className=${'ck' + (open ? ' is-open' : '')} aria-label="Impact checklist" id="ck">
+    <button type="button" className="ck-head" aria-expanded=${open} onClick=${onToggle}><span><strong>Impact checklist</strong><small>${total ? total + ' captured · ' : ''}${statusLine}</small></span><${Icon} name="chev" size=${18} /></button>
+    ${open ? html`<div className="ck-body">
+      ${status === 'error' && onRetry ? html`<p className="small"><button type="button" className="link-btn" id="ck-retry" onClick=${onRetry}>Try the live check again</button></p>` : null}
+      <p className="ck-remind small">Not every metric applies to every story. Continue speaking naturally.</p>
+      ${defs.groups.map(g => { const c = tally(g); const any = c.captured + c.partial + c.confirm > 0; return html`<details key=${g.id} className="ck-group" open=${any || g.id === 'participant' || g.id === 'update' || !compact}>
+        <summary><span>${g.label}</span><small>${[c.captured ? c.captured + ' captured' : '', c.partial ? c.partial + ' partial' : '', c.confirm ? c.confirm + ' to confirm' : ''].filter(Boolean).join(' · ')}</small></summary>
+        <ul className="ck-list">${g.items.map(i => { const st = states[i.id] || {}; const s = S(i.id); const isOpen = openItem === i.id; return html`<li key=${i.id} className=${'ck-item s-' + s}>
+          <button type="button" className="ck-row" aria-expanded=${isOpen} onClick=${() => setOpenItem(isOpen ? '' : i.id)}>
+            <span className=${'ck-dot s-' + s} aria-hidden="true">${STATE_ICON[s] ? html`<${Icon} name=${STATE_ICON[s]} size=${12} />` : null}</span>
+            <span className="ck-label">${i.label}</span><span className="ck-state">${st.source === 'record' ? 'On file' : CL.STATES[s].short}</span></button>
+          ${isOpen ? html`<div className="ck-more small">
+            ${i.def ? html`<p className="muted">${i.def}</p>` : null}
+            <p><strong>${st.source === 'record' ? 'Already on file' : CL.STATES[s].label}</strong>${s === 'captured' || s === 'partial' ? ' in the transcript. Detected, not yet confirmed.' : s === 'confirm' ? ': an interpretation you’ll confirm in review.' : ''}</p>
+            ${st.excerpt ? html`<blockquote className="ck-quote">“${st.excerpt}”${st.at != null ? html` <span className="ck-at">at ${CL.clock(st.at)}</span>` : null}</blockquote>` : null}
+          </div>` : null}
+        </li>`; })}</ul></details>`; })}
+      ${(suggestions || []).length ? html`<div className="ck-sugg"><p className="ck-sugg-h small">Optional ideas</p>${suggestions.map((x, k) => html`<p key=${k} className="small">${x.text}</p>`)}</div>` : null}
+      <p className="small muted ck-foot">Detected information isn’t a confirmed outcome. You confirm outcomes in review.</p>
+    </div>` : null}
+  </section>`;
+}
+
+function CaptureView({params}){
+  const {caps, stories, students, staffPeople, storyById, nav, readOnly, showToast, openSheet, safeWrite} = useApp();
+  const P = window.__platform;
+  const me = caps.me || {};
+  const [drafts, setDrafts] = useState(() => params.storyId ? [] : ivDrafts().filter(d => d.id !== params.resume));
+  const legacy = useMemo(() => { if (params.storyId) return null; try { const o = JSON.parse(lsGet('abg-draft:new') || 'null'); return o && (asStr(o.text) || (o.clips || []).length) ? o : null; } catch (e) { return null; } }, []);
+  const resumed = params.resume ? (ivDrafts().find(d => d.id === params.resume) || null) : null;
+  const R0 = resumed && resumed.state && resumed.state.capture ? resumed.state : {};
+  const [cid] = useState(() => resumed ? resumed.id : uid('cap'));
+  const storyId = params.storyId || R0.storyId || null;
+  const story = storyId ? storyById(storyId) : null;
+  const followupId = params.followupId || R0.followupId || null;
+  const kindOfStory = story ? (isStaffStory(story) ? 'staff' : isStudentStory(story) ? 'student' : 'program') : null;
+  const [text, setText] = useState(R0.text || '');
+  const [segments, setSegments] = useState(R0.segments || []);
+  const [ctxChoice, setCtxChoice] = useState(R0.ctxChoice || (params.context && ['student', 'staff', 'program'].includes(params.context) ? params.context : ''));
+  const [ctxDetected, setCtxDetected] = useState(R0.ctxDetected || '');
+  const [live, setLive] = useState(R0.live || {states: {}, suggestions: [], status: 'idle'});
+  const [materials, setMaterials] = useState(R0.materials || []);
+  const [when, setWhen] = useState(R0.when || '');
+  const [mode, setMode] = useState('idle'); // idle | recording | paused | stopping
+  const [secs, setSecs] = useState(R0.secs || 0);
+  const [analyser, setAnalyser] = useState(null);
+  const [recErr, setRecErr] = useState('');
+  const [guide, setGuide] = useState(false);
+  const [listOpen, setListOpen] = useState(() => typeof innerWidth === 'undefined' || innerWidth >= 1100);
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState('');
+  const [matOpen, setMatOpen] = useState(false);
+  const [mat, setMat] = useState({type: 'photo', description: ''});
+  const textRef = useRef(text); textRef.current = text;
+  const segRef = useRef(segments); segRef.current = segments;
+  const secsRef = useRef(secs); secsRef.current = secs;
+  const rec = useRef({});
+  const blobs = useRef({});
+  const chain = useRef(Promise.resolve());
+  const aCtl = useRef(null);
+  const fileAudio = useRef(null), fileText = useRef(null), taRef = useRef(null);
+  const ended = useRef(false);
+  const canRecord = !!(P && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  const effCtx = story ? 'update' : (ctxChoice || ctxDetected || null);
+  const kind = story ? kindOfStory : effCtx === 'staff' ? 'staff' : effCtx === 'program' ? 'program' : effCtx === 'student' ? 'student' : null;
+  const defs = useMemo(() => CL.checklistFor(effCtx, {kind: kindOfStory}), [effCtx, kindOfStory]);
+  /* in an update, what the record already holds is shown as on file and never asked for again */
+  const onFile = useMemo(() => {
+    if (!story) return {};
+    const o = {}; const put = id => { o[id] = {state: 'captured', source: 'record', excerpt: ''}; };
+    if (story.alias) put('p:name'); if (story.community) put('p:school'); if (story.program) put('p:program'); if ((story.overview || {}).ageOrGrade) put('p:age'); if ((story.overview || {}).gender) put('p:gender');
+    if (isStaffStory(story)) { STAFF_FIELDS.forEach(f => { if (staffVal(story, f.id)) put('scard:' + f.id); }); if ((story.staffInfo || {}).formerStudent) put('p:former'); }
+    else METRIC_FIELDS.forEach(f => { if (metricVal(story, f.id)) put('card:' + f.id); });
+    return o;
+  }, [story && story.id]);
+  const states = Object.assign({}, onFile, live.states);
+
+  /* ---- autosave: the transcript, segments and checklist stay on this device until the story is saved ---- */
+  useEffect(() => {
+    if (ended.current) return;
+    const t = setTimeout(() => {
+      if (!asStr(text) && !segments.length && !materials.length) { ivDel(cid); return; }
+      ivPut(cid, {at: Date.now(), state: {capture: true, storyId, followupId, text, segments: segments.map(s => Object.assign({}, s, {status: s.status === 'uploading' || s.status === 'transcribing' ? (s.path ? 'failed' : 'upload_failed') : s.status})), ctxChoice, ctxDetected, live: {states: live.states, suggestions: live.suggestions, status: 'idle'}, materials, when, secs, first: (story && story.alias) || ''}});
+    }, 400);
+    return () => clearTimeout(t);
+  }, [text, segments, ctxChoice, ctxDetected, live, materials, when, secs]);
+
+  /* ---- recording in segments, so the transcript grows while Kyle speaks ---- */
+  useEffect(() => {
+    if (mode !== 'recording') return;
+    const i = setInterval(() => {
+      setSecs(s => s + 1);
+      const r = rec.current;
+      if (r.mr && r.mr.state === 'recording' && secsRef.current + 1 - r.segStart >= SEG_SECONDS) { r.restart = true; try { r.mr.stop(); } catch (e) {} }
+    }, 1000);
+    return () => clearInterval(i);
+  }, [mode]);
+  useEffect(() => {
+    const busyRec = () => rec.current.mr && rec.current.mr.state !== 'inactive';
+    const warn = e => { if (busyRec() || segRef.current.some(s => s.status === 'uploading')) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', warn);
+    const guard = () => busyRec() ? 'A recording is in progress. Leave this page? What has been transcribed so far stays in your draft.' : null;
+    window.__abgLeaveGuard = guard;
+    return () => { window.removeEventListener('beforeunload', warn); if (window.__abgLeaveGuard === guard) window.__abgLeaveGuard = null; stopAll(true); if (aCtl.current) aCtl.current.abort(); clearTimeout(liveT.current); };
+  }, []);
+  function stopAll(discard){
+    const r = rec.current;
+    if (r.mr && r.mr.state !== 'inactive') { r.discard = !!discard; r.restart = false; r.finishing = true; try { r.mr.stop(); } catch (e) {} }
+    if (r.stream) MIC.release();
+    if (r.ctx) { try { r.ctx.close(); } catch (e) {} }
+  }
+  const patchSeg = (id, patch) => setSegments(list => list.map(s => s.id === id ? Object.assign({}, s, patch) : s));
+  function appendText(t){ setText(cur => cur.trim() ? cur.trimEnd() + (/[.!?]$/.test(cur.trim()) ? ' ' : '\n\n') + t : t); }
+  function processSeg(seg){
+    chain.current = chain.current.then(async () => {
+      let path = seg.path;
+      try {
+        if (!path) { patchSeg(seg.id, {status: 'uploading'}); path = await P.audio.upload(blobs.current[seg.id]); patchSeg(seg.id, {path}); }
+      } catch (e) { patchSeg(seg.id, {status: 'upload_failed'}); return; }
+      try {
+        patchSeg(seg.id, {status: 'transcribing'});
+        const t = await P.audio.transcribe(path);
+        delete blobs.current[seg.id];
+        if (t) { appendText(t); patchSeg(seg.id, {status: 'done', text: t}); }
+        else patchSeg(seg.id, {status: 'done', text: '', silent: true});
+      } catch (e) { patchSeg(seg.id, {status: 'failed'}); }
+    });
+    return chain.current;
+  }
+  function addSeg(blob, start, seconds, kindOf){
+    if (!blob || blob.size < 1200) return;
+    const seg = {id: uid('sg'), start: start, seconds: seconds || null, at: nowISO(), path: '', text: '', status: 'queued', kind: kindOf || 'live'};
+    blobs.current[seg.id] = blob;
+    setSegments(list => list.concat([seg]));
+    processSeg(seg);
+  }
+  function startSegment(stream){
+    const mime = pickMime(); let mr;
+    try { mr = new MediaRecorder(stream, mime ? {mimeType: mime, audioBitsPerSecond: 32000} : {audioBitsPerSecond: 32000}); } catch (e) { mr = new MediaRecorder(stream); }
+    const chunks = []; const start = secsRef.current;
+    mr.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+    mr.onstop = () => {
+      const r = rec.current;
+      if (!r.discard) addSeg(new Blob(chunks, {type: mr.mimeType || mime || 'audio/webm'}), start, Math.max(1, secsRef.current - start), 'live');
+      if (r.restart && !r.finishing) { r.restart = false; startSegment(stream); return; }
+      if (r.finishing) { if (r.stream) MIC.release(); if (r.ctx) { try { r.ctx.close(); } catch (e) {} } rec.current = {}; setAnalyser(null); setMode('idle'); }
+    };
+    mr.start(1000);
+    rec.current = Object.assign(rec.current, {mr, segStart: start});
+  }
+  async function start(){
+    VOICE.stop(); setRecErr('');
+    let stream;
+    try { stream = await MIC.get(); }
+    catch (e) { setRecErr(e && e.name === 'NotFoundError' ? 'No microphone was found on this device. You can type the story instead.' : micBlockedHelp()); return; }
+    let an = null, ctx = null;
+    try { const AC = window.AudioContext || window.webkitAudioContext; ctx = new AC(); const src = ctx.createMediaStreamSource(stream); an = ctx.createAnalyser(); an.fftSize = 1024; src.connect(an); } catch (e) {}
+    rec.current = {stream, ctx};
+    startSegment(stream);
+    setAnalyser(an); setMode('recording');
+  }
+  function pause(){ const mr = rec.current.mr; if (mr && mr.state === 'recording') { mr.pause(); setMode('paused'); } }
+  function resume(){ const mr = rec.current.mr; if (mr && mr.state === 'paused') { mr.resume(); setMode('recording'); } }
+  function stopRec(){ const r = rec.current; if (r.mr && r.mr.state !== 'inactive') { r.finishing = true; r.restart = false; setMode('stopping'); try { r.mr.stop(); } catch (e) {} } }
+  function retrySeg(seg){ if (!seg.path && !blobs.current[seg.id]) { patchSeg(seg.id, {status: 'lost'}); return; } processSeg(seg); }
+  function onAudioFile(e){
+    const f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!f || !P) return;
+    if (f.size > P.audio.maxBytes) { setRecErr('That file is larger than 25 MB. Split it into shorter recordings, or upload a transcript instead.'); return; }
+    addSeg(f, null, null, 'upload');
+  }
+  function onTextFile(e){
+    const f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > 2 * 1024 * 1024) { setRecErr('That transcript file is too large. Paste the text instead.'); return; }
+    const rd = new FileReader();
+    rd.onload = () => { const t = transcriptFromFile(rd.result); if (t) { appendText(t); showToast('Transcript added. You can edit it before finishing.'); } else setRecErr('That file has no readable text. Use a .txt, .vtt or .srt file, or paste the text.'); };
+    rd.onerror = () => setRecErr('That file couldn’t be read.');
+    rd.readAsText(f);
+  }
+
+  /* ---- live checklist: batched and debounced, one request at a time, never overwriting newer results ---- */
+  const liveT = useRef(null);
+  const liveS = useRef({seq: 0, inflight: false, lastAt: 0, lastWords: 0, pending: false, force: false});
+  const ctxRef = useRef(effCtx); ctxRef.current = effCtx;
+  const statesRef = useRef(live.states); statesRef.current = live.states;
+  function scheduleLive(force){
+    clearTimeout(liveT.current);
+    if (force) liveS.current.force = true;
+    liveT.current = setTimeout(runLive, mode === 'recording' ? 1500 : 3500);
+  }
+  async function runLive(){
+    const L = liveS.current;
+    if (!caps.sample) { setLive(x => Object.assign({}, x, {status: 'off'})); return; }
+    const t = textRef.current; const w = words(t);
+    if (w < 12) return;
+    if (!L.force && w - L.lastWords < 18 && Date.now() - L.lastAt < 40000) return;
+    if (L.inflight) { L.pending = true; return; }
+    const wait = 8000 - (Date.now() - L.lastAt);
+    if (wait > 0 && !L.force) { clearTimeout(liveT.current); liveT.current = setTimeout(runLive, wait); return; }
+    const seq = ++L.seq; L.inflight = true; L.force = false;
+    const ctx0 = ctxRef.current; const d0 = CL.checklistFor(ctx0, {kind: kindOfStory});
+    setLive(x => Object.assign({}, x, {status: 'running'}));
+    try {
+      const existing = story ? [story.alias, story.program, story.community, (story.evidence || []).slice(0, 8).map(e => e.statement).join('; ')].filter(Boolean).join(' | ') : '';
+      const raw = await caps.sample.json(CL.checklistPrompt({transcript: t, context: ctx0, defs: d0, kind: kindOfStory, existing}), {modelTier: 'quick', cache: false});
+      if (seq !== L.seq) return;
+      /* checked against the transcript as it is now, so corrections made meanwhile are respected */
+      const res = CL.normalizeChecklist(raw, {transcript: textRef.current, segments: segRef.current, defs: d0, prev: statesRef.current});
+      setLive({states: res.states, suggestions: res.suggestions, status: 'idle', at: Date.now()});
+      if (!story && !ctxChoice && res.context && res.context !== 'update' && res.context !== ctx0 && (!L.detectWords || w - L.detectWords > 60)) { L.detectWords = w; setCtxDetected(res.context); L.force = true; L.pending = true; }
+    } catch (e) {
+      if (seq === L.seq) setLive(x => Object.assign({}, x, {status: 'error'}));
+    } finally {
+      L.inflight = false; L.lastAt = Date.now(); L.lastWords = w;
+      if (L.pending) { L.pending = false; scheduleLive(); }
+    }
+  }
+  useEffect(() => { if (asStr(text)) scheduleLive(); }, [text]);
+  useEffect(() => { if (ctxChoice && asStr(text)) scheduleLive(true); }, [ctxChoice]);
+
+  /* ---- finish: the full analysis, then one review screen ---- */
+  const working = segments.some(s => ['queued', 'uploading', 'transcribing'].includes(s.status));
+  const recording = mode !== 'idle';
+  async function finish(){
+    if (!asStr(text)) return;
+    setErr(''); setBusy('analyze');
+    const ctl = new AbortController(); aCtl.current = ctl;
+    const firstAt = (segments[0] && segments[0].at) || nowISO();
+    const entry = {id: R0.entryId || uid('e'), storyId: story ? story.id : null, recordedAt: firstAt, eventDateText: asStr(when), eventApprox: false, prompt: story ? 'Story update (Capture a Story)' : 'Capture a Story',
+      transcript: text.trim(), audio: segments.filter(s => s.path).map(s => ({path: s.path, seconds: s.seconds || null, at: s.at, start: s.start})), transcriptEdited: null, summary: '', takeaways: [],
+      source: story ? 'capture-update' : 'capture', analyzed: false, storyType: kind === 'staff' ? 'staff' : kind === 'student' ? 'student' : undefined, createdBy: me.id || null};
+    if (!entry.storyType) delete entry.storyType;
+    const items = [{id: entry.id, text: entry.transcript, recordedAt: entry.recordedAt}];
+    const k = kind === 'staff' ? 'staff' : 'student';
+    try {
+      if (!caps.sample) throw {code: 'no_ai'};
+      const analysis = await runAnalysis({sample: caps.sample, mode: story ? 'update' : 'new', story, stories, items, whenHint: asStr(when), studentName: story ? (story.alias || '') : '', kind: k, signal: ctl.signal});
+      aCtl.current = null;
+      const rp = {cid, mode: story ? 'update' : 'new', storyId: story ? story.id : null, analysis, entry, items, context: effCtx || 'student', kind: story ? kindOfStory : (kind || 'student'), live: states, segments: segments.map(s => ({start: s.start, text: s.text})), materials, followupId, whenHint: asStr(when)};
+      ivPut(cid, {at: Date.now(), state: Object.assign({}, (ivDrafts().find(d => d.id === cid) || {}).state || {}, {capture: true, review: rp, entryId: entry.id})});
+      ended.current = true;
+      nav('capture-review', rp);
+    } catch (e) {
+      aCtl.current = null; setBusy(null);
+      if (e && e.code === 'cancelled') return;
+      setErr(e && e.code === 'no_ai' ? 'Claude isn’t available here, so the story can’t be analyzed now. Save it without analysis and analyze it later from the story page.' : aiErrorMessage(e) + ' Your transcript is kept in the draft, so nothing needs to be recorded again.');
+    }
+  }
+  async function saveRaw(){
+    if (!asStr(text)) return;
+    setBusy('save');
+    const entry = {id: uid('e'), storyId: story ? story.id : null, recordedAt: (segments[0] && segments[0].at) || nowISO(), eventDateText: asStr(when), eventApprox: false, prompt: 'Capture a Story', transcript: text.trim(),
+      audio: segments.filter(s => s.path).map(s => ({path: s.path, seconds: s.seconds || null, at: s.at, start: s.start})), transcriptEdited: null, summary: '', takeaways: [], source: story ? 'capture-update' : 'capture', analyzed: false, createdBy: me.id || null};
+    const sid = await saveRawEntry({caps, safeWrite, story, entry, title: titleFromText(text), whenText: asStr(when), followupId});
+    setBusy(null);
+    if (sid) { ended.current = true; ivDel(cid); showToast('Saved without analysis. You can analyze it from the story page.'); nav('story', {id: sid}); }
+  }
+  function discard(){
+    openSheet(close => html`<${ConfirmSheet} close=${close} title="Discard this story?" body="The transcript and checklist on this device will be deleted. Recordings already uploaded stay in storage but aren't attached to any story." confirmLabel="Discard" onConfirm=${() => { ended.current = true; stopAll(true); ivDel(cid); nav('interview', {fresh: Date.now()}); }} />`);
+  }
+  const addMaterial = () => { if (!asStr(mat.description)) return; setMaterials(m => m.concat([{id: uid('mat'), type: mat.type, description: asStr(mat.description)}])); setMat({type: mat.type, description: ''}); setMatOpen(false); };
+  const name = story ? (story.alias || story.title) : '';
+
+  if (readOnly) return html`<div className="view cap"><header className="cap-hero"><h1 className="cap-h1">Every story matters.</h1></header><p className="notice">You have view-only access to this journal. Ask an administrator for editor access to capture stories.</p></div>`;
+  if (storyId && !story) return html`<div className="view cap"><p className="notice">This story isn't in the journal anymore.</p><button className="btn btn-ghost" onClick=${() => nav('library')}>Story Library</button></div>`;
+  if (busy === 'analyze') return html`<div className="view cap"><header className="cap-hero cap-hero-sm"><p className="cap-crumb">Impact Journal / Capture a Story</p><h1 className="cap-h1">Bringing it together.</h1></header><${Analyzing} title="Claude is reading the whole transcript" body="Writing the story and identifying participants, outcomes, evidence and anything worth confirming. This usually takes 20 to 60 seconds. Your transcript stays saved in the draft." onStop=${() => aCtl.current && aCtl.current.abort()} /></div>`;
+
+  const segIssues = segments.filter(s => ['failed', 'upload_failed', 'lost'].includes(s.status));
+  const ctxChips = story ? null : html`<div className="cap-ctx" role="group" aria-label="What is this story about? (optional)">
+    <span className="small muted">About:</span>
+    ${CL.CONTEXTS.map(c => html`<button key=${c.id} type="button" className=${'cap-chip' + ((ctxChoice || ctxDetected) === c.id ? ' on' : '') + (!ctxChoice && ctxDetected === c.id ? ' auto' : '')} aria-pressed=${ctxChoice === c.id} onClick=${() => setCtxChoice(ctxChoice === c.id ? '' : c.id)}>${c.label}${!ctxChoice && ctxDetected === c.id ? html`<small> · suggested</small>` : null}</button>`)}
+  </div>`;
+  return html`<div className="view cap">
+    <header className="cap-hero">
+      <${MK.Blob} v=${2} color="orange" className="cap-art-blob" /><${MK.Burst} color="magenta" className="cap-art-burst" />
+      <p className="cap-crumb">Impact Journal / ${story ? 'Story update' : 'Capture a Story'}</p>
+      <h1 className="cap-h1">${story ? 'What’s new with ' + name + '?' : 'Every story matters.'}</h1>
+      <p className="cap-lede">${story ? 'Tell the latest developments in your own words. What’s already on file won’t be asked for again.' : 'Tell us about a person, experience, or meaningful moment from ABG’s work.'}</p>
+      ${params.prompt ? html`<p className="memo-note"><${Icon} name="flag" size=${16} /><span><strong>Follow-up:</strong> ${params.prompt}</span></p>` : null}
+    </header>
+    <div className=${'cap-grid' + (listOpen ? ' list-open' : '')}>
+      <div className="cap-main">
+        <section className=${'cap-rec' + (mode === 'recording' ? ' is-live' : mode === 'paused' ? ' is-paused' : '')} aria-label="Recording">
+          ${mode === 'idle' ? html`
+            ${canRecord ? html`<button type="button" className="cap-mic" id="cap-start" onClick=${start}><span className="cap-mic-ic"><${Icon} name="mic" size=${34} /></span><span className="cap-mic-t">${segments.length ? 'Record more' : 'Start recording'}</span><span className="cap-mic-s">Tell the story in your own words.</span></button>`
+              : html`<p className="cap-mic-s">Recording isn’t supported in this browser. Type the story, or upload a recording or transcript.</p>`}
+          ` : html`
+            <div className="cap-live">
+              <span className=${'rec-dot' + (mode === 'recording' ? ' live' : '')} aria-hidden="true"></span>
+              <span className="cap-status" aria-live="polite" id="cap-status">${mode === 'recording' ? 'Recording' : mode === 'paused' ? 'Paused' : 'Finishing the last segment…'}</span>
+              <span className="tnum cap-time" id="cap-time">${mmss(secs)}</span>
+            </div>
+            <${Waveform} analyser=${mode === 'recording' ? analyser : null} />
+            <div className="cap-ctl">
+              ${mode === 'recording' ? html`<button type="button" className="btn btn-ghost cap-btn" id="cap-pause" onClick=${pause}><${Icon} name="pause" size=${20} /> Pause</button>` : mode === 'paused' ? html`<button type="button" className="btn btn-ghost cap-btn" id="cap-resume" onClick=${resume}><${Icon} name="mic" size=${20} /> Resume</button>` : null}
+              <button type="button" className="btn btn-primary cap-btn" id="cap-stop" disabled=${mode === 'stopping'} onClick=${stopRec}><${Icon} name="check" size=${20} /> Finish recording</button>
+            </div>
+            <p className="small cap-hint">The transcript appears about every ${SEG_SECONDS} seconds while you speak.</p>
+          `}
+          ${recErr ? html`<p className="rec-err small" role="alert">${recErr}</p>` : null}
+        </section>
+        <div className="cap-alt">
+          <button type="button" className="cap-alt-btn" id="cap-type" onClick=${() => taRef.current && taRef.current.focus()}><${Icon} name="type" size=${18} /> Write instead</button>
+          ${P ? html`<button type="button" className="cap-alt-btn" id="cap-upload-audio" onClick=${() => fileAudio.current && fileAudio.current.click()}><${Icon} name="mic" size=${18} /> Upload a recording</button><input ref=${fileAudio} type="file" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg" hidden onChange=${onAudioFile} />` : null}
+          <button type="button" className="cap-alt-btn" id="cap-upload-text" onClick=${() => fileText.current && fileText.current.click()}><${Icon} name="file" size=${18} /> Upload a transcript</button><input ref=${fileText} type="file" accept=".txt,.md,.vtt,.srt,text/plain" hidden onChange=${onTextFile} />
+          <button type="button" className="cap-alt-btn" id="cap-evidence" aria-expanded=${matOpen} onClick=${() => setMatOpen(o => !o)}><${Icon} name="image" size=${18} /> Note supporting evidence</button>
+        </div>
+        ${matOpen ? html`<div className="cap-mat card"><div className="row"><${Field} label="Type"><select className="select" id="cap-mat-type" value=${mat.type} onChange=${e => setMat(m => Object.assign({}, m, {type: e.target.value}))}>${MATERIAL_TYPES.map(t => html`<option key=${t.id} value=${t.id}>${t.label}</option>`)}</select><//>
+          <${Field} label="What it is and where it is"><input className="input" id="cap-mat-desc" placeholder="e.g. Photos of the finished mural in the program folder" value=${mat.description} onChange=${e => setMat(m => Object.assign({}, m, {description: e.target.value}))} /><//></div>
+          <div className="row-btns"><button type="button" className="btn btn-primary btn-sm" id="cap-mat-add" disabled=${!asStr(mat.description)} onClick=${addMaterial}>Add</button><button type="button" className="btn btn-ghost btn-sm" onClick=${() => setMatOpen(false)}>Cancel</button></div>
+          <p className="small muted">Files themselves stay where they are. Photos of people go into the Brand Library with their consent recorded.</p></div>` : null}
+        ${materials.length ? html`<ul className="cap-mats">${materials.map(m => html`<li key=${m.id}><span className="st-mat-type">${labelOf(MATERIAL_TYPES, m.type)}</span><span>${m.description}</span><button className="icon-btn" aria-label="Remove" onClick=${() => setMaterials(l => l.filter(x => x.id !== m.id))}><${Icon} name="close" size=${16} /></button></li>`)}</ul>` : null}
+        ${ctxChips}
+        <section className="cap-tx" aria-label="Transcript">
+          <div className="cap-tx-head"><h2 className="cap-tx-h">Transcript</h2><span className="small muted tnum">${words(text)} words${segments.length ? ' · ' + segments.filter(s => s.path).length + ' recording segment' + (segments.filter(s => s.path).length === 1 ? '' : 's') + ' saved' : ''}</span></div>
+          <textarea ref=${taRef} id="cap-text" className="cap-ta" value=${text} onChange=${e => setText(e.target.value)} placeholder=${story ? 'Press Start recording and describe what has happened since, or type here.' : 'Press Start recording and tell the story, or type it here. Names of programs, what changed, and who noticed are the most useful details.'} aria-label="Transcript"></textarea>
+          ${working ? html`<p className="small cap-working" role="status"><span className="paint-dots small-dots" aria-hidden="true"><span></span><span></span><span></span></span> Transcribing the latest segment…</p>` : null}
+          ${segIssues.length ? html`<div className="cap-segerr small" role="alert">${segIssues.map(s => html`<p key=${s.id}>${s.status === 'lost' ? 'A segment recorded at ' + (s.start != null ? mmss(s.start) : 'upload') + ' couldn’t be recovered after the page was reloaded.' : s.status === 'upload_failed' ? 'A segment' + (s.start != null ? ' from ' + mmss(s.start) : '') + ' couldn’t be uploaded. Check your connection.' : 'A segment' + (s.start != null ? ' from ' + mmss(s.start) : '') + ' was saved but not transcribed.'} ${s.status !== 'lost' ? html`<button type="button" className="btn btn-quiet btn-sm cap-seg-retry" onClick=${() => retrySeg(s)}>Try again</button>` : null}</p>`)}</div>` : null}
+          <p className="small muted">You can edit the transcript at any time. The original recording segments are kept with the story.</p>
+        </section>
+        <section className="cap-when"><${Field} label="When did this happen? (optional)" hint="Leave blank if it’s in the story or unknown. This is the date of the experience, not today’s recording date."><input id="cap-when" className="input" placeholder="e.g. spring 2025, last Tuesday" value=${when} onChange=${e => setWhen(e.target.value)} /><//></section>
+        <section className="cap-guide">
+          <button type="button" className="link-btn" id="cap-guide" aria-expanded=${guide} onClick=${() => setGuide(g => !g)}><${Icon} name="info" size=${16} /> Need guidance? View suggested questions</button>
+          ${guide ? html`<div className="cap-guide-body card"><ul>${suggestedQuestions(effCtx, kind).map((q, i) => html`<li key=${i}>${q}</li>`)}</ul>
+            ${!story ? html`<p className="small">Prefer to be asked one question at a time? <button type="button" className="link-btn" id="cap-guided" onClick=${() => nav('interview', {guided: true, fresh: Date.now()})}>Help me tell the story (guided interview)</button></p>` : null}</div>` : null}
+        </section>
+        ${err ? html`<div className="error" role="alert">${err}<div className="row-btns" style=${{marginTop: '8px'}}>${caps.sample ? html`<button className="btn btn-ghost btn-sm" id="cap-retry" onClick=${finish}>Try the analysis again</button>` : null}<button className="btn btn-ghost btn-sm" onClick=${saveRaw}>Save without analysis</button></div></div>` : null}
+        ${(drafts.length || legacy) && !asStr(text) && !segments.length ? html`<section className="cap-drafts"><h2 className="cap-sub-h">Pick up where you left off</h2>
+          ${legacy ? html`<div className="cap-draft"><span><strong>${trunc(asStr(legacy.text), 70) || 'Recorded story'}</strong><small>Earlier story draft</small></span><span className="row-btns"><button type="button" className="btn btn-primary btn-sm cap-resume" onClick=${() => nav('record', {legacy: true, resume: true})}>Resume</button></span></div>` : null}
+          ${drafts.slice(0, 4).map(d => !d.state.capture ? html`<div className="cap-draft" key=${d.id}><span><strong>${asStr(d.state.first) ? 'Guided interview with ' + d.state.first : 'Guided interview'}</strong><small>${(d.state.turns || []).filter(t => t.status === 'answered').length} answers · ${fmtDate(new Date(d.at || Date.now()).toISOString())}</small></span><span className="row-btns"><button type="button" className="btn btn-primary btn-sm cap-resume" onClick=${() => nav('interview', {resume: d.id})}>Resume</button></span></div>` : html`<div className="cap-draft" key=${d.id}><span><strong>${trunc(asStr(d.state.text), 70) || 'Untitled draft'}</strong><small>${d.state.review ? 'Ready to review · ' : ''}${fmtDate(new Date(d.at || Date.now()).toISOString())}</small></span>
+          <span className="row-btns"><button type="button" className="btn btn-primary btn-sm cap-resume" onClick=${() => d.state.review ? nav('capture-review', d.state.review) : nav('interview', {resume: d.id})}>Resume</button><button type="button" className="btn btn-quiet btn-sm danger" onClick=${() => { ivDel(d.id); setDrafts(l => l.filter(x => x.id !== d.id)); }}>Delete</button></span></div>`)}</section>` : null}
+      </div>
+      <aside className="cap-side">
+        <${MetricChecklist} defs=${defs} states=${states} suggestions=${live.suggestions} status=${live.status} onRetry=${() => scheduleLive(true)} open=${listOpen} onToggle=${() => setListOpen(o => !o)} compact=${true} />
+      </aside>
+    </div>
+    <div className="savebar cap-bar"><div className="inner">
+      ${asStr(text) || segments.length ? html`<button className="btn btn-quiet" id="cap-discard" onClick=${discard} disabled=${!!busy}>Discard</button>` : null}
+      <span className="small muted cap-saved">${asStr(text) ? 'Saved on this device' : ''}</span>
+      <button className="btn btn-primary" id="cap-finish" onClick=${finish} disabled=${!asStr(text) || recording || working || !!busy}>${working ? 'Transcribing…' : 'Review the story'} <${Icon} name="arrow" size=${18} /></button>
+    </div></div>
+  </div>`;
+}
+
+/* ---------- review: "Let's bring it together." ---------- */
+const NEEDS_CONFIRM = e => !!(e.inferred || e.status === 'unverified');
+function CaptureReview({params}){
+  const {caps, stories, students, staffPeople, storyById, nav, safeWrite, showToast, openSheet, settings} = useApp();
+  const me = caps.me || {};
+  const {cid, mode, storyId, entry, items: items0, context, live, segments, followupId, whenHint} = params;
+  const base = storyId ? storyById(storyId) : null;
+  const [analysis, setAnalysis] = useState(params.analysis);
+  const [kind, setKind] = useState(params.kind || 'student');
+  const [cls, setCls] = useState(() => mode === 'update' ? (base ? storyTypeOf(base) === 'general' ? 'program' : storyTypeOf(base) : 'student') : context === 'program' ? 'program' : (params.kind === 'staff' ? 'staff' : 'student'));
+  const build = (a, k) => {
+    const d = buildReviewDraft({mode, base, analysis: a, whenHint, approx: false, me, entry, studentId: null, studentName: '', studentInfo: null, kind: k === 'staff' ? 'staff' : 'student', staffId: null, staffInfo: null});
+    if (!d) return d;
+    if (mode !== 'update') { d.materials = (d.materials || []).concat((params.materials || []).map(m => Object.assign({}, m))); d.overview = Object.assign({gender: '', demographics: ''}, d.overview || {}); }
+    if (followupId && mode !== 'update') d.followUps = d.followUps || [];
+    return d;
+  };
+  const [draft, setDraft] = useState(() => build(params.analysis, params.kind));
+  const [items, setItems] = useState(items0 || []);
+  const [extra, setExtra] = useState([]); /* answers to suggested questions: saved as their own entry */
+  const [narrEdited, setNarrEdited] = useState(false);
+  const [pick, setPick] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [edit, setEdit] = useState('');
+  const [ans, setAns] = useState({});
+  const saved = useRef(false);
+  /* ids fixed for this review, so retrying after a failed save never creates a second participant or entry */
+  const ids = useRef({st: uid('st'), sf: uid('sf'), fe: uid('e')});
+  const upd = fn => setDraft(d => { const n = clone(d); fn(n); return n; });
+  const D = draft || {};
+  const transcript = (entry && entry.transcript) || '';
+  const defs = useMemo(() => CL.checklistFor(mode === 'update' ? 'update' : cls, {kind: mode === 'update' ? (base && isStaffStory(base) ? 'staff' : 'student') : cls}), [cls, mode]);
+  const finalStates = useMemo(() => CL.finalChecklist(analysis, defs, {transcript: items.map(i => i.text).join('\n\n'), segments, details: {name: D.alias, school: D.community, program: D.program, gender: (D.overview || {}).gender, materials: (D.materials || []).length > 0}}), [analysis, defs, items]);
+  const changes = useMemo(() => CL.diffChecklists(live || {}, finalStates, defs).filter(c => !(live || {})[c.id] || (live || {})[c.id].source !== 'record'), [finalStates]);
+
+  /* participant: suggested matches by first name, never merged automatically */
+  const person = cls === 'staff' ? 'staff' : cls === 'student' ? 'student' : null;
+  const pool = person === 'staff' ? (staffPeople || []) : person === 'student' ? students : [];
+  const matches = mode === 'update' || !person ? [] : pool.filter(x => !x.demo && x.nameKey && x.nameKey === norm(D.alias));
+  const storiesFor = pid => stories.filter(s => person === 'staff' ? s.staffId === pid : s.studentId === pid);
+  const choice = mode === 'update' ? 'existing' : !person ? 'none' : matches.length ? pick : 'new';
+  const chosen = choice && choice !== 'new' && choice !== 'none' && choice !== 'existing' ? pool.find(x => x.id === choice) : null;
+  /* reuse what the participant record already holds (shown as on file) */
+  const onFile = chosen ? {gender: chosen.gender || '', school: chosen.school || '', demographics: chosen.demographics || ''} : {};
+  const dupOf = useMemo(() => {
+    if (!chosen) return null;
+    const sum = norm(D.summary || D.story);
+    return storiesFor(chosen.id).find(s => questionOverlap(s.summary || s.story || '', sum) >= 0.6) || null;
+  }, [chosen && chosen.id, D.summary]);
+  if (!draft) return html`<div className="view cap"><p className="notice">This story isn't in the journal anymore.</p></div>`;
+
+  const shown = (draft.evidence || []).map((e, i) => ({e, i})).filter(x => mode !== 'update' || x.e._new);
+  const outcomes = shown.filter(x => x.e.status !== 'future'), planned = shown.filter(x => x.e.status === 'future');
+  const toConfirm = outcomes.filter(x => !x.e._ok);
+  const questions = (draft.followUps || []).map((f, i) => ({f, i})).filter(x => x.f.kind === 'question' && x.f.status === 'open' && (mode !== 'update' || x.f._new));
+  const privacy = draft.privacy || {};
+  /* everything that needs attention, by kind */
+  const integrity = [];
+  if (person && !asStr(draft.alias)) integrity.push({id: 'name', text: 'Add the ' + (person === 'staff' ? 'staff member' : 'participant') + '’s first name, or treat this as a program-level story.', go: 'rv-b'});
+  if (person && matches.length && !pick) integrity.push({id: 'match', text: 'Choose whether this is ' + (matches.length === 1 ? 'the ' + person + ' already in the journal named ' + draft.alias : 'one of the ' + person + 's already named ' + draft.alias) + ', or someone new.', go: 'rv-b'});
+  const consent = [];
+  if (privacy.minor !== 'no' && privacy.permission !== 'yes' && person) consent.push({id: 'perm', text: 'Publication permission isn’t documented: internal use only until it is.', go: 'rv-e'});
+  if (privacy.sensitive === 'yes' && privacy.sensitiveConsent !== 'yes') consent.push({id: 'sens', text: 'Includes sensitive experiences: they stay out of outside materials unless consent is documented.', go: 'rv-e'});
+  const uncertain = outcomes.filter(x => NEEDS_CONFIRM(x.e) && !x.e._ok);
+  if (dupOf) integrity.push({id: 'dup', text: 'This looks similar to “' + dupOf.title + '”, already recorded for ' + (chosen.firstName || 'them') + '. Save it only if it’s a new experience; the participant is counted once either way.', go: 'rv-b', soft: true});
+  const blocking = integrity.filter(x => !x.soft);
+  const attention = blocking.length + consent.length + uncertain.length + toConfirm.length;
+
+  async function reanalyze(k){
+    setBusy('reanalyze'); setErr('');
+    try { const a = await runAnalysis({sample: caps.sample, mode, story: base, stories, items: items0, whenHint, studentName: '', kind: k}); setAnalysis(a); setKind(k); setDraft(build(a, k)); setNarrEdited(false); }
+    catch (e) { setErr(aiErrorMessage(e)); }
+    setBusy('');
+  }
+  function setClass(v){
+    if (v === cls) return;
+    const needNew = (v === 'staff') !== (kind === 'staff');
+    setCls(v); setPick('');
+    if (needNew && caps.sample && mode !== 'update') reanalyze(v === 'staff' ? 'staff' : 'student');
+  }
+  /* an answer to a suggested question updates only what it affects: new outcomes are added, card fields filled,
+     and the narrative is rewritten only if staff haven't edited it */
+  async function answer(q, i){
+    const a = asStr(ans[q.id]); if (!a) return;
+    setBusy('answer:' + q.id); setErr('');
+    const item = {id: uid('e'), text: 'Q: ' + q.question + '\nA: ' + a, recordedAt: nowISO()};
+    try {
+      const asStory = Object.assign({}, draft, {id: draft.id});
+      const res = await runAnalysis({sample: caps.sample, mode: 'update', story: asStory, stories, items: [item], whenHint: '', studentName: draft.alias, kind});
+      const merged = mergeUpdate(draft, res);
+      if (narrEdited) { merged.story = draft.story; merged.summary = draft.summary; merged.title = draft.title; }
+      merged.status = draft.status; delete merged._wasApproved;
+      merged.followUps = merged.followUps.map(f => f.id === q.id ? Object.assign({}, f, {status: 'answered', answer: a}) : f);
+      /* the base draft's own items keep their review state; what came from the answer is marked new for review */
+      setDraft(merged); setItems(l => l.concat([item])); setExtra(l => l.concat([{q: q.question, a, at: item.recordedAt}])); setAns(x => Object.assign({}, x, {[q.id]: ''}));
+      showToast('Added to the story');
+    } catch (e) { setErr(aiErrorMessage(e)); }
+    setBusy('');
+  }
+  const dismissQ = q => upd(n => { n.followUps = n.followUps.map(f => f.id === q.id ? Object.assign({}, f, {status: 'dismissed'}) : f); });
+  const confirmEv = i => upd(n => { const e = n.evidence[i]; e._ok = true; if (e.inferred) e.inferred = false; if (e.status === 'unverified') e.status = e.kind === 'numeric' ? 'reported' : 'qualitative'; });
+  const confirmAll = () => upd(n => { n.evidence.forEach((e, i) => { if (e.status === 'future' || (mode === 'update' && !e._new) || NEEDS_CONFIRM(e)) return; e._ok = true; }); });
+
+  async function save(){
+    if (saving || saved.current) return;
+    if (!asStr(draft.title)) { showToast('Add a title before saving.'); return; }
+    if (blocking.length) { const el = document.getElementById('rv-b'); if (el) el.scrollIntoView({block: 'start', behavior: 'smooth'}); showToast(blocking[0].text); return; }
+    setSaving(true); setErr('');
+    const db = caps.db;
+    const d = clone(draft);
+    /* outcomes nobody confirmed are kept, but as unconfirmed: they don't read as staff-confirmed results */
+    d.evidence = (d.evidence || []).map(e => { const y = Object.assign({}, e); if (y.status !== 'future' && (mode !== 'update' || y._new) && !y._ok) { if (y.status !== 'unverified') y.proposedStatus = y.status; y.status = 'unverified'; } delete y._ok; return y; });
+    let newStudent = null, newStaff = null;
+    if (mode !== 'update') {
+      if (cls === 'program') { d.studentId = null; d.staffId = null; if (d.storyType === 'staff') delete d.storyType; d.mentioned = d.alias || ''; d.alias = ''; }
+      else if (cls === 'staff') {
+        d.storyType = 'staff'; d.studentId = null;
+        if (chosen) d.staffId = chosen.id; else { newStaff = {id: ids.current.sf, firstName: d.alias, nameKey: norm(d.alias), note: '', createdAt: nowISO(), createdBy: me.id || null}; d.staffId = newStaff.id; }
+      } else {
+        delete d.storyType; d.staffId = null;
+        const ov = d.overview || {};
+        if (chosen) { d.studentId = chosen.id; if (!ov.gender && chosen.gender) ov.gender = chosen.gender; if (!d.community && chosen.school) d.community = chosen.school; if (!ov.demographics && chosen.demographics) ov.demographics = chosen.demographics; d.overview = ov; }
+        else { newStudent = {id: ids.current.st, firstName: d.alias, nameKey: norm(d.alias), note: '', createdAt: nowISO(), createdBy: me.id || null, gender: ov.gender || '', school: d.community || '', demographics: ov.demographics || ''}; d.studentId = newStudent.id; }
+      }
+    }
+    if (followupId) d.followUps = (d.followUps || []).map(f => f.id === followupId ? Object.assign({}, f, {status: 'done', answer: analysis.entrySummary || '', entryId: entry ? entry.id : null}) : f);
+    const fin = finalizeStory(d, me);
+    const s = fin.story;
+    s.entryCount = base ? (base.entryCount || 1) + 1 + (extra.length ? 1 : 0) : 1 + (extra.length ? 1 : 0);
+    const followEntry = extra.length ? {id: ids.current.fe, storyId: s.id, recordedAt: extra[0].at, prompt: 'Suggested improvements', transcript: extra.map(x => 'Q: ' + x.q + '\nA: ' + x.a).join('\n\n'), turns: extra.map(x => ({q: x.q, a: x.a, kind: 'followup', status: 'answered', at: x.at})), audio: [], transcriptEdited: null, summary: '', takeaways: [], source: 'followup', analyzed: true, createdBy: me.id || null} : null;
+    const ok = await safeWrite(async () => {
+      if (newStudent) { const sd = Object.assign({}, newStudent); delete sd.id; await db.collection('students').doc(newStudent.id).set(sd); }
+      if (newStaff) { const sd = Object.assign({}, newStaff); delete sd.id; await db.collection('staff').doc(newStaff.id).set(sd); }
+      if (entry) { const ed = Object.assign({}, entry, {storyId: s.id, summary: analysis.entrySummary || '', takeaways: analysis.takeaways || [], analyzed: true}); delete ed.id; await db.collection('entries').doc(entry.id).set(ed); }
+      if (followEntry) { const fe = Object.assign({}, followEntry); delete fe.id; await db.collection('entries').doc(followEntry.id).set(fe); }
+      const data = Object.assign({}, s); delete data.id; delete data.mentioned;
+      await db.collection('stories').doc(s.id).set(data);
+      for (const l of fin.newLinks) {
+        const other = stories.find(x => x.id === l.storyId); if (!other) continue;
+        const ol = clone(other.links || []);
+        if (!ol.some(x => x.storyId === s.id && x.type === l.type)) { ol.push({storyId: s.id, type: l.type, reason: l.reason, confirmed: true}); await db.collection('stories').doc(other.id).update({links: ol}); }
+      }
+    });
+    setSaving(false);
+    if (!ok) { setErr('The story wasn’t saved. Your review is kept here; check your connection and try again.'); return; }
+    saved.current = true;
+    if (cid) ivDel(cid);
+    const out = {
+      storyId: s.id, title: s.title, mode, cls,
+      confirmed: (s.evidence || []).filter(e => e.status !== 'future' && e.status !== 'unverified' && (mode !== 'update' || (draft.evidence.find(x => x.id === e.id) || {})._new)).length,
+      unconfirmed: (s.evidence || []).filter(e => e.status === 'unverified' && (mode !== 'update' || (draft.evidence.find(x => x.id === e.id) || {})._new)).length,
+      participant: mode === 'update' ? {action: 'updated', name: s.alias} : newStudent || newStaff ? {action: 'created', name: s.alias, staff: !!newStaff} : chosen ? {action: 'added', name: chosen.firstName, staff: cls === 'staff'} : null,
+      openQs: (s.followUps || []).filter(f => f.status === 'open').length, missing: (s.missingMetrics || []).length,
+      reportable: reportable(s) && !s.demo, programYear: programYearOf((s.eventDate && s.eventDate.iso && s.eventDate.iso.length >= 7 ? s.eventDate.iso + (s.eventDate.iso.length === 7 ? '-15' : '') : '') || s.createdAt),
+      ext: externalState(s).ok,
+    };
+    nav('captured', out);
+  }
+
+  const evRow = ({e, i}) => { const isEd = edit === e.id; const nc = NEEDS_CONFIRM(e); const at = e.source && e.source.found ? CL.timeOf(e.source.excerpt, segments) : null;
+    return html`<li key=${e.id} className=${'rv-out' + (e._ok ? ' ok' : nc ? ' nc' : '')} id=${'rv-out-' + i}>
+      <div className="rv-out-top"><select className="rv-domain" aria-label=${'Outcome area: ' + e.statement} value=${e.domain || 'other'} onChange=${ev => { const v = ev.target.value; upd(n => { n.evidence[i].domain = v; }); }}>${DOMAINS.filter(d => cls === 'staff' ? d.group === 'staff' || d.id === 'other' : d.group !== 'staff').map(d => html`<option key=${d.id} value=${d.id}>${d.label}</option>`)}</select>
+        ${e._ok ? html`<${Pill} tone="good">Confirmed<//>` : nc ? html`<${Pill} tone="warn">Needs confirmation<//>` : html`<${Pill} tone="neutral">Proposed<//>`}</div>
+      ${isEd ? html`<textarea className="textarea" rows="3" aria-label="Outcome" value=${e.statement} onChange=${ev => { const v = ev.target.value; upd(n => { n.evidence[i].statement = v; }); }}></textarea>
+        <div className="row"><${Field} label="Before"><input className="input" value=${e.before || ''} onChange=${ev => { const v = ev.target.value; upd(n => { n.evidence[i].before = v; }); }} /><//><${Field} label="After"><input className="input" value=${e.after || ''} onChange=${ev => { const v = ev.target.value; upd(n => { n.evidence[i].after = v; }); }} /><//></div>`
+        : html`<p className="rv-out-text">${e.statement}</p>${hasComparison(e) ? html`<p className="small muted tnum">${e.before} → ${e.after}${e.timeframe ? ' (' + e.timeframe + ')' : ''}</p>` : e.value != null ? html`<p className="small muted tnum">${e.value}${e.unit ? ' ' + e.unit : ''}</p>` : null}`}
+      ${e.source && e.source.excerpt ? html`<blockquote className=${'rv-quote' + (e.source.found ? '' : ' nf')}>“${e.source.excerpt}”${at != null ? html` <span className="ck-at">at ${CL.clock(at)}</span>` : null}${e.source.found ? null : html` <span className="small warn-note">not found word for word in the transcript</span>`}</blockquote>` : html`<p className="small warn-note">No supporting passage was found in the transcript.</p>`}
+      <div className="rv-out-foot">
+        <label className="rv-src"><span className="small muted">How do you know?</span><select className="select select-sm" aria-label=${'Evidence type: ' + e.statement} value=${evidenceClass(e)} onChange=${ev => { const v = ev.target.value; upd(n => { Object.assign(n.evidence[i], classPatch(n.evidence[i], v)); }); }}>${SOURCE_CHOICES.map(c => html`<option key=${c.id} value=${c.id}>${c.label}</option>`)}</select></label>
+        <span className="row-btns">${!e._ok ? html`<button type="button" className="btn btn-primary btn-sm rv-confirm" onClick=${() => confirmEv(i)}><${Icon} name="check" size=${15} /> Confirm</button>` : null}
+          <button type="button" className="btn btn-ghost btn-sm" onClick=${() => setEdit(isEd ? '' : e.id)}>${isEd ? 'Done' : 'Edit'}</button>
+          <button type="button" className="icon-btn" aria-label=${'Remove outcome: ' + e.statement} onClick=${() => upd(n => { n.evidence.splice(i, 1); })}><${Icon} name="trash" size=${16} /></button></span>
+      </div></li>`; };
+  const sec = (id, title, sub, open, body, badge) => html`<details className="rv-sec" id=${id} open=${open}><summary><span className="rv-sec-t"><span>${title}</span>${sub ? html`<small>${sub}</small>` : null}</span>${badge || null}<${Icon} name="chev" size=${18} /></summary><div className="rv-sec-b">${body}</div></details>`;
+  const on = v => v ? html`<span className="rv-tag file">On file</span>` : null;
+  const extState = externalState(draft);
+  const allQs = questions.length;
+  return html`<div className="view cap rv">
+    <header className="cap-hero cap-hero-sm">
+      <${MK.Blob} v=${0} color="turquoise" className="cap-art-blob" /><${MK.Loop} v=${1} color="aubergine" width=${5} className="cap-art-loop" />
+      <p className="cap-crumb">Impact Journal / ${mode === 'update' ? 'Story update' : 'Capture a Story'} / Review</p>
+      <h1 className="cap-h1">Let’s bring it together.</h1>
+      <p className="cap-lede">${outcomes.length} outcome${outcomes.length === 1 ? '' : 's'} identified${uncertain.length ? ', ' + uncertain.length + ' to confirm' : ''}${attention ? '. ' + (blocking.length ? blocking.length + ' thing' + (blocking.length === 1 ? '' : 's') + ' to settle before saving.' : 'Nothing blocks saving.') : '. Nothing needs your attention.'}</p>
+    </header>
+    ${busy === 'reanalyze' ? html`<p className="notice small mt-busy" role="status"><span className="mt-spin" aria-hidden="true"></span> Reading the transcript again as a ${cls === 'staff' ? 'staff' : 'student'} story…</p>` : null}
+    ${err ? html`<p className="error" role="alert">${err}</p>` : null}
+    ${changes.length ? html`<details className="rv-diff small" id="rv-diff"><summary>${changes.length} checklist item${changes.length === 1 ? '' : 's'} changed after the full analysis</summary><ul>${changes.map(c => html`<li key=${c.id}><strong>${c.label}:</strong> ${CL.STATES[c.from].label} → ${CL.STATES[c.to].label}</li>`)}</ul><p className="muted">The live checklist read the transcript as it grew; the full analysis read all of it. The review below follows the full analysis.</p></details>` : null}
+
+    ${sec('rv-a', 'Story summary', 'Title, narrative and key observations', true, html`
+      <${Field} label="Title"><input id="rv-title" className="input" value=${draft.title} onChange=${e => { const v = e.target.value; upd(n => { n.title = v; }); }} /><//>
+      <${Field} label="Story" hint="Edit freely. The original transcript is kept separately and never changes."><textarea id="rv-story" className="textarea" rows="9" value=${draft.story || ''} onChange=${e => { const v = e.target.value; setNarrEdited(true); upd(n => { n.story = v; }); }}></textarea><//>
+      <div className="row"><${Field} label="ABG program"><input id="rv-program" className="input" list="rv-programs" value=${draft.program || ''} onChange=${e => { const v = e.target.value; upd(n => { n.program = v; }); }} /><//>
+        <${Field} label="When it happened"><input id="rv-when" className="input" placeholder="Not stated" value=${(draft.eventDate || {}).text || ''} onChange=${e => { const v = e.target.value; upd(n => { n.eventDate = Object.assign({}, n.eventDate, {text: v}); }); }} /><//></div>
+      <datalist id="rv-programs">${uniq((settings.programs || []).concat(stories.filter(x => !x.demo).map(x => x.program))).map(p => html`<option key=${p} value=${p}></option>`)}</datalist>
+      <p className="small muted">Recorded ${fmtDate((entry && entry.recordedAt) || nowISO())} by ${me.name || me.email || 'you'}. ${(draft.eventDate || {}).text ? '' : 'The date of the experience wasn’t stated; the recording date is used for the program year until you add it.'}</p>
+      ${(draft.takeaways || []).length ? html`<div className="rv-obs"><p className="field-label">Key observations</p><ul>${draft.takeaways.map((t, k) => html`<li key=${k}>${t}</li>`)}</ul></div>` : null}
+      <details className="rv-orig"><summary>Original transcript (kept exactly as recorded)</summary><p className="transcript small">${transcript}</p></details>
+      ${(draft.materials || []).length ? html`<div className="rv-obs"><p className="field-label">Supporting materials</p><ul>${draft.materials.map(m => html`<li key=${m.id}>${labelOf(MATERIAL_TYPES, m.type)}: ${m.description}</li>`)}</ul></div>` : null}
+    `)}
+
+    ${sec('rv-b', 'Participant information', mode === 'update' ? 'On file' : cls === 'program' ? 'Program-level story' : 'Who the story is about', mode !== 'update' && (blocking.length > 0 || !!dupOf), html`
+      ${mode !== 'update' ? html`<div className="field"><span className="field-label">This story is about</span><div className="seg seg-wrap" role="group" aria-label="Participant classification">${[['student', 'A student'], ['staff', 'A staff member or teaching artist'], ['program', 'A program, mural or event']].map(([v, l]) => html`<button type="button" key=${v} id=${'rv-cls-' + v} className="seg-btn" aria-pressed=${cls === v} disabled=${!!busy} onClick=${() => setClass(v)}>${l}</button>`)}</div></div>` : null}
+      ${person ? html`<div className="row">
+        <${Field} label=${person === 'staff' ? 'Staff member’s first name' : 'First name or identifier'} hint="First name only, never a last name."><input id="rv-alias" className="input" disabled=${mode === 'update'} value=${draft.alias || ''} onChange=${e => { const v = e.target.value; setPick(''); upd(n => { n.alias = v; }); }} /><//>
+        <${Field} label="School or community">${on(onFile.school && !draft.community)}<input id="rv-community" className="input" placeholder=${onFile.school || 'Not stated'} value=${draft.community || ''} onChange=${e => { const v = e.target.value; upd(n => { n.community = v; }); }} /><//>
+      </div>` : html`<${Field} label="School or community"><input id="rv-community" className="input" placeholder="Not stated" value=${draft.community || ''} onChange=${e => { const v = e.target.value; upd(n => { n.community = v; }); }} /><//>`}
+      ${person === 'student' ? html`<div className="row">
+        <${Field} label="Grade or age"><input className="input" id="rv-age" placeholder="Not stated" value=${(draft.overview || {}).ageOrGrade || ''} onChange=${e => { const v = e.target.value; upd(n => { n.overview = Object.assign({}, n.overview, {ageOrGrade: v}); }); }} /><//>
+        <div className="field"><span className="field-label">Gender ${on(onFile.gender && !(draft.overview || {}).gender)}</span><div className="seg" role="group" aria-label="Gender">${GENDERS.map(g => html`<button type="button" key=${g.id} className="seg-btn" aria-pressed=${((draft.overview || {}).gender || onFile.gender) === g.id} onClick=${() => upd(n => { n.overview = Object.assign({}, n.overview, {gender: (n.overview || {}).gender === g.id ? '' : g.id}); })}>${g.label}</button>`)}</div><p className="small muted">Only if it was stated or is on file. Never assumed.</p></div>
+      </div>` : null}
+      <p className="small muted">Program year: ${(() => { const y = programYearOf(((draft.eventDate || {}).iso && (draft.eventDate || {}).iso.length >= 7 ? draft.eventDate.iso + (draft.eventDate.iso.length === 7 ? '-15' : '') : '') || (entry && entry.recordedAt) || nowISO()); return y ? y + '–' + String(y + 1).slice(2) : 'not known'; })()}${(draft.eventDate || {}).iso ? '' : ' (from the recording date)'}.</p>
+      ${mode === 'update' && base ? html`<p className="small"><${Icon} name="check" size=${14} /> Added to <strong>${base.title}</strong>${base.alias ? ' (' + base.alias + ')' : ''}. Earlier stories, evidence and the participant record are kept, and the participant is counted once.</p>` : null}
+      ${person && mode !== 'update' && matches.length ? html`<div className="rv-match" id="rv-match"><p className="field-label">Possible existing ${person === 'staff' ? 'staff member' : 'participant'}</p><p className="small muted">The journal already has ${matches.length === 1 ? 'someone' : matches.length + ' people'} named ${draft.alias}. Nothing is combined unless you choose it.</p>
+        <div className="pick-list">${matches.map(m => { const ss = storiesFor(m.id); return html`<label key=${m.id} className=${'pick' + (pick === m.id ? ' on' : '')}><input type="radio" name="rv-pick" checked=${pick === m.id} onChange=${() => setPick(m.id)} /><span><strong>Add to ${m.firstName}’s record</strong>${m.note ? ' · ' + m.note : ''}${m.school ? ' · ' + m.school : ''}<br /><span className="small muted">${ss.length} stor${ss.length === 1 ? 'y' : 'ies'}${ss[0] ? ': ' + ss.map(s => s.title).slice(0, 2).join('; ') : ''}</span></span></label>`; })}
+          <label className=${'pick' + (pick === 'new' ? ' on' : '')}><input type="radio" name="rv-pick" id="rv-pick-new" checked=${pick === 'new'} onChange=${() => setPick('new')} /><span><strong>Create a new participant record</strong><br /><span className="small muted">A different person named ${draft.alias}, counted separately.</span></span></label></div>
+        ${chosen ? html`<p className="small muted">They’ll be counted once in Impact Insights, however many stories they have.${chosen.gender || chosen.school ? ' Details on file are reused.' : ''}</p>` : null}</div>` : null}
+      ${dupOf ? html`<p className="small warn-note" id="rv-dup">Similar to “${dupOf.title}”, already in the journal. If it’s the same experience, add anything new to that story instead.</p>` : null}
+      ${person && !matches.length && mode !== 'update' && asStr(draft.alias) ? html`<p className="small muted">No one named ${draft.alias} is in the journal yet, so a new participant record is created.</p>` : null}
+      ${cls === 'program' && asStr(draft.alias) ? html`<p className="small muted">The story mentions ${draft.alias}. As a program-level story it isn’t tied to a participant record.</p>` : null}
+      ${person === 'staff' ? html`<${MetricsCardEdit} metrics=${draft.staffCard} fields=${STAFF_FIELDS} only=${STAFF_FIELDS.filter(f => (draft.staffCard || {})[f.id] && asStr(draft.staffCard[f.id].value)).map(f => f.id)} onChange=${m => upd(n => { n.staffCard = m; })} />` : null}
+    `, blocking.length ? html`<span className="rv-badge bad">${blocking.length} to settle</span>` : null)}
+
+    ${sec('rv-c', 'Impact metrics', 'Outcomes identified, with their evidence', toConfirm.length > 0, html`
+      ${outcomes.length ? html`<div className="rv-c-head"><p className="small muted">Confirm what the transcript supports, edit or remove the rest. Outcomes left unconfirmed are saved as unconfirmed and don’t count as staff-confirmed.</p>${toConfirm.filter(x => !NEEDS_CONFIRM(x.e)).length > 1 ? html`<button type="button" className="btn btn-ghost btn-sm" id="rv-confirm-all" onClick=${confirmAll}>Confirm all proposed</button>` : null}</div>
+        <ul className="rv-outs">${outcomes.map(evRow)}</ul>` : html`<p className="empty-note">No outcomes were identified${mode === 'update' ? ' in this update' : ''}. That’s fine for a story without a clear change yet.</p>`}
+      ${planned.length ? html`<h3 className="rv-h3">Planned or hoped for</h3><p className="small muted">Kept apart from outcomes; saved as follow-up reminders.</p><ul className="rv-plain">${planned.map(({e}) => html`<li key=${e.id}>${e.statement}</li>`)}</ul>` : null}
+      ${person === 'student' && Object.keys(draft.metrics || {}).some(k => asStr((draft.metrics[k] || {}).value)) ? html`<h3 className="rv-h3">Student metrics card</h3><${MetricsCardEdit} metrics=${draft.metrics} fields=${METRIC_FIELDS} only=${METRIC_FIELDS.filter(f => (draft.metrics || {})[f.id] && asStr(draft.metrics[f.id].value)).map(f => f.id)} onChange=${m => upd(n => { n.metrics = m; })} />` : null}
+    `, toConfirm.length ? html`<span className="rv-badge warn">${toConfirm.length} to confirm</span>` : outcomes.length ? html`<span className="rv-badge good">All confirmed</span>` : null)}
+
+    ${sec('rv-d', 'Suggested improvements', allQs || (draft.missingMetrics || []).length ? 'Optional, unless marked' : 'Nothing important is missing', integrity.length > 0 || consent.length > 0 || uncertain.length > 0, html`
+      ${integrity.length ? html`<div className="rv-att"><p className="rv-att-h">Needed for an accurate record</p><ul>${integrity.map(x => html`<li key=${x.id}><button type="button" className="link-btn" onClick=${() => { const el = document.getElementById(x.go); if (el) { el.open = true; el.scrollIntoView({block: 'start', behavior: 'smooth'}); } }}>${x.text}</button></li>`)}</ul></div>` : null}
+      ${consent.length ? html`<div className="rv-att"><p className="rv-att-h">Consent and permissions</p><ul>${consent.map(x => html`<li key=${x.id}>${x.text}</li>`)}</ul></div>` : null}
+      ${uncertain.length ? html`<div className="rv-att"><p className="rv-att-h">Check the AI’s reading</p><ul>${uncertain.map(x => html`<li key=${x.e.id}><button type="button" className="link-btn" onClick=${() => { const el = document.getElementById('rv-out-' + x.i); if (el) el.scrollIntoView({block: 'center', behavior: 'smooth'}); }}>${x.e.statement}</button></li>`)}</ul></div>` : null}
+      ${allQs ? html`<div className="rv-qs"><p className="rv-att-h">Optional questions that would strengthen the story</p>${questions.map(({f}) => html`<div className="rv-q" key=${f.id}><p>${f.question}</p>
+        <${DictationBox} id=${'rv-ans-' + f.id} compact=${true} value=${ans[f.id] || ''} onChange=${v => setAns(x => Object.assign({}, x, {[f.id]: v}))} label=${f.question} placeholder="Record or type an answer, or leave it for later." />
+        <div className="row-btns"><button type="button" className="btn btn-primary btn-sm rv-ans-go" disabled=${!asStr(ans[f.id]) || !!busy || !caps.sample} onClick=${() => answer(f)}>${busy === 'answer:' + f.id ? 'Adding…' : 'Add to the story'}</button><button type="button" className="btn btn-quiet btn-sm rv-dismiss" onClick=${() => dismissQ(f)}>Not relevant</button></div></div>`)}
+        <p className="small muted">Unanswered questions stay on the story as follow-ups you can come back to.</p></div>` : null}
+      ${(draft.missingMetrics || []).length ? html`<div className="rv-att"><p className="rv-att-h">Could be added later</p><ul className="small">${draft.missingMetrics.filter(m => mode !== 'update' || m._new).slice(0, 6).map(m => html`<li key=${m.id}>${m.metric}</li>`)}</ul></div>` : null}
+      ${!integrity.length && !consent.length && !uncertain.length && !allQs && !(draft.missingMetrics || []).length ? html`<p className="small muted">The story covers what it needs. No follow-up questions.</p>` : null}
+    `, attention ? html`<span className="rv-badge">${integrity.length + consent.length + uncertain.length + allQs}</span>` : null)}
+
+    ${sec('rv-e', 'Consent and permissions', extState.ok ? 'Approved for outside use' : 'Internal until approved', consent.length > 0, html`
+      <ul className="rv-perm">
+        <li className="yes"><${Icon} name="check" size=${16} /> Stored internally in the Impact Journal</li>
+        <li className=${reportable(draft) ? 'yes' : 'no'}><${Icon} name=${reportable(draft) ? 'check' : 'close'} size=${16} /> ${reportable(draft) ? 'Included in Impact Insights, with the journal’s counting rules (confirmed and unconfirmed outcomes shown separately)' : 'Not counted in reporting'}</li>
+        <li className=${extState.ok ? 'yes' : 'no'}><${Icon} name=${extState.ok ? 'check' : 'lock'} size=${16} /> ${extState.ok ? 'Can be used in outside materials' : 'Outside materials: not yet. ' + extState.reasons.slice(0, 2).join(' ')}</li>
+        <li className=${extState.ok && privacy.permission === 'yes' && privacy.redact !== 'yes' ? 'yes' : 'no'}><${Icon} name=${privacy.permission === 'yes' ? 'check' : 'lock'} size=${16} /> ${privacy.permission === 'yes' ? 'The first name may appear (publication permission documented)' : 'Without the name: anonymous unless permission is documented'}</li>
+        <li className="info"><${Icon} name="image" size=${16} /> Photos follow each photo’s own consent in the Brand Library</li>
+      </ul>
+      <${PrivacyPanel} value=${draft} onChange=${patch => upd(n => { Object.assign(n, patch); })} />
+    `)}
+
+    <div className="savebar cap-bar"><div className="inner">
+      <button className="btn btn-quiet" id="rv-later" disabled=${saving} onClick=${() => { showToast('Saved on this device. Resume it from Capture a Story.'); nav('home'); }}>Finish later</button>
+      <button className="btn btn-ghost" disabled=${saving} onClick=${() => nav('interview', {resume: cid})}>Back to transcript</button>
+      <button className="btn btn-primary" id="rv-save" onClick=${save} disabled=${saving || !!busy}>${saving ? 'Saving…' : 'Confirm & save story'} <${Icon} name="arrow" size=${18} /></button>
+    </div></div>
+  </div>`;
+}
+
+/* ---------- after saving: "Story captured." ---------- */
+function CapturedView({params}){
+  const {nav, storyById, openSheet} = useApp();
+  const p = params || {};
+  const story = storyById(p.storyId);
+  const pyLabel = p.programYear ? p.programYear + '–' + String(p.programYear + 1).slice(2) : '';
+  const rows = [
+    {n: p.confirmed || 0, t: 'outcome' + (p.confirmed === 1 ? '' : 's') + ' confirmed'},
+    p.unconfirmed ? {n: p.unconfirmed, t: 'saved as unconfirmed, to check later'} : null,
+    p.participant ? {n: '✓', t: p.participant.action === 'created' ? 'New participant record for ' + p.participant.name : p.participant.action === 'added' ? 'Added to ' + p.participant.name + '’s record' : (p.participant.name || 'Participant') + '’s story updated'} : null,
+  ].filter(Boolean);
+  return html`<div className="view cap done">
+    <section className="cap-done" aria-live="polite">
+      <${MK.Blob} v=${1} color="paper" className="cap-done-blob" /><${MK.Burst} color="aubergine" className="cap-done-burst" />
+      <p className="cap-crumb">Impact Journal</p>
+      <h1 className="cap-h1" id="cap-done-h"><${Icon} name="check" size=${40} /> Story captured.</h1>
+      <p className="cap-lede">“${p.title || (story && story.title) || 'Your story'}” is saved in the Impact Journal.</p>
+    </section>
+    <ul className="cap-results">${rows.map((r, i) => html`<li key=${i}><b className="tnum">${r.n}</b><span>${r.t}</span></li>`)}</ul>
+    <ul className="cap-facts small">
+      <li>${p.reportable ? 'Counted in Impact Insights' + (pyLabel ? ' for the ' + pyLabel + ' program year' : '') + ', with the existing counting rules.' : 'Not counted in reporting (test or demo story).'}</li>
+      ${p.openQs || p.missing || p.unconfirmed ? html`<li>Still to review: ${[p.unconfirmed ? p.unconfirmed + ' unconfirmed outcome' + (p.unconfirmed === 1 ? '' : 's') : '', p.openQs ? p.openQs + ' open question' + (p.openQs === 1 ? '' : 's') : '', p.missing ? p.missing + ' detail' + (p.missing === 1 ? '' : 's') + ' that could be added' : ''].filter(Boolean).join(', ')}. They’re on the story’s Follow-ups tab and in Needs Attention.</li>` : html`<li>Nothing left to review.</li>`}
+      <li>${p.ext ? 'Approved for outside materials.' : 'Internal until the story is approved for outside use (Privacy & Approval on the story page).'}</li>
+    </ul>
+    <h2 className="cap-sub-h">What’s next?</h2>
+    <div className="cap-next">
+      <button type="button" className="cap-next-btn" id="cap-next-another" onClick=${() => nav('interview', {fresh: Date.now()})}><${Icon} name="mic" size=${20} /><span>Capture another story</span><${Icon} name="arrow" size=${18} /></button>
+      <button type="button" className="cap-next-btn" id="cap-next-view" onClick=${() => nav('story', {id: p.storyId})}><${Icon} name="openbook" size=${20} /><span>View saved story</span><${Icon} name="arrow" size=${18} /></button>
+      <button type="button" className="cap-next-btn" id="cap-next-insights" onClick=${() => nav('insights')}><${Icon} name="bars" size=${20} /><span>Explore Impact Insights</span><${Icon} name="arrow" size=${18} /></button>
+      <button type="button" className="cap-next-btn" id="cap-next-material" onClick=${() => story ? openSheet(close => html`<${CreateMaterialSheet} story=${story} close=${close} />`) : nav('materials', {tab: 'studio'})}><${Icon} name="palette" size=${20} /><span>Create material</span><${Icon} name="arrow" size=${18} /></button>
+    </div>
+  </div>`;
+}
+/* Create Material from a story: the four existing material types, only when the story may be used outside ABG */
+function CreateMaterialSheet({story, close, onPrivacy}){
+  const {nav, readOnly} = useApp();
+  /* the Material Builder's own eligibility rule (materials/content.js storyUse), per channel: slides are a
+     presentation, the other three are printed or PDF materials */
+  const useFor = c => storyUse(MAT_HELPERS, story, c.format === 'slide' ? 'presentation' : 'print');
+  const uses = CREATIVE_CATS.map(c => ({c, u: useFor(c)}));
+  const any = uses.filter(x => x.u.allowed);
+  const blocks = uniq(uses.flatMap(x => x.u.blocks));
+  const fixUses = !any.length && uses.every(x => x.u.fixable);
+  const go = cat => { close(); nav('materials', {tab: 'studio', category: cat, k: 'story-' + Date.now(), brief: {storyIds: [story.id], instructions: 'Feature the story “' + story.title + '”.', focus: {programs: story.program ? [story.program] : [], keywords: [], projects: []}}}); };
+  const toPrivacy = () => { close(); if (fixUses) nav('content-bank', {tab: 'stories'}); else if (onPrivacy) onPrivacy(); else nav('story', {id: story.id, tab: 'privacy'}); };
+  const w = any.length ? any[0].u.warnings : [];
+  return html`<div className="view" style=${{gap: '14px'}} id="cm-sheet">
+    <${SheetHead} title="Create material" close=${close} />
+    <p className="small muted">“${story.title}”</p>
+    ${any.length ? html`<p className="small">The Material Builder opens with this story attached: its approved narrative, outcomes that may be shared and approved quotes, plus Impact Insights figures. Choose a type, or describe what you need there.</p>
+      ${w.length ? html`<ul className="small muted">${w.map((x, i) => html`<li key=${i}>${x}</li>`)}</ul>` : null}
+      <div className="cm-grid">${uses.map(({c, u}) => html`<button key=${c.id} type="button" id=${'cm-' + c.id} className="cm-cat" disabled=${readOnly || !u.allowed} title=${u.allowed ? '' : u.blocks.join(' ')} onClick=${() => go(c.id)}><strong>${c.label}</strong>${u.allowed ? null : html`<br /><small className="muted">${u.blocks[0]}</small>`}</button>`)}</div>`
+      : html`<div className="notice small"><p><strong>This story can’t go into outside materials yet.</strong></p><ul>${blocks.map((r, i) => html`<li key=${i}>${r}</li>`)}</ul></div>
+        <button type="button" className="btn btn-primary btn-sm" id="cm-privacy" onClick=${toPrivacy}>${fixUses ? 'Record permitted uses (Content Bank)' : 'Review privacy & approval'}</button>
+        <p className="small muted">You can still make a material from approved stories and Impact Insights; it just won’t include this one.</p>`}
+  </div>`;
+}
+
+
 /* ================= student interview ================= */
 function turnsToText(turns){ return turns.map(t => 'Q: ' + t.q + '\nA: ' + (t.status === 'skipped' ? '(skipped)' : t.a)).join('\n\n'); }
 function InterviewView({params}){
@@ -3538,7 +4243,7 @@ function InterviewView({params}){
   const mode = storyId ? 'update' : 'new';
   /* a brand-new story is its own session (see ivDrafts); story updates and student-list interviews keep their own key */
   const plainNew = mode === 'new' && !params.backlogId && !params.followupId;
-  const [drafts, setDrafts] = useState(() => plainNew ? ivDrafts() : []);
+  const [drafts, setDrafts] = useState(() => plainNew ? ivInterviewDrafts() : []);
   const resumeDraft = plainNew && params.resume ? drafts.find(d => d.id === params.resume) || null : null;
   const [choosing, setChoosing] = useState(() => plainNew && !params.resume && !params.fresh && !params.kind && drafts.length > 0);
   const [sid] = useState(() => resumeDraft ? resumeDraft.id : uid('iv'));
@@ -3757,7 +4462,7 @@ function InterviewView({params}){
 
   /* unfinished interviews on this device: resume one, or start a new story (never reopened automatically) */
   if (choosing) {
-    const del = d => openSheet(close => html`<${ConfirmSheet} close=${close} title="Delete this draft?" body=${'The unfinished interview' + (asStr((d.state || {}).first) ? ' with ' + d.state.first : '') + ' will be deleted from this device. Saved stories are not affected.'} confirmLabel="Delete draft" onConfirm=${() => { ivDel(d.id); const l = ivDrafts(); setDrafts(l); if (!l.length) setChoosing(false); }} />`);
+    const del = d => openSheet(close => html`<${ConfirmSheet} close=${close} title="Delete this draft?" body=${'The unfinished interview' + (asStr((d.state || {}).first) ? ' with ' + d.state.first : '') + ' will be deleted from this device. Saved stories are not affected.'} confirmLabel="Delete draft" onConfirm=${() => { ivDel(d.id); const l = ivInterviewDrafts(); setDrafts(l); if (!l.length) setChoosing(false); }} />`);
     return html`<div className="view interview">
       <${FocusHeader} title="Capture a Story" sub="You have unfinished interviews on this device" onBack=${back} />
       <section className="card draft-card">
@@ -5040,6 +5745,7 @@ function StoryView({id, tab: tab0}){
       ${!readOnly ? html`<div className="st-actions">
         <button className="btn btn-primary" id="st-add-update" onClick=${() => nav(updateTarget, {storyId: id})}><${Icon} name="plus" size=${18} /> Add Story Update</button>
         <button className="btn btn-ghost" id="st-edit" onClick=${editStory}><${Icon} name="edit" size=${17} /> Edit</button>
+        ${!isTest(story) ? html`<button className="btn btn-ghost" id="st-create-material" onClick=${() => openSheet(close => html`<${CreateMaterialSheet} story=${story} close=${close} onPrivacy=${() => setTab('privacy')} />`)}><${Icon} name="palette" size=${17} /> Create material</button>` : null}
         <div className="cr-menu" ref=${moreRef}><button className="btn btn-ghost" id="st-more" aria-expanded=${more} onClick=${() => setMore(m => !m)}><${Icon} name="dots" size=${18} /> More</button>
           ${more ? html`<div className="cr-menu-pop st-menu" role="menu">
             <button role="menuitem" onClick=${() => { setMore(false); adapt(); }}><${Icon} name="spark" size=${16} /> Adapt for audience</button>
@@ -6852,7 +7558,10 @@ function SheetHost({sheet, close}){
 /* Impact Materials (src/materials): built with the journal's own components, and the journal's own consent rules */
 const MAT_HELPERS = {isTest, isCommunity, reportable, externalName, externalEvidence, needsSensitiveCare, scrubName, needsRedaction,
   observerLabel: e => (e.observer ? labelOf(OBSERVERS, e.observer) : ''), whenText: s => fmtEventDate(s.eventDate), sourceLabel: s => sourceLabel(s),
-  journalCounts: list => { const r = (list || []).filter(reportable).filter(x => !x.demo); return {stories: r.length, students: studentProfiles(r).length, outcomes: r.reduce((t, x) => t + outcomeCount(x), 0)}; },
+  journalCounts: list => { const r = (list || []).filter(reportable).filter(x => !x.demo); return {stories: r.length, students: studentProfiles(r).length, outcomes: r.reduce((t, x) => t + outcomeCount(x), 0), confirmedOutcomes: r.reduce((t, x) => t + (x.evidence || []).filter(e => e.status !== 'future' && evidenceClass(e) !== 'unconfirmed').length, 0)}; },
+  /* students with documented outcomes per Impact Insights outcome area (insightIndex, one count per student),
+     leaving out outcomes that are only unconfirmed or inferred: the figure the Material Builder may cite */
+  outcomeCounts: list => { const r = (list || []).filter(reportable).filter(x => !x.demo); const ix = insightIndex(r); return ACTIVE_OUTCOMES.map(o => ({id: o.id, label: o.label, of: ix.N, n: ix.students.filter(st => { const c = st.cats[o.id]; return c && (c.pos.some(x => evidenceClass(x.e) !== 'unconfirmed') || c.card.length > 0); }).length})).filter(x => x.n > 0); },
   staffCounts: list => { const r = (list || []).filter(reportable).filter(x => !x.demo); const sp = staffProfiles(r); return {people: sp.length, formerStudents: sp.filter(x => x.info.formerStudent === 'yes').length}; },
   audienceEmphasis: tag => ((byId(AUDIENCES, tag) || {}).emphasis || ''), aiErrorMessage, interviewDrafts: () => ivDrafts().length};
 const BR = createBrandUI({html, useState, useEffect, useMemo, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc});
@@ -7060,7 +7769,7 @@ function App(){
   const shownStaff = useMemo(() => demoHidden ? staffPeople.filter(x => !x.demo) : staffPeople, [staffPeople, demoHidden]);
   const ctx = {caps, updateMe, stories: shownStories, testStories, storyById, students: shownStudents, staffPeople: shownStaff, allStaff: staffPeople, subs, subsState, reloadSubs, allStories, allStudents, backlog, backlogLoaded, storiesLoaded, metrics, settings, route, nav, openSheet, closeSheet, showToast, safeWrite,
     readOnly, role: role || 'user', isAdmin: role === 'admin', mat, brand};
-  const focus = caps.status === 'ready' && (route.name === 'record' || route.name === 'review' || route.name === 'interview');
+  const focus = caps.status === 'ready' && (route.name === 'review' || (route.name === 'interview' && wantsGuided(route.params)) || (route.name === 'record' && (route.params || {}).legacy));
   let content;
   if (caps.status === 'loading') content = html`<div className="boot"><div className="boot-mark"></div><p>Opening ABG Impact Hub…</p></div>`;
   else if (caps.status === 'nodb') content = html`<div className="view"><div className="empty" style=${{marginTop: '24px'}}><${Brand} /><h2>The journal can't open here</h2><p className="muted">Sign in to Claude and open this journal's link again. If you're already signed in, ask the person who shared it to give you Contributor or Editor access.</p></div></div>`;
@@ -7069,8 +7778,10 @@ function App(){
     switch (route.name) {
       case 'library': content = html`<${StoriesView} key=${route.key} tab=${p.tab || 'stories'} />`; break;
       case 'story': content = html`<${StoryView} key=${p.id} id=${p.id} tab=${p.tab} />`; break;
-      case 'record': content = html`<${ComposerView} key=${route.key} params=${p} />`; break;
-      case 'interview': content = html`<${InterviewView} key=${route.key} params=${p} />`; break;
+      case 'record': content = p.legacy ? html`<${ComposerView} key=${route.key} params=${p} />` : html`<${CaptureView} key=${route.key} params=${p} />`; break;
+      case 'interview': content = wantsGuided(p) ? html`<${InterviewView} key=${route.key} params=${p} />` : html`<${CaptureView} key=${route.key} params=${Object.assign({}, p, {context: p.context || (p.kind === 'staff' ? 'staff' : p.kind === 'student' ? 'student' : '')})} />`; break;
+      case 'capture-review': content = html`<${CaptureReview} key=${route.key} params=${p} />`; break;
+      case 'captured': content = html`<${CapturedView} key=${route.key} params=${p} />`; break;
       case 'review': content = html`<${ReviewView} key=${route.key} params=${p} />`; break;
       case 'insights': content = html`<${DashboardView} key=${route.key} tab="overview" />`; break;
       case 'backlog': content = html`<${StoriesView} key=${route.key} tab="list" />`; break;

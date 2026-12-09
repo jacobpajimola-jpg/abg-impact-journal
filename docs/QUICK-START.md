@@ -14,11 +14,12 @@ Only people an administrator has invited can sign in. If you don't get the email
 ## 2. Capture a story
 
 1. On Home, choose **Capture a Story** (on a phone, the **+ Capture** button at the bottom).
-2. Choose who the story is about and follow the suggested questions. Record each answer, or type it.
-3. When you finish, the recording is transcribed and Claude drafts a summary and the outcomes it found.
-4. **Review it.** Correct anything that's wrong, check each outcome and its evidence, then approve the story.
+2. Press **Start recording** and tell the story in your own words (or type it, or upload a recording or transcript). The transcript appears about every 30 seconds while you speak.
+3. The **impact checklist** beside it shows what the story already covers. Not every metric applies to every story; keep speaking naturally. **Need guidance?** shows suggested questions or the step-by-step guided interview.
+4. Press **Review the story.** On one screen, check the story, who it is about (confirm any possible existing participant), each outcome with the words it came from, and consent. Optional questions can be answered, dismissed or left for later.
+5. Press **Confirm & save story.** Outcomes you didn't confirm are saved as unconfirmed and aren't counted as confirmed.
 
-Nothing AI-written is approved automatically. Your answers are saved on the device as you go, so you can close the app and pick up later.
+Nothing AI-written is approved automatically. Your draft is saved on the device as you go, so you can close the app and pick up later.
 
 ## 3. See the impact
 

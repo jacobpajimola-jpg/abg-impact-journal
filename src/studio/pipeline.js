@@ -70,6 +70,10 @@ export async function generate(request, hint, ctx, onStep){
   if (!proposal) proposal = fallbackDoc(r, ctx.guide);
   let doc = buildDoc(r, proposal, ctx.guide);
   doc.meta.composedBy = proposal.ai ? 'claude' : 'rules';
+  /* what the Impact Journal looked like when this material was made, so a reopened material can show that its
+     source stories have changed since, without ever changing the material itself */
+  doc.meta.journal = {at: new Date().toISOString(), period: brief.period && brief.period.label ? brief.period.label : '', stories: (r.stories || []).map(x => ({id: x.storyId, title: x.title, updatedAt: (journal && (journal.stories || []).find(y => y.id === x.storyId) || {}).updatedAt || ''})).filter(x => x.id),
+    stats: (r.stats || []).filter(x => x.journalCount).map(x => ({label: x.label, value: x.value, period: x.period || ''}))};
   step('Composing the layout and measuring every line…');
   const ts = await measurer();
   const fit = await enforcePages(doc, {ts, brand: ctx.brand, sample: ctx.caps && ctx.caps.sample, r, onStep: step});

@@ -13,6 +13,7 @@ import { refinePrompt, checkOps, condensePrompt, longestSections, fromLegacy } f
 import { generate, measurer, settle, allowedForDoc, exportTypesetter, enforcePages } from './pipeline.js';
 import { pageMap, fitPages, requestedCount } from './pages.js';
 import { gather, assetUse } from '../creative/brief.js';
+import { storyUse } from '../materials/content.js';
 import { currentGuide, assetResolver, assetSrc } from '../brand/library.js';
 import { retrieveReferences, activeRefs } from '../creative/references.js';
 
@@ -253,7 +254,16 @@ export function createStudioUI(ui){
           <p className="sd-lede">Tell us what you need. We’ll bring it to life, the ABG way.</p></header>
         ${p.adapt && src ? html`<p className="notice small" id="sd-adapting"><strong>Adapting “${src.title}”.</strong> Choose the new audience; the Studio makes a new draft for them from current knowledge. The original stays as it is.</p>` : null}
         ${p.from && !p.keep && src ? html`<p className="notice small"><strong>Regenerating “${src.title}”</strong> with the latest website, Impact Journal and brand information. The original stays as it is.</p>` : null}
-        ${p.brief && p.brief.storyIds && p.brief.storyIds.length ? html`<p className="notice small" id="cs-story-pick">Features the story you chose from the Story Library. Only its approved content is used.</p>` : null}
+        ${p.brief && p.brief.storyIds && p.brief.storyIds.length ? (() => {
+          /* the story chosen from the Impact Journal, with exactly what may go into the material */
+          const st = (app.stories || []).find(x => x.id === p.brief.storyIds[0]);
+          if (!st) return html`<p className="notice small" id="cs-story-pick">Features the story you chose from the Story Library. Only its approved content is used.</p>`;
+          const u = storyUse(h, st, 'print'); const ev = (h.externalEvidence(st) || []).filter(e => e.status !== 'future'); const all = (st.evidence || []).filter(e => e.status !== 'future');
+          const q = (st.quotes || []).filter(x => x.approved).length; const name = h.externalName(st);
+          return html`<div className=${'sd-story-pick' + (u.allowed ? '' : ' blocked')} id="cs-story-pick"><p className="sd-sp-k">From the Impact Journal</p><p className="sd-sp-t"><strong>${st.title}</strong>${st.program ? html` · <span>${st.program}</span>` : null}</p>
+            ${u.allowed ? html`<ul className="sd-sp-list small"><li>Approved story narrative</li><li>${ev.length} outcome${ev.length === 1 ? '' : 's'} that may be shared${all.length > ev.length ? ' (' + (all.length - ev.length) + ' unconfirmed or sensitive left out)' : ''}</li><li>${q} approved quote${q === 1 ? '' : 's'}</li><li>${name ? 'Named as “' + name + '”' : 'No name: publication permission isn’t documented'}</li></ul>
+              <p className="small muted">Impact figures come from Impact Insights with its own counting rules. Nothing to copy and paste.</p>`
+              : html`<p className="small warn-note">This story can’t go into outside materials yet: ${u.blocks.join('; ')}. The material will be made without it.</p>`}</div>`; })() : null}
         <h2 className="sd-q">What would you like to create?</h2>
         <div className="sd-chips sd-cats" role="group" aria-label="Material type (optional: the Studio works it out from your description)">${CAT_CARDS.map(c => { const on = cat === c.id; const guess = !cat && seen.cat === c.id && asStr(request);
           return html`<button key=${c.id} type="button" className=${'chip sd-cat sd-cat-' + c.tone + (on ? ' on' : '') + (guess ? ' guess' : '')} aria-pressed=${on} onClick=${() => setCat(on ? '' : c.id)}>
@@ -337,9 +347,17 @@ export function createStudioUI(ui){
     useEffect(() => { measurer().then(setTs); }, []);
     useEffect(() => { const el = canvasRef.current; if (!el || !window.ResizeObserver) return; const ro = new ResizeObserver(() => setCw(el.clientWidth)); ro.observe(el); setCw(el.clientWidth); return () => ro.disconnect(); }, [canvasRef.current]);
     /* reflow and check after every change */
-    useEffect(() => { if (!ts || !doc) return; const l = layoutDoc(doc, ts, brand, {auto: false}); const ck = checkDoc(doc, l, {ts, allowed: allowedForDoc(doc), imageErrors: imageErrors(), external: true}); setLaid(l); setChecks(ck);
+    /* Impact Journal stories a material draws on are checked again every time: a story that is no longer approved
+       (or was removed) blocks export until its content is taken out */
+    const journalChecks = d => Object.values(d.sources || {}).filter(x => x.kind === 'journal' && /^story:/.test(x.ref || '')).map(x => {
+      const st = (app.stories || []).find(y => y.id === x.ref.slice(6)); const u = st ? storyUse(h, st, 'print') : null;
+      if (st && u.allowed) return null;
+      const sec = d.sections.find(z => (z.sources || []).includes(x.id));
+      return {level: 'error', code: 'permission', sec: sec ? sec.id : null, text: st ? 'The Impact Journal story “' + st.title + '” can’t be used outside ABG any more (' + (u.blocks[0] || 'not approved') + '). Remove what this material took from it, or re-approve the story, before exporting.' : 'A source story (' + x.label.replace(/^Impact Journal story: /, '') + ') is no longer in the Impact Journal. Remove what this material took from it before exporting.'};
+    }).filter(Boolean);
+    useEffect(() => { if (!ts || !doc) return; const l = layoutDoc(doc, ts, brand, {auto: false}); const ck = checkDoc(doc, l, {ts, allowed: allowedForDoc(doc), imageErrors: imageErrors(), external: true}).concat(journalChecks(doc)); setLaid(l); setChecks(ck);
       /* for quality checks in the browser: what the editor shows (this material only, never stored elsewhere) */
-      window.__abgStudio = {id, doc, pages: l.pages.length, checks: ck, pageOf: pageMap(l), fill: l.fill}; }, [doc, ts, brand, images.size]);
+      window.__abgStudio = {id, doc, pages: l.pages.length, checks: ck, pageOf: pageMap(l), fill: l.fill}; }, [doc, ts, brand, images.size, app.stories]);
     const keyRef = useRef(null); const preEdit = useRef(null); const [menu, setMenu] = useState(false);
     /* opened from the Materials Library with an export already chosen (runs once, when the pages are laid out) */
     const autoRan = useRef(false); const exportRef = useRef(null);
@@ -499,6 +517,7 @@ export function createStudioUI(ui){
     }
     const draftNote = () => { const errs = blocking(checks); return errs.length ? 'This is a draft copy: ' + errs.length + ' error' + (errs.length === 1 ? ' is' : 's are') + ' still unresolved, so it isn’t ready for approval or external use.' : ''; };
     async function exportAs(kind){
+      const pe = journalChecks(doc); if (pe.length) { showToast(pe[0].text); setPanel('details'); setSide(true); return; }
       if (kind === 'canva') {
         const warn = draftNote(); const win = EX.openCanvaTab ? EX.openCanvaTab() : null;
         openSheet(close => html`<${EX.CanvaSheet} close=${close} win=${win} title=${asStr(doc.title) || 'ABG material'} fileName=${slugName()} warn=${warn}
@@ -719,6 +738,9 @@ export function createStudioUI(ui){
           </section>` : null}
           ${panel === 'details' ? html`<section className="sd-panel sd-details">
             <div className="sd-info"><p className="sd-info-cat">${CAT_LABEL[doc.category]}<span> · ${nPages} ${unit}${nPages === 1 ? '' : 's'}</span></p><p className="small">${doc.audience || 'General audience'}</p>${doc.purpose ? html`<p className="small muted">${doc.purpose}</p>` : null}
+              ${doc.meta.journal ? (() => { const J = doc.meta.journal; const changed = (J.stories || []).filter(js => { const st = (app.stories || []).find(y => y.id === js.id); return st && js.updatedAt && (st.updatedAt || '') > js.updatedAt; });
+                return html`<div className="sd-journal small" id="sd-journal"><p><strong>Impact Journal</strong> as of ${fmtDate(J.at)}${J.period ? ' · ' + J.period : ''}: ${(J.stories || []).length} stor${(J.stories || []).length === 1 ? 'y' : 'ies'}${(J.stats || []).length ? ', ' + J.stats.length + ' journal figure' + (J.stats.length === 1 ? '' : 's') : ''}.</p>
+                  ${changed.length ? html`<p className="warn-note">${changed.length === 1 ? 'A source story has' : changed.length + ' source stories have'} changed since: ${changed.map(c => c.title).join(', ')}. This material keeps what it was made from; refine or regenerate it to use the newer information.</p>` : (J.stories || []).length ? html`<p className="muted">The source stories haven’t changed since.</p>` : null}</div>`; })() : null}
               ${doc.meta.composedBy ? html`<p className="small muted">${doc.meta.composedBy === 'claude' ? 'First draft composed by Claude from the sources listed.' : 'First draft assembled from ABG’s own published words.'}${doc.meta.siteUpdatedAt ? ' Website copy read ' + fmtDate(doc.meta.siteUpdatedAt) + '.' : ''}</p>` : null}</div>
             <details className="sd-dsec" id="sd-checks" open=${true}><summary><span>Checks</span>${errs.length ? html`<span className="sd-badge bad">${errs.length} error${errs.length === 1 ? '' : 's'}</span>` : warns.length ? html`<span className="sd-badge warn">${warns.length} to review</span>` : html`<span className="sd-badge good">Passed</span>`}</summary>
               ${!checks.length ? html`<p className="mt-ok small"><${Icon} name="check" size=${16} /> Everything passed: layout, margins, contrast, type size, images, sources and figures.</p>` : html`<ul className="mt-problems small">${errs.concat(warns).map((c, i) => html`<li key=${i} className=${c.level === 'error' ? 'bad' : 'warn'}><button type="button" className="link-btn" onClick=${() => { if (c.sec) { setSel(c.sec); setPanel('design'); } }}>${c.text}</button></li>`)}</ul>`}

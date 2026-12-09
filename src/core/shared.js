@@ -212,7 +212,7 @@ export const ANALYSIS_SHAPE = `{
   "milestones": [{"date": {"text": "when, or null", "iso": "YYYY or YYYY-MM, or null"}, "label": "what happened", "phase": "circumstances | involvement | immediate | short_term | long_term | future", "confirmed": true}],
   "materials": [{"type": "photo | artwork | video | testimonial | record | survey | other", "description": "what exists and where, as Kyle described it"}],
   "recommendedFollowUps": ["up to 5 concrete actions, e.g. Verify attendance information with the school"],
-  "followUpQuestions": ["up to 2 questions still open for Kyle, if any"],
+  "followUpQuestions": ["up to 2 questions still open for Kyle, only when the answer would materially change the record (who the story is about, the evidence for a stated outcome, when it happened); never one the entries or the existing record already answer; usually an empty list when the story is complete"],
   "possibleLinks": [{"storyId": "id from the other-stories list", "type": "link type id", "reason": "short reason"}],
   "containsIdentifying": false,
   "containsSensitive": false
@@ -243,7 +243,7 @@ export const STAFF_ANALYSIS_SHAPE = `{
   "milestones": [{"date": {"text": "when, or null", "iso": "YYYY or YYYY-MM, or null"}, "label": "what happened (e.g. Joined ABG mural program as a student; Hired as a paid mural assistant; Promoted to lead teaching artist)", "phase": "circumstances | involvement | immediate | short_term | long_term | future", "confirmed": true}],
   "materials": [{"type": "photo | artwork | video | testimonial | record | survey | other", "description": "what exists and where, as Kyle described it"}],
   "recommendedFollowUps": ["up to 5 concrete actions, e.g. Confirm the year the paid position began from ABG payroll records"],
-  "followUpQuestions": ["up to 2 questions still open for Kyle, if any"],
+  "followUpQuestions": ["up to 2 questions still open for Kyle, only when the answer would materially change the record (who the story is about, the evidence for a stated outcome, when it happened); never one the entries or the existing record already answer; usually an empty list when the story is complete"],
   "possibleLinks": [{"storyId": "id from the other-stories list", "type": "link type id", "reason": "short reason"}],
   "containsIdentifying": false,
   "containsSensitive": false

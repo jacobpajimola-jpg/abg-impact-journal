@@ -35,6 +35,10 @@ export function periodFrom(text, now){
   const m = t.match(/(?:past|last|previous)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(month|week|year)s?/);
   if (m) { const n = WORDNUM[m[1]] || +m[1]; const from = new Date(d); if (m[2] === 'month') from.setMonth(from.getMonth() - n); else if (m[2] === 'week') from.setDate(from.getDate() - 7 * n); else from.setFullYear(from.getFullYear() - n); return {from: iso(from), to: iso(d), label: 'the past ' + (m[1].length > 2 ? m[1] : n) + ' ' + m[2] + (n > 1 ? 's' : '')}; }
   if (/(?:past|last)\s+(?:quarter)/.test(t)) { const from = new Date(d); from.setMonth(from.getMonth() - 3); return {from: iso(from), to: iso(d), label: 'the past quarter'}; }
+  /* ABG's program year runs July to June (the same rule as Impact Insights) */
+  const pyStart = (dd => dd.getMonth() >= 6 ? dd.getFullYear() : dd.getFullYear() - 1)(d);
+  if (/\b(this|current|the current)\s+(program|school)\s+year\b/.test(t)) return {from: pyStart + '-07-01', to: (pyStart + 1) + '-06-30', label: pyStart + '–' + String(pyStart + 1).slice(2) + ' program year'};
+  if (/\b(last|previous|past)\s+(program|school)\s+year\b/.test(t)) return {from: (pyStart - 1) + '-07-01', to: pyStart + '-06-30', label: (pyStart - 1) + '–' + String(pyStart).slice(2) + ' program year'};
   if (/this year|year to date/.test(t)) return {from: d.getFullYear() + '-01-01', to: iso(d), label: String(d.getFullYear())};
   if (/last year|past year/.test(t)) { const from = new Date(d); from.setFullYear(from.getFullYear() - 1); return {from: iso(from), to: iso(d), label: 'the past year'}; }
   const py = t.match(/(20\d\d)\s*[–-]\s*(\d\d)\s*(?:program|school)?\s*year/); if (py) { const a = +py[1]; return {from: a + '-07-01', to: (a + 1) + '-06-30', label: a + '–' + py[2] + ' program year'}; }
@@ -147,7 +151,14 @@ export function gather(app, lib, brief){
   const label = brief.period ? brief.period.label : 'as of ' + new Date().toISOString().slice(0, 10);
   if (counts.students) stats.push({id: 'journal:students', origin: 'journal', title: 'Students featured in documented stories', value: String(counts.students), label: 'students whose stories are documented in the Impact Journal', source: 'ABG Impact Journal (unique students; not a program-wide total)', period: label, verification: 'journal_count'});
   if (counts.stories) stats.push({id: 'journal:stories', origin: 'journal', title: 'Stories documented', value: String(counts.stories), label: 'impact stories documented', source: 'ABG Impact Journal', period: label, verification: 'journal_count'});
-  if (counts.outcomes) stats.push({id: 'journal:outcomes', origin: 'journal', title: 'Outcomes recorded', value: String(counts.outcomes), label: 'outcomes recorded in documented stories', source: 'ABG Impact Journal', period: label, verification: 'journal_count'});
+  /* students with documented outcomes in each Impact Insights outcome area (the journal's own per-student rule,
+     counting only outcomes that aren't unconfirmed), so a material can say what the stories show without totals
+     being worked out from individual stories */
+  if (h.outcomeCounts) h.outcomeCounts(inP).forEach(o => stats.push({id: 'journal:outcome:' + o.id, origin: 'journal', title: 'Students with documented ' + o.label.toLowerCase() + ' outcomes', value: String(o.n), label: 'students with documented ' + o.label.toLowerCase() + ' outcomes (of ' + o.of + ' students documented)', source: 'ABG Impact Journal (unique students; outcomes as recorded by staff, not a program-wide rate)', period: label, verification: 'journal_count', ref: 'insights:' + o.id}));
+  /* outside materials count only outcomes that aren't unconfirmed (the same evidence classes Impact Insights shows);
+     Impact Insights' own "outcome records" figure, which includes unconfirmed ones, is unchanged */
+  const outN = counts.confirmedOutcomes != null ? counts.confirmedOutcomes : counts.outcomes;
+  if (outN) stats.push({id: 'journal:outcomes', origin: 'journal', title: 'Outcomes recorded', value: String(outN), label: 'outcomes recorded in documented stories', source: 'ABG Impact Journal', period: label, verification: 'journal_count'});
   if (h.staffCounts) { const sc = h.staffCounts(inP); if (sc.people) stats.push({id: 'journal:staff', origin: 'journal', title: 'Artists and staff documented', value: String(sc.people), label: 'ABG artists and staff with documented stories', source: 'ABG Impact Journal (staff counted separately from students)', period: label, verification: 'journal_count'}); if (sc.formerStudents) stats.push({id: 'journal:alumni-staff', origin: 'journal', title: 'Former students now on staff', value: String(sc.formerStudents), label: 'former ABG students now working with ABG', source: 'ABG Impact Journal staff records', period: label, verification: 'journal_count'}); }
   (metrics || []).forEach(x => stats.push({id: 'metric:' + x.id, origin: 'metric', title: x.label, value: String(x.value) + (x.unit === '%' ? '%' : ''), label: x.label, unit: x.unit === '%' ? '' : (x.unit || ''), source: x.source || 'Program records', period: x.period || '', verification: 'program_records', status: 'pending'}));
   /* conflicting figures: same topic, different values → never chosen automatically */
@@ -158,7 +169,13 @@ export function gather(app, lib, brief){
   const quotes = [];
   real.forEach(s => { const u = storyUse(h, s, channel); if (!u.allowed) return; const name = h.externalName(s); (s.quotes || []).filter(q => q.approved && q.text).forEach((q, i) => quotes.push({id: 'story:' + s.id + ':' + i, origin: 'story', storyId: s.id, text: q.text, speaker: q.speaker && norm(q.speaker) === norm(s.alias) ? (name || 'An ABG ' + (s.storyType === 'staff' ? 'artist' : 'student')) : (q.speaker || name || 'An ABG student'), descriptor: s.program || '', highlights: [], program: s.program || '', date: storyDate(s)})); });
   (lib.testimonials || []).filter(t => t.status !== 'archived' && t.approved_for_reuse).forEach(t => quotes.push({id: 'testimonial:' + t.id, origin: 'reference', text: t.quote, speaker: t.speaker, descriptor: t.descriptor || '', highlights: t.highlights || [], minor: !!t.minor, portrait: (() => { const a = (lib.assets || []).find(x => x.id === t.photo_asset_id); return a && assetUse(a, channel).allowed ? a : null; })(), docTitle: t.docTitle || ''}));
-  const storiesOk = real.filter(s => storyUse(h, s, channel).allowed).map(s => ({id: s.id, title: s.title || '', name: h.externalName(s) || '', program: s.program || '', summary: String(s.story || s.summary || '').slice(0, 1400), date: storyDate(s)}));
+  /* approved, consented stories with their outcomes as they may be shared (unverified and sensitive ones left out) */
+  const storiesOk = real.filter(s => storyUse(h, s, channel).allowed).map(s => {
+    const name = h.externalName(s); let summary = String(s.story || s.summary || '').slice(0, 1400);
+    if (s.alias && h.scrubName && (!name || name !== s.alias)) summary = h.scrubName(summary, s.alias, name || (s.storyType === 'staff' ? 'the artist' : 'the student'));
+    const outcomes = (h.externalEvidence ? h.externalEvidence(s) : []).filter(e => e.status !== 'future').slice(0, 6).map(e => ({statement: name || !s.alias || !h.scrubName ? e.statement : h.scrubName(e.statement, s.alias, 'the student'), status: e.status}));
+    return {id: s.id, title: s.title || '', name: name || '', program: s.program || '', summary, outcomes, date: storyDate(s), updatedAt: s.updatedAt || ''};
+  });
   /* photos: Content Bank media and brand photography that may be used for this channel */
   const photos = [];
   (mat.content || []).filter(c => c.kind === 'media' && c.status === 'approved').forEach(c => { const u = mediaUse(c, channel); if (u.allowed) photos.push({id: 'media:' + c.id, origin: 'bank', title: c.title, alt: c.media_alt || c.title, src: {bucket: 'materials', path: c.media_path}, tags: [], program: c.program || '', identifiable: !!c.identifiable}); });

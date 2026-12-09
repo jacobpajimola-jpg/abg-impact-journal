@@ -2,6 +2,57 @@
 
 All notable changes to the ABG Impact Hub. Versions follow `src/version.js`.
 
+## 1.5.0 (December 2026)
+
+### Changed: Capture → Review → Save (→ Create)
+- **Capture a Story starts at once.** "Every story matters." with a large Start recording button, pause, resume and
+  finish, status and duration. No story type or name to choose first. Write instead, upload a recording, upload a
+  transcript (.txt, .vtt or .srt; timings removed) and note supporting evidence are alongside. An optional About chip
+  (Student, Staff or teaching artist, Program) is suggested from the transcript and can be changed.
+- **Progressive transcription.** The recording is cut into segments of about 30 seconds on the same microphone stream;
+  each is uploaded and transcribed in order while recording continues, so the transcript grows during the interview.
+  This is not word-by-word live transcription. Segments that fail to upload or transcribe can be retried; all segments
+  are kept with the story.
+- **Live impact checklist** (`src/journal/checklist.js`). Built from the shared measurement framework in
+  `src/core/shared.js` (outcome domains, the student metrics card, the staff card, program reach); no new metrics.
+  Student, staff, program, update and general versions. States: Captured, Partially captured, Not mentioned, Not
+  applicable, Needs confirmation. Each item expands to its definition and the transcript passage with its timestamp.
+  A passage that isn't in the transcript word for word is dropped and the item becomes Needs confirmation. Optional
+  suggestions; no percentages or required items; "Not every metric applies to every story. Continue speaking
+  naturally." Checks are batched and debounced (one request at a time, the quick model tier), results are checked against
+  the transcript as it is when they arrive, and a failed check never stops the recording.
+- **Need guidance?** shows suggested questions and opens the existing guided interview, which is otherwise unchanged
+  (also used from the student list and to resume guided drafts).
+- **One review screen: "Let's bring it together."** Story summary (editable title and narrative; the original
+  transcript kept separately), participant information, impact metrics, suggested improvements and consent. Sections
+  that need attention open by themselves. Changes made by the full analysis to the live checklist are listed.
+  Outcomes can be confirmed, edited, removed or reclassified (outcome area and evidence type); outcomes left unconfirmed
+  are saved with the existing unconfirmed status and are not counted as confirmed. Follow-up questions are optional:
+  answer by typing or recording (only the affected details are updated), mark not relevant, or leave them on the story.
+- **Participants.** Possible existing participants with the same first name are shown with their stories: add to that
+  record or create a new one. Nothing is merged automatically and saving waits for the choice. Details on file are
+  reused. A similar story already on that record is flagged. Program-level stories aren't tied to a participant.
+- **"Story captured."** The actual results (outcomes confirmed, saved as unconfirmed, participant record created or
+  added to, program year, what is left to review) and four optional next steps: capture another, view the story,
+  Impact Insights, create material.
+- **Reliability.** Drafts (transcript, segments, checklist) autosave on the device and are offered, never reopened by
+  themselves. Analysis failures keep everything and offer Try again or Save without analysis. Saving is idempotent
+  (fixed ids, one save at a time) and success is shown only after the database write.
+- Story updates (Add Story Update, follow-up tasks) open the same capture screen in update mode, with what's on file
+  shown as on file.
+- The analysis prompts ask follow-up questions only when the answer would materially change the record.
+
+### Changed: Impact Journal ↔ Material Builder
+- **Create material** on story pages and after saving: the four existing categories, checked with the Material
+  Builder's own rule (approval, consent, minors, permitted uses per channel). Blocked stories show why and where to fix it.
+- **Automatic retrieval.** "This program year" and "last program year" (July to June) set the period; approved,
+  permitted stories carry their shareable outcomes; Impact Insights outcome-area counts (unique students, unconfirmed
+  outcomes left out) are offered as figures. The outcomes figure given to outside materials leaves unconfirmed outcomes
+  out; Impact Insights' own figures are unchanged.
+- **Traceability.** Each material records the journal stories (with their update time) and figures it used. Reopening
+  shows the as-of date and any story that has changed since, without changing the material. If a story it used can no
+  longer be used outside ABG, a check blocks export until it is removed or re-approved.
+
 ## 1.4.0 (December 2026)
 
 ### Changed: the Hub's look (Expressive Editorial)

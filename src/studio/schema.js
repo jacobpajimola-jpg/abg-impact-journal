@@ -121,7 +121,7 @@ export function normalizeDoc(d){
   const th = Object.assign({}, x.theme && PRESETS[x.theme.preset] ? PRESETS[x.theme.preset].theme : {}, x.theme || {});
   const base = PRESETS.impact_report.theme;
   const sources = {};
-  Object.values(x.sources || {}).forEach(s => { if (s && s.id) sources[str(s.id, 40)] = {id: str(s.id, 40), kind: str(s.kind, 20) || 'website', cls: SOURCE_CLASSES[s.cls] ? s.cls : 'public', label: str(s.label, 300), url: str(s.url, 500), page: str(s.page, 200), excerpt: str(s.excerpt, 600), retrievedAt: str(s.retrievedAt, 40), period: str(s.period, 80), scope: str(s.scope, 200), conflict: str(s.conflict, 300)}; });
+  Object.values(x.sources || {}).forEach(s => { if (s && s.id) sources[str(s.id, 40)] = {id: str(s.id, 40), kind: str(s.kind, 20) || 'website', cls: SOURCE_CLASSES[s.cls] ? s.cls : 'public', label: str(s.label, 300), url: str(s.url, 500), page: str(s.page, 200), excerpt: str(s.excerpt, 600), retrievedAt: str(s.retrievedAt, 40), period: str(s.period, 80), scope: str(s.scope, 200), conflict: str(s.conflict, 300), ref: str(s.ref, 120)}; });
   return {
     schema: SCHEMA,
     id: str(x.id, 60) || newId('doc'),

@@ -1,3 +1,19 @@
+# 1.5.0: Capture → Review → Save and the Material Builder connection
+
+Run December 9, 2026, against a production build with the in-memory Supabase stand-in, invented test data marked
+"(test)", and canned Claude and Whisper replies. No real participant records or live statistics were touched.
+
+| Suite | Checks | Result | What it covers |
+|---|---|---|---|
+| Capture a Story (`test-capture`, new) | 89 | Pass | Real ~34-second recording with Chromium's fake microphone: start, pause (timer stops), resume, a segment transcribed while still recording, finish; live checklist batching (one request at a time, quick tier), context suggestion, excerpts with timestamps, invented excerpts downgraded to Needs confirmation, unknown items ignored, suggestions; checklist failure is non-blocking; staff and program checklists; .vtt upload; evidence notes; autosave and resume after reload; analysis failure with retry; review sections A–E, checklist diff, existing-participant match blocking save until chosen, answer and dismiss optional questions, confirm, double-click save makes one story, unconfirmed outcomes saved as unconfirmed, no duplicate participant, entries with transcript and both segments; Story captured results; Create material blocked and allowed (same rule as the builder); update mode; guided interview still opens; phone layout |
+| Material Builder retrieval (`test-pathway`, new) | 44 | Pass | The four acceptance prompts with Claude and the website offline: category, page count (the deck reached 6 of 7 slides and says why: not enough approved source material without Claude or the website), journal sources recorded, no unapproved, minor-without-permission or demo stories, "this program year" read as 2026–27, unique-student, staff and outcome figures matching Impact Insights' rules with unconfirmed outcomes left out; after a used story is set back to internal, the reopened material reports it and export is blocked |
+| Checklist unit tests (`tests/checklist.test.mjs`) | 35 | Pass | Item sets per context, reply validation, stale-excerpt handling, final checklist, diff, program reach |
+| Existing suites | 98 + 56 + 122 + 42 + 37 + 19 + 25 + 6 | Pass | Creative Studio, Settings, Stories, References, Impact Insights, Library, Materials, Home: no regressions |
+| Node and export checks | 42 + 10 + 3 + 16 + 183 | Pass | Page fitting, refinement page counts, one-pager, Canva import, PDF/PNG/PowerPoint export fidelity |
+
+Not verified here: transcription and checklist quality with the real Claude and Whisper services, recording on iOS Safari
+and Android Chrome hardware, and the community portal end to end (its code is unchanged; the public pages load without errors).
+
 # ABG Impact Hub v1.0: Test Results
 
 Run December 8, 2026, against a production build of commit `13118da` and later, using Playwright (Chromium) with an

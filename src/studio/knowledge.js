@@ -40,7 +40,7 @@ export function interpret(text, hint){
   const audienceText = h.audienceText || (am ? am[1].replace(/^the\s+/i, '').trim() : lower);
   const audience = normAudience(h.audience || audienceFromText(audienceText + ' ' + t) || 'general');
   const wantsData = /\b(impact|outcomes?|results|statistics|stats|numbers|data|measur|evidence|metrics)\b/.test(t) && !/\bclassroom relevance\b/.test(t) || category === 'impact_report';
-  const wantsStories = /\b(stor(y|ies)|testimonial|voices|quote)/.test(t);
+  const wantsStories = /\b(stor(y|ies)|testimonial|voices|quote|participant experiences?|journeys?|meaningful experiences?)/.test(t);
   const pages = category === 'one_pager' ? 1 : n || 0;
   const purpose = h.purpose || (String(text || '').replace(/^\s*(please\s+)?(create|make|design|build|write|draft)\s+(me\s+)?(a|an)\s+/i, '').slice(0, 220));
   const period = h.period || periodFrom(text) || null;
@@ -134,9 +134,9 @@ export function retrieve({brief, site, journal, refs, guide, media}){
   /* Impact Journal: only what the strategy calls for */
   const stats = []; const stories = [];
   if (journal) {
-    if (s.stats) (journal.stats || []).filter(x => !x.conflict).slice(0, 12).forEach(x => { const cls = x.verification === 'independently_verified' || x.verification === 'program_records' ? 'verified' : 'internal'; const id = add({kind: 'journal', cls, label: x.title || x.label, excerpt: x.value + ' ' + x.label, scope: x.source, period: x.period, prefix: 'T'}); stats.push({id, value: x.value, label: x.label, source: x.source, period: x.period, cls, journalCount: x.verification === 'journal_count'}); });
+    if (s.stats) (journal.stats || []).filter(x => !x.conflict).slice(0, 14).forEach(x => { const cls = x.verification === 'independently_verified' || x.verification === 'program_records' ? 'verified' : 'internal'; const id = add({kind: 'journal', cls, label: x.title || x.label, excerpt: x.value + ' ' + x.label, scope: x.source, period: x.period, ref: x.ref || x.id || '', prefix: 'T'}); stats.push({id, value: x.value, label: x.label, source: x.source, period: x.period, cls, journalCount: x.verification === 'journal_count'}); });
     (journal.quotes || []).forEach(x => { const id = add({kind: 'journal', cls: 'verified', label: 'Approved quote' + (x.speaker ? ' from ' + x.speaker : ''), excerpt: x.text, prefix: 'Q'}); quotes.push({id, text: x.text, attribution: [x.speaker, x.descriptor].filter(Boolean).join(', '), origin: 'journal', score: 2}); });
-    if (s.stories) (journal.stories || []).slice(0, 3).forEach(x => { const id = add({kind: 'journal', cls: 'verified', label: 'Impact Journal story: ' + x.title, excerpt: x.summary.slice(0, 600), prefix: 'S'}); stories.push({id, title: x.title, name: x.name, program: x.program, summary: x.summary}); });
+    if (s.stories) (journal.stories || []).slice(0, 3).forEach(x => { const id = add({kind: 'journal', cls: 'verified', label: 'Impact Journal story: ' + x.title, excerpt: x.summary.slice(0, 600), ref: 'story:' + x.id, retrievedAt: x.updatedAt || '', prefix: 'S'}); stories.push({id, storyId: x.id, title: x.title, name: x.name, program: x.program, summary: x.summary, outcomes: x.outcomes || []}); });
   }
   quotes.sort((a, b) => b.score - a.score);
   /* website figures: public, with their page; goals and outside research are labeled as such; conflicts flagged */

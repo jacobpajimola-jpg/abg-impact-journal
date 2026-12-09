@@ -38,7 +38,8 @@ Cloudflare Pages ──────────── Supabase (Postgres + RLS, 
 |---|---|
 | `src/main.js` | Entry: Supabase client, sign-in, landing, 404, portal routing, `window.__platform` API |
 | `src/platform.js` | Data access: `docs` table as collections, materials, brand, backups, admin calls |
-| `src/journal.js` | Staff Hub shell, navigation, Home, stories, interviews, Impact Insights, Settings, Help |
+| `src/journal.js` | Staff Hub shell, navigation, Home, stories, Capture a Story (`CaptureView`, `CaptureReview`, `CapturedView`), the guided interview, Impact Insights, Settings, Help |
+| `src/journal/checklist.js` | The live impact checklist: items built from the shared framework in `src/core/shared.js`, the checklist prompt, validation of replies against the transcript, the final checklist read off the full analysis, and the diff shown in review. Unit tests: `node tests/checklist.test.mjs` |
 | `src/studio/` | Creative Studio: document schema, knowledge engine, compose, layout, QA, editor |
 | `src/creative/` | Typesetting, PDF/PPTX renderers, references, legacy Studio pieces |
 | `src/materials/` | Materials Library, templates, Content Bank, Pilot Results, Canva |

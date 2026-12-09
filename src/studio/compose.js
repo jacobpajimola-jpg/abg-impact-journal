@@ -40,7 +40,7 @@ function block(r){
   if (r.strategy.stats && r.stats.length) { lines.push('\nIMPACT JOURNAL FIGURES (state each value exactly; keep its scope and period; a journal count is the number documented in the Impact Journal, never ABG\'s total participation):'); r.stats.forEach(s => lines.push(`[${s.id}] ${s.value} — ${s.label}. Scope: ${s.source}. Period: ${s.period || 'not stated'}.`)); }
   const figs = r.figures.filter(f => f.kind !== 'goal' || r.strategy.stats);
   if (figs.length && r.strategy.stats) { lines.push('\nFIGURES PUBLISHED ON THE WEBSITE (public; label outside research as such; goals are goals, not achievements; skip any marked CONFLICT):'); figs.slice(0, 12).forEach(f => lines.push(`[${f.id}] ${f.raw} (${f.kind}${f.conflict ? ', CONFLICT' : ''}): ${f.text.slice(0, 200)}`)); }
-  if (r.stories.length) { lines.push('\nAPPROVED IMPACT JOURNAL STORIES (external names as given only):'); r.stories.forEach(s => lines.push(`[${s.id}] ${s.title}${s.name ? ' (' + s.name + ')' : ''}: ${s.summary.slice(0, 600)}`)); }
+  if (r.stories.length) { lines.push('\nAPPROVED IMPACT JOURNAL STORIES (external names as given only):'); r.stories.forEach(s => lines.push(`[${s.id}] ${s.title}${s.name ? ' (' + s.name + ')' : ''}: ${s.summary.slice(0, 600)}${(s.outcomes || []).length ? ' Outcomes as recorded (say "reported" for reported ones): ' + s.outcomes.map(o => o.statement + ' [' + o.status + ']').join('; ') : ''}`)); }
   if (r.refNotes.length) { lines.push('\nCREATIVE REFERENCES:'); r.refNotes.forEach(x => lines.push(`[${x.id}] ${x.title} — ${x.style ? 'design reference only: use for structure and tone, never as a source of facts' : 'historical reference: facts may be out of date'}`)); }
   if (r.refText) lines.push('\nREFERENCE NOTES (from uploaded documents; facts here may be historical, never override the website or the Impact Journal):\n' + r.refText);
   if (r.photos.length) { lines.push('\nAPPROVED PHOTOS (refer to them as I1, I2…):'); r.photos.forEach((p, i) => lines.push(`I${i + 1}: ${p.alt}${p.program ? ' (' + p.program + ')' : ''}`)); }
@@ -100,6 +100,7 @@ export function numbersAllowed(r){
   (r.programs || []).forEach(p => numbersIn([p.summary, p.tagline, p.impact, (p.activities || []).join(' ')].join(' ')).forEach(n => allowed.add(n)));
   (r.passages || []).forEach(p => numbersIn(p.text.slice(0, 700)).forEach(n => allowed.add(n)));
   (r.figures || []).filter(f => !f.conflict).forEach(f => numbersIn([f.raw, f.text].join(' ')).forEach(n => allowed.add(n)));
+  (r.stories || []).forEach(st => numbersIn([st.summary, (st.outcomes || []).map(o => o.statement).join(' ')].join(' ')).forEach(n => allowed.add(n)));
   return allowed;
 }
 /* ---------- validating Claude's proposal ---------- */
