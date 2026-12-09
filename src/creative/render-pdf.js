@@ -78,7 +78,8 @@ export async function renderPdf(pages, ts, loadImage, meta){
       try {
         if (e.type === 'path') {
           /* hand-drawn squiggle: a stroked Bézier path with round ends */
-          page.drawSvgPath(pathD(e.pts), {x: 0, y: H, borderColor: hex(e.stroke), borderWidth: e.width || 1, borderLineCap: LineCapStyle.Round, borderOpacity: e.opacity});
+          if (e.fill) page.drawSvgPath(pathD(e.pts) + ' Z', {x: 0, y: H, color: hex(e.fill), opacity: e.opacity});
+          else page.drawSvgPath(pathD(e.pts), {x: 0, y: H, borderColor: hex(e.stroke), borderWidth: e.width || 1, borderLineCap: LineCapStyle.Round, borderOpacity: e.opacity});
           out.push({id: e.id, type: 'path'});
         } else if (e.type === 'rect' && e.slant) {
           /* ABG's angled bar: square left end, rising top edge, slanted right end */

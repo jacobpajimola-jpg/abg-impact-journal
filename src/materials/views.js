@@ -50,11 +50,11 @@ export function createMaterialsUI(ui){
     const TABS = Resources ? [['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'folder'], ['bank', 'Content Bank', 'database'], ['resources', 'Brand & Resources', 'books']] : [['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'folder'], ['templates', 'Manage Templates', 'grid'], ['references', 'Creative References', 'books']];
     const sub = {bank: 'Approved figures, quotes and facts every material draws from.', resources: 'The knowledge and visual assets behind the Creative Studio: the official website, reference documents, programs, brand guidelines, photos and design references.', studio: 'Describe what you need. The Studio finds what ABG knows about it and designs an editable draft.', library: 'Every material you have generated, saved, imported or edited, in one place.', templates: 'The four foundational templates every material is made from.', create: 'Make a material from an uploaded or Canva template.', results: 'How the pilot is going against its three goals: message consistency, time saved, and engagement.', legacy: 'Older audience-specific templates, kept for reference and for use in the Studio.'}[tab] || '';
     return html`<div className="view mt-view">
-      <div className="mt-head">
+      ${tab === 'studio' ? null : html`<div className="mt-head">
         <header><h1>Impact Materials</h1><p className="muted">${sub}</p></header>
         <div className="mt-head-btns"><button className="btn btn-primary" id="mt-create" onClick=${() => nav('materials', {tab: 'studio', k: Date.now()})}><${Icon} name="plus" size=${18} /> Create Material</button></div>
-      </div>
-      <div className="mt-tabs" role="tablist" aria-label="Impact Materials">
+      </div>`}
+      <div className=${'mt-tabs' + (tab === 'studio' ? ' mt-tabs-studio' : '')} role="tablist" aria-label="Impact Materials">
         ${TABS.map(([id, label, icon]) => html`<button key=${id} type="button" role="tab" aria-selected=${tab === id || (id === 'studio' && tab === 'create') || (id === 'templates' && tab === 'legacy')} className="mt-tab" onClick=${() => set(id)}><${Icon} name=${icon} size=${20} /><span>${label}</span></button>`)}
       </div>
       ${mat.state === 'missing' ? html`<${SetupNotice} />` : mat.state === 'error' ? html`<p className="error">Couldn't load Impact Materials. Check your connection. <button className="btn btn-quiet btn-sm" onClick=${mat.reload}>Try again</button></p>`

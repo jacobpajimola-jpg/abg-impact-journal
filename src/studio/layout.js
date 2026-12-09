@@ -8,8 +8,8 @@
  * variation, leave out optional sections, and add pages when the material allows it. Type is never shrunk to fit.
  * If a one-pager still overflows, the result says so and offers condensing or converting to a longer material.
  * The output is the element list the PDF, PNG, PowerPoint and on-screen preview all draw from. */
-import { ACCENTS, PAPERS, INKS, TYPES, CATEGORY_RULES } from './schema.js';
-import { artFor, motifsFor, underlineEl } from './art.js';
+import { paletteOf, TYPES, CATEGORY_RULES } from './schema.js';
+import { artFor, motifsFor, underlineEl, blobsFor, burstFor } from './art.js';
 
 export const PAGE = {letter: {w: 612, h: 792}, slide: {w: 1440, h: 810}};
 /* text colors follow the document's ink (near-black, or ABG deep purple in the campaign looks); set per layout run */
@@ -37,7 +37,8 @@ function makeCtx(doc, ts, brand, state){
   /* campaign looks: Poppins headlines and labels, with the Impact Report's Lato for reading text */
   const B = anton ? 'outfit' : 'lato', Bb = anton ? 600 : 700;
   const art = Object.assign({}, artFor(doc)); const lv = state.calm ? Math.min(art.level, 1) : art.level;
-  INK = INKS[doc.theme.ink] || INKS.black; MUTED = doc.theme.ink === 'grape' ? '#5B4A73' : '#55525C'; RULE = doc.theme.ink === 'grape' ? '#D9C3AE' : '#E2DFD8';
+  const {ACCENTS, PAPERS, INKS} = paletteOf(doc.theme);
+  INK = INKS[doc.theme.ink] || INKS.black; MUTED = doc.theme.ink === 'grape' ? '#5B4A73' : '#55525C'; RULE = doc.theme.ink === 'grape' ? (doc.theme.paper === 'mint' ? '#7FC9A6' : '#D9C3AE') : '#E2DFD8';
   const [acc, accInk, tint] = ACCENTS[doc.theme.accent] || ACCENTS.blue;
   const [stat, statInk, statTint] = ACCENTS[doc.theme.stat] || ACCENTS.orange;
   const paper = PAPERS[doc.theme.paper] || '#FFFFFF';
@@ -187,7 +188,7 @@ B.hero = (ctx, sec, box, place) => {
   if (center && ctx.slide) tb.els.forEach(e => { e.x = box.x + box.w * 0.07; });
   const bw = Math.min(box.w * 0.5, 120 * s);
   const bar = ctx.art.underline
-    ? underlineEl(ctx.id('wave'), center ? box.x + (box.w - bw * 1.3) / 2 : box.x, tb.h + 9 * s, bw * 1.3, 11 * s, ctx.art.outline ? CAMPAIGN_SKY : ctx.c.acc, 5 * s)
+    ? underlineEl(ctx.id('wave'), center ? box.x + (box.w - bw * 1.3) / 2 : box.x, tb.h + 9 * s, bw * 1.3, 11 * s, ctx.art.outline ? (ctx.art.x ? '#E950DB' : CAMPAIGN_SKY) : ctx.c.acc, 5 * s)
     : {type: 'rect', id: ctx.id('bar'), role: 'decor', sec: sec.id, x: box.x, y: tb.h + 8 * s, w: bw, h: 7 * s, fill: ctx.c.acc, slant: true};
   const sub = f.subtitle ? (center ? tx(ctx, box.x + box.w * 0.08, 0, box.w * 0.84, Object.assign({}, ctx.ty.lede, {weight: ctx.doc.theme.heading === 'poppins' ? 600 : ctx.ty.lede.weight}), f.subtitle, {role: 'body', sec: sec.id, field: 'subtitle', color: INK, bg: box.bg, align: 'center'})
     : tx(ctx, box.x, 0, Math.min(box.w * 0.82, box.w - logoW), ctx.ty.lede, f.subtitle, {role: 'body', sec: sec.id, field: 'subtitle', color: INK, bg: box.bg})) : null;
@@ -603,8 +604,13 @@ function decorate(ctx, res){
   /* organic squiggles at the page edges, only where they clear every piece of content (drawn first, under everything) */
   if (ctx.art.level) res.pages.forEach((p, i) => {
     const n = (ctx.slide ? p.cover : i === 0) ? ctx.art.first : ctx.art.rest;
-    const ms = motifsFor(p, n, {W: ctx.fmt.w, H: ctx.fmt.h, scale: ctx.s, stroke: ctx.art.stroke, seed: (ctx.doc.id || '') + ':' + i + ':' + (ctx.doc.title || ''), idOf: ctx.id});
-    if (ms.length) p.els.unshift(...ms);
+    const first = ctx.slide ? p.cover : i === 0;
+    const o = {W: ctx.fmt.w, H: ctx.fmt.h, scale: ctx.s, stroke: ctx.art.stroke, seed: (ctx.doc.id || '') + ':' + i + ':' + (ctx.doc.title || ''), idOf: ctx.id};
+    /* the full palette adds organic color shapes bleeding off the edges and, in Bold, a burst of marks */
+    const blobs = ctx.art.colors ? blobsFor(p, first ? ctx.art.blobFirst : ctx.art.blobRest, Object.assign({}, o, {colors: ctx.art.colors.blobs})) : [];
+    const ms = motifsFor(p, n, Object.assign({}, o, {colors: ctx.art.colors ? ctx.art.colors.strokes : null}));
+    const marks = ctx.art.colors && ctx.art.bursts && first ? burstFor({els: p.els.concat(blobs)}, Object.assign({}, o, {color: ctx.art.colors.marks})) : [];
+    if (blobs.length || ms.length || marks.length) p.els.unshift(...blobs, ...ms, ...marks);
   });
   return res;
 }

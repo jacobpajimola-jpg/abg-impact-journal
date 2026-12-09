@@ -32,7 +32,7 @@ const FIELD_NAME = {title: 'Title', headline: 'Headline', kicker: 'Kicker', intr
 const snippet = t => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > 32 ? s.slice(0, 30) + '…' : s; };
 export function layerName(e, counts){
   const bump = k => { counts[k] = (counts[k] || 0) + 1; return counts[k]; };
-  if (e.type === 'path') return 'Brush stroke ' + bump('path');
+  if (e.type === 'path') return e.fill ? 'Organic shape ' + bump('shape') : 'Brush stroke ' + bump('path');
   if (e.type === 'qr') return 'QR code';
   if (e.type === 'image') return e.role === 'logo' ? 'ABG logo' : 'Photo ' + bump('image');
   if (e.type === 'text') {
@@ -82,7 +82,8 @@ export async function renderPptx(pages, laid, loadImage, meta){
           const bx = e.x, by = e.y, pts = e.pts; const pt = (x, y) => ({x: inch(x - bx), y: inch(y - by)});
           const points = [pt(pts[0], pts[1])];
           for (let i = 2; i + 5 < pts.length; i += 6) points.push(Object.assign(pt(pts[i + 4], pts[i + 5]), {curve: {type: 'cubic', x1: inch(pts[i] - bx), y1: inch(pts[i + 1] - by), x2: inch(pts[i + 2] - bx), y2: inch(pts[i + 3] - by)}}));
-          s.addShape(pptx.ShapeType.custGeom, {objectName, x: inch(bx), y: inch(by), w: Math.max(0.01, inch(e.w)), h: Math.max(0.01, inch(e.h)), points, line: {color: col(e.stroke), width: Math.max(0.5, e.width), transparency: transp(e.opacity)}, fill: {type: 'none'}});
+          if (e.fill) { points.push({close: true}); s.addShape(pptx.ShapeType.custGeom, {objectName, x: inch(bx), y: inch(by), w: Math.max(0.01, inch(e.w)), h: Math.max(0.01, inch(e.h)), points, line: {type: 'none'}, fill: {color: col(e.fill), transparency: transp(e.opacity)}}); }
+          else s.addShape(pptx.ShapeType.custGeom, {objectName, x: inch(bx), y: inch(by), w: Math.max(0.01, inch(e.w)), h: Math.max(0.01, inch(e.h)), points, line: {color: col(e.stroke), width: Math.max(0.5, e.width), transparency: transp(e.opacity)}, fill: {type: 'none'}});
           report.paths++;
         } else if (e.type === 'rect' && e.slant) {
           /* ABG's angled bar, same outline as the PDF: square left end, rising top edge, slanted right end */

@@ -34,8 +34,15 @@ export const VARIANT_LABELS = {band: 'Color band', photo: 'Full photo', split: '
 export const ACCENTS = {blue: ['#3AAFDF', '#1A76A3', '#E4F2FA'], turquoise: ['#15D8AA', '#0A7F64', '#E3F8F1'], purple: ['#A74A9B', '#8A3880', '#F4E9F3'], orange: ['#F5A239', '#9A5708', '#FDF0DC'], pink: ['#F05DE7', '#B02BA6', '#FBE3F8'], plum: ['#945C8D', '#6E3F68', '#F2E9F0'],
   /* ABG campaign palette (Giving Tuesday reference): [color, darker shade that reads as text, soft tint] */
   mint: ['#83CFAD', '#2E7D5B', '#E6F5EE'], sky: ['#49BFEA', '#1A76A3', '#E2F4FC'], rose: ['#EC94C6', '#A23E7A', '#FBE8F3'], mauve: ['#C398A6', '#7E5160', '#F4EBEE'], grape: ['#422174', '#422174', '#ECE6F4']};
-export const PAPERS = {white: '#FFFFFF', cream: '#FFFCE8', warm: '#FFF6EC', peach: '#F3D8BB'};
+export const PAPERS = {white: '#FFFFFF', cream: '#FFFCE8', warm: '#FFF6EC', peach: '#F3D8BB', mint: '#E6F5EE'};
 export const INKS = {black: '#1C1A22', grape: '#422174'};
+/* ABG's full palette (v1.4), used by documents whose theme.palette is 'x' (everything made since); the same keys,
+   so every control and every stored theme keeps working. Earlier documents keep the tables above. */
+export const ACCENTS_X = {blue: ['#35ACD4', '#14708F', '#E1F3FA'], turquoise: ['#13CFA5', '#087A60', '#DDF8F0'], purple: ['#A34798', '#8A3880', '#F4E6F2'], orange: ['#F5A238', '#8F5207', '#FEEDD6'], pink: ['#E950DB', '#A3209A', '#FCE3FA'], plum: ['#A34798', '#8A3880', '#F4E6F2'],
+  mint: ['#ACE8CB', '#2E7D5B', '#E9F8F0'], sky: ['#35ACD4', '#14708F', '#E1F3FA'], rose: ['#E950DB', '#A3209A', '#FCE3FA'], mauve: ['#A34798', '#8A3880', '#F4E6F2'], grape: ['#48216E', '#48216E', '#ECE5F4']};
+export const PAPERS_X = {white: '#FFFFFF', cream: '#FCFBE8', warm: '#FCFBE8', peach: '#FFD3AA', mint: '#ACE8CB'};
+export const INKS_X = {black: '#191919', grape: '#48216E'};
+export function paletteOf(theme){ return theme && theme.palette === 'x' ? {ACCENTS: ACCENTS_X, PAPERS: PAPERS_X, INKS: INKS_X} : {ACCENTS, PAPERS, INKS}; }
 export { DIRECTIONS, DIRECTION_THEMES, DEFAULT_DIRECTION } from './art.js';
 import { DIRECTIONS, DIRECTION_THEMES as DTHEMES } from './art.js';
 export const HEADINGS = {bitter: 'Bitter (Impact Report)', anton: 'Anton (Editorial)', poppins: 'Poppins (ABG campaign)'};
@@ -122,7 +129,7 @@ export function normalizeDoc(d){
     format: rule.format,
     title: str(x.title, 200) || rule.label,
     audience: str(x.audience, 200), audienceId: str(x.audienceId, 40), purpose: str(x.purpose, 400), tone: str(x.tone, 120), request: str(x.request, 2000),
-    theme: {accent: ACCENTS[th.accent] ? th.accent : base.accent, stat: ACCENTS[th.stat] ? th.stat : base.stat, paper: PAPERS[th.paper] ? th.paper : base.paper, heading: HEADINGS[th.heading] ? th.heading : base.heading, density: DENSITIES.includes(th.density) ? th.density : base.density, preset: PRESETS[th.preset] ? th.preset : undefined, ink: INKS[th.ink] ? th.ink : 'black', direction: DIRECTIONS[th.direction] ? th.direction : undefined},
+    theme: {accent: ACCENTS[th.accent] ? th.accent : base.accent, stat: ACCENTS[th.stat] ? th.stat : base.stat, paper: PAPERS[th.paper] ? th.paper : base.paper, heading: HEADINGS[th.heading] ? th.heading : base.heading, density: DENSITIES.includes(th.density) ? th.density : base.density, preset: PRESETS[th.preset] ? th.preset : undefined, ink: INKS[th.ink] ? th.ink : 'black', direction: DIRECTIONS[th.direction] ? th.direction : undefined, palette: th.palette === 'x' ? 'x' : undefined},
     /* pages: the exact page (or slide) count staff asked for, 0 when the Studio decides; maxPages is the limit */
     settings: {pages: cat === 'one_pager' ? 1 : Math.max(0, Math.min(rule.format === 'slide' ? 30 : 12, Math.round(+((x.settings || {}).pages) || 0))), maxPages: Math.max(1, Math.min(rule.format === 'slide' ? 30 : 12, +((x.settings || {}).maxPages) || rule.maxPages)), allowMore: cat === 'one_pager' ? !!((x.settings || {}).allowMore) : ((x.settings || {}).allowMore !== false), logoCorner: ['right', 'left'].includes((x.settings || {}).logoCorner) ? x.settings.logoCorner : 'right'},
     sections: (Array.isArray(x.sections) ? x.sections : []).slice(0, 40).map(normalizeSection),

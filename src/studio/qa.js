@@ -3,7 +3,7 @@
  * is reported with the section it belongs to and, where possible, a one-click fix. Errors block approval. */
 import { TYPES, textOf } from './schema.js';
 import { contrast } from '../creative/qc.js';
-import { strokeHits } from './art.js';
+import { strokeHits, shapeHits } from './art.js';
 
 const NUM_RE = /\d[\d,]*(?:\.\d+)?%?\+?/g;
 export const numKey = s => String(s).replace(/[,+]/g, '').replace(/\.0+$/, '');
@@ -51,7 +51,7 @@ export function checkDoc(doc, laid, ctx){
     });
     /* artistic motifs must never touch text, photos or the logo */
     const solid = els.map((e, i) => CONTENT(e) ? boxes[i] : null).filter(Boolean);
-    els.forEach(e => { if (e.type === 'path' && e.role === 'motif' && strokeHits(e, solid, 1)) add('error', 'decor', pageName + ': a decorative motif touches text or a photo.', {page: pi}); });
+    els.forEach(e => { if (e.type === 'path' && e.role === 'motif' && (e.fill ? shapeHits(e, solid, 1) : strokeHits(e, solid, 1))) add('error', 'decor', pageName + ': a decorative motif touches text or a photo.', {page: pi}); });
     /* the official ABG wordmark opens every material */
     if (pi === 0 && laid.hasLogoAsset && !els.some(e => e.role === 'logo')) add('error', 'brand', pageName + ': the official ABG logo is missing.', {page: 0});
     /* unintended collisions (text over a photo with its overlay, or over its own panel, is intentional) */

@@ -1,6 +1,7 @@
 import { DEMO_STORIES, DEMO_VERSION } from './demoData.js';
 import qrcode from 'qrcode-generator';
 import { PALETTE_ART, PALETTE_ART_VIEWBOX } from './ui/art.js';
+import { createMarks } from './ui/marks.js';
 import { createMaterialsUI } from './materials/views.js';
 import { createBrandUI } from './brand/views.js';
 import { createCreativeUI } from './creative/views.js';
@@ -21,6 +22,8 @@ if (!window.React || !window.ReactDOM || !window.htm) {
 }
 const { useState, useEffect, useMemo, useRef, useCallback, useContext, createContext } = React;
 const html = htm.bind(React.createElement);
+/* ABG's artistic element library (brush strokes, loops, organic shapes, marks): see src/ui/marks.js */
+const MK = createMarks(html);
 
 /* ================= vocabulary ================= */
 const FORMATS = [
@@ -1721,6 +1724,9 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   back: '<path d="M15 18l-6-6 6-6"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
+  chevR: '<path d="M9 6l6 6-6 6"/>', chevL: '<path d="M15 6l-6 6 6 6"/>',
+  expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', minus: '<path d="M5 12h14"/>',
+  wand: '<path d="M4 20l10-10M14 4v3M12.5 5.5h3M19 9v3M17.5 10.5h3M18 3v2M17 4h2"/>', target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>', pages: '<rect x="7" y="3" width="12" height="15" rx="1.5"/><path d="M5 7v12.5A1.5 1.5 0 0 0 6.5 21H15"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 1.8L21.5 18.5l-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
@@ -1910,26 +1916,37 @@ function NavTree({onGo}){
   const badge = b => { const n = badgeN(b); return n > 0 ? html`<span className="badge" title=${n + (b === 'due' ? ' follow-ups due' : ' waiting for review')}>${n}</span>` : null; };
   const group = g => {
     const label = NAV_SHORT[g.id] || g.label;
-    if (!g.items) return html`<button key=${g.id} className="side-link" aria-current=${curItem === g.id ? 'page' : undefined} onClick=${() => go(g.to)}><${Icon} name=${g.icon} size=${26} /><span>${label}</span></button>`;
+    if (!g.items) return html`<button key=${g.id} className="side-link" data-g=${g.id} title=${label} aria-current=${curItem === g.id ? 'page' : undefined} onClick=${() => go(g.to)}><${Icon} name=${g.icon} size=${26} /><span>${label}</span></button>`;
     const items = g.items.filter(i => !(readOnly && i.write));
-    if (g.flat) return html`<button key=${g.id} className="side-link" aria-current=${curGroup === g.id ? 'page' : undefined} onClick=${() => go((items.find(i => i.id === g.land) || items[0]).to)}><${Icon} name=${g.icon} size=${26} /><span>${NAV_SHORT[g.id] || g.label}</span></button>`;
+    if (g.flat) return html`<button key=${g.id} className="side-link" data-g=${g.id} title=${NAV_SHORT[g.id] || g.label} aria-current=${curGroup === g.id ? 'page' : undefined} onClick=${() => go((items.find(i => i.id === g.land) || items[0]).to)}><${Icon} name=${g.icon} size=${26} /><span>${NAV_SHORT[g.id] || g.label}</span></button>`;
     const isOpen = open.has(g.id); const active = curGroup === g.id;
     const total = items.reduce((n, i) => n + badgeN(i.badge), 0);
     /* in the sidebar a section opens its first page; in the phone menu it just expands */
     const head = () => { if (onGo || active) setOpen(o => { const n = new Set(o); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; }); else { setOpen(new Set([g.id])); go((items.find(i => i.id === g.land) || items[0]).to); } };
-    return html`<div key=${g.id} className=${'side-group' + (active ? ' active' : '')}>
-      <button className="side-link side-group-head" aria-expanded=${isOpen} aria-current=${active && !isOpen ? 'true' : undefined} onClick=${head}><${Icon} name=${g.icon} size=${26} /><span>${label}</span>${!isOpen && total ? html`<span className="badge">${total}</span>` : null}</button>
+    return html`<div key=${g.id} className=${'side-group' + (active ? ' active' : '')} data-g=${g.id}>
+      <button className="side-link side-group-head" data-g=${g.id} title=${label} aria-expanded=${isOpen} aria-current=${active && !isOpen ? 'true' : undefined} onClick=${head}><${Icon} name=${g.icon} size=${26} /><span>${label}</span>${!isOpen && total ? html`<span className="badge">${total}</span>` : null}</button>
       ${isOpen ? html`<div className="side-sub">${items.map(i => html`<button key=${i.id} className="side-sublink" aria-current=${curItem === i.id ? 'page' : undefined} onClick=${() => go(i.to)}><span>${i.label}</span>${i.badge ? badge(i.badge) : null}</button>`)}</div>` : null}
     </div>`;
   };
   return html`<nav className="side-nav" aria-label="Main">${NAV_GROUPS.filter(g => g.id !== 'settings').map(group)}<hr className="side-sep" />${NAV_GROUPS.filter(g => g.id === 'settings').map(group)}</nav>`;
 }
+/* the sidebar: ABG's official standalone palette logo (palette B, the supplied file, never redrawn), the six areas,
+   and the tagline as a brand moment. It collapses to icons; the choice is remembered on this device. */
+function useSideCollapsed(){
+  const [c, setC] = useState(() => lsGet('abg-side') === 'collapsed');
+  useEffect(() => { document.documentElement.classList.toggle('side-collapsed', c); lsSet('abg-side', c ? 'collapsed' : 'open'); }, [c]);
+  return [c, setC];
+}
 function Sidebar(){
   const {nav} = useApp();
-  return html`<aside className="sidebar">
-    <button className="side-logo" onClick=${() => nav('home')} aria-label="ABG Impact Hub home"><img className="side-heart" src="/icon-192.png" alt="" width="132" height="132" /></button>
+  const [collapsed, setCollapsed] = useSideCollapsed();
+  return html`<aside className=${'sidebar' + (collapsed ? ' is-collapsed' : '')} aria-label="ABG Impact Hub">
+    <div className="side-top">
+      <button className="side-logo" onClick=${() => nav('home')} aria-label="ABG Impact Hub home"><img className="side-heart" src="/icon-192.png" alt="" width="132" height="132" /><span className="side-name"><b>ABG</b><span>Impact Hub</span></span></button>
+      <button className="side-collapse" id="side-collapse" aria-label=${collapsed ? 'Expand the sidebar' : 'Collapse the sidebar'} aria-expanded=${!collapsed} title=${collapsed ? 'Expand' : 'Collapse'} onClick=${() => setCollapsed(x => !x)}><${Icon} name=${collapsed ? 'chevR' : 'chevL'} size=${18} /></button>
+    </div>
     <${NavTree} />
-    <div className="side-tag" aria-hidden="true"><span className="art-mark art-side-stroke"></span><p className="side-art">Art changes everything.</p></div>
+    <div className="side-tag" aria-hidden="true"><${MK.SideArt} /><p className="side-art">Art changes everything.</p></div>
   </aside>`;
 }
 function Avatar({name, photo, big}){
@@ -2844,13 +2861,19 @@ function muralFigure(mat){
 /* ---- reusable Hub pieces (Artistic Editorial Minimalism): artistic marks, action cards, stat cards, publication cards ---- */
 /* an approved ABG brush mark, purely decorative: never interactive, never read aloud, never behind text */
 function ArtMark({kind, className}){ return html`<span className=${'art-mark art-' + kind + (className ? ' ' + className : '')} aria-hidden="true"></span>`; }
-function ActionCard({id, tone, icon, title, text, brush, to, disabled}){
+/* the three Home actions: solid ABG color fields, each with its own artistic composition */
+const ACT_ART = {
+  create: () => html`<span className="hub-act-art" aria-hidden="true"><${MK.Blob} v=${0} color="paper" className="aa-blob" /><${MK.Loop} v=${1} color="aubergine" width=${5} className="aa-loop" /><${MK.Brush} v=${1} color="aubergine" className="aa-brush" /></span>`,
+  capture: () => html`<span className="hub-act-art" aria-hidden="true"><${MK.Blob} v=${2} color="peach" className="aa-blob" /><${MK.Burst} color="aubergine" width=${5} className="aa-burst" /><${MK.Brush} v=${2} color="aubergine" className="aa-brush" /></span>`,
+  library: () => html`<span className="hub-act-art" aria-hidden="true"><${MK.Blob} v=${1} color="magenta" className="aa-blob" /><${MK.Arrow} v=${0} color="paper" width=${5} className="aa-arrow" /><${MK.Brush} v=${0} color="paper" className="aa-brush" /></span>`,
+};
+function ActionCard({id, tone, icon, title, text, art, to, disabled}){
   const {nav} = useApp();
   return html`<button className=${'hub-act hub-act-' + tone} id=${id} disabled=${disabled} onClick=${() => nav(to[0], to[1])}>
+    ${ACT_ART[art] ? ACT_ART[art]() : null}
     <span className="hub-act-top"><span className="hub-act-ic"><${Icon} name=${icon} size=${30} /></span><span className="hub-act-go" aria-hidden="true"><${Icon} name="arrow" size=${28} /></span></span>
     <span className="hub-act-title">${title[0]}<br />${title[1]}</span>
     <span className="hub-act-text">${text}</span>
-    <${ArtMark} kind=${'brush ' + 'art-brush-' + (brush || 'sweep')} />
   </button>`;
 }
 function StatCard({id, icon, tone, value, label, sub, onClick}){
@@ -2903,16 +2926,16 @@ function HomeView({tour}){
   const muralSub = murals ? (murals.differs ? 'Figures differ: check the Content Bank' : murals.period ? (/\d/.test(murals.period) ? 'As of ' + murals.period : murals.period) : 'Content Bank') : 'Add it in the Content Bank';
   return html`<div className="view home hub-home">
     <header className="hub-hello">
-      <p className="hub-kicker">ABG Impact Hub${first ? html`<span className="hub-greet"> · Welcome back, ${first}</span>` : null}</p>
+      <${MK.HeroArt} />
+      <p className="hub-kicker">Your creative workspace${first ? html`<span className="hub-greet"> · Welcome back, ${first}</span>` : null}</p>
       <h1 className="hub-h1"><span>Art changes</span> <span>everything.</span></h1>
-      <p className="hub-sub">Your creative workspace.</p>
-      <p className="hub-lede">Create, organize and share the stories behind our impact.</p>
+      <p className="hub-lede">Create, capture and share the stories behind our impact.</p>
     </header>
     ${readOnly ? html`<p className="notice small"><strong>View-only access.</strong> Ask for Editor access to add stories.</p>` : null}
     <div className="hub-acts">
-      <${ActionCard} id="home-materials" tone="blue" icon="image" title=${['Create', 'Material']} text="Bring your ideas to life." brush="sweep" to=${['materials', {tab: 'studio'}]} />
-      <${ActionCard} id="home-capture" tone="gold" icon="openbook" title=${['Capture', 'a Story']} text="Document the moments that matter." brush="dry" to=${['interview']} disabled=${readOnly} />
-      <${ActionCard} id="home-library" tone="lavender" icon="books" title=${['Explore', 'the Library']} text="Discover your creative work." brush="sweep" to=${['library']} />
+      <${ActionCard} id="home-materials" tone="turquoise" icon="spark" title=${['Create', 'Material']} text="Bring your ideas to life." art="create" to=${['materials', {tab: 'studio'}]} />
+      <${ActionCard} id="home-capture" tone="orange" icon="mic" title=${['Capture', 'a Story']} text="Document the moments that matter." art="capture" to=${['interview']} disabled=${readOnly} />
+      <${ActionCard} id="home-library" tone="purple" icon="books" title=${['Explore', 'the Library']} text="Find your creative work and stories." art="library" to=${['materials', {tab: 'library'}]} />
     </div>
     ${stories.some(x => x.demo) ? html`<p className="notice small demo-note"><${DemoPill} /> <span>Stories marked Demo are fictional examples. They count here and in Impact Insights so you can explore, but never appear in reports, exports or Impact Materials. <button className="link-btn" onClick=${() => nav('settings')}>Manage demo stories</button></span></p>` : null}
     <section className="hub-sec hub-glance" aria-label="Impact at a Glance">
@@ -2939,8 +2962,8 @@ function HomeView({tour}){
           : html`<div className="set-panel hub-list"><p className="hub-caught">You're all caught up. New submissions, approvals and drafts will show up here.</p></div>`}
       </section>
     </div>
-    <section className="hub-sec" aria-label="Recent Materials">
-      <div className="hub-sec-head"><h2>Recent Materials</h2>${recent.length ? html`<button className="hub-viewall" id="home-viewall" onClick=${() => nav('materials', {tab: 'library'})}>View all <${Icon} name="arrow" size=${18} /></button>` : null}</div>
+    <section className="hub-sec hub-work" aria-label="Your creative work">
+      <div className="hub-sec-head"><h2>Your creative work</h2>${recent.length ? html`<button className="hub-viewall" id="home-viewall" onClick=${() => nav('materials', {tab: 'library'})}>View all <${Icon} name="arrow" size=${18} /></button>` : null}</div>
       ${recent.length ? html`<div className="hub-mats">${recent.map(r => html`<${HubMatCard} key=${r.key} r=${r} />`)}</div>`
         : matsLoading ? html`<div className="skeleton"></div>`
         : html`<div className="hub-empty"><${ArtMark} kind="hearts" /><div><p className="hub-empty-title">Your first material starts here.</p><p className="muted">Materials you create show up here.</p></div><button className="btn btn-primary btn-sm" onClick=${() => nav('materials', {tab: 'studio'})}><${Icon} name="plus" size=${18} /> Create Material</button></div>`}
@@ -6835,7 +6858,7 @@ const MAT_HELPERS = {isTest, isCommunity, reportable, externalName, externalEvid
 const BR = createBrandUI({html, useState, useEffect, useMemo, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc});
 const CR = createCreativeUI({html, useState, useEffect, useMemo, useRef, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS});
 const EX = createExportUI({html, useState, useEffect, useRef, useApp, Icon, SheetHead});
-const SD = createStudioUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS, CR, EX, BR});
+const SD = createStudioUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h: MAT_HELPERS, CR, EX, BR, MK});
 const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, EX, Studio: SD.StudioHome, Templates: CR.ManageTemplates, References: CR.CreativeReferences, Resources: SD.ResourcesView, StudioPreview: SD.DocPreview});
 function AnalyticsView(){ return html`<${ProgramAnalytics} />`; }
 /* URLs and browser history. Every page change gets a history entry and a readable hash
@@ -7078,7 +7101,7 @@ function App(){
     <div className=${'app' + (focus ? ' focus' : '')}>
       ${!focus && caps.status === 'ready' ? html`<${Sidebar} />` : null}
       ${!focus && caps.status === 'ready' ? html`<${TopBar} />` : null}
-      <main className=${'main sec-' + (groupOf(navItemOf(route)) || 'home')} id="main">${!focus && caps.status === 'ready' ? html`<${HubBar} />` : null}<${PageBoundary} routeKey=${route.key} onHome=${() => nav('home')}>${content}<//>${!focus && caps.status === 'ready' ? html`<footer className="app-foot"><span>© ${new Date().getFullYear()} Arts Bridging the Gap</span><span>ABG Impact Hub ${'v' + APP_VERSION}</span><button className="link-btn" onClick=${() => nav('help')}>Help & Resources</button><button className="link-btn" onClick=${() => nav('help', {topic: 'privacy'})}>Privacy & AI use</button></footer>` : null}</main>
+      <main className=${'main sec-' + (groupOf(navItemOf(route)) || 'home') + (route.name === 'creative' ? ' main-ws' : '')} id="main">${!focus && caps.status === 'ready' && route.name !== 'creative' && !(route.name === 'materials' && (!(route.params || {}).tab || (route.params || {}).tab === 'studio')) ? html`<span className="main-art"><${MK.TitleArt} section=${groupOf(navItemOf(route)) || 'home'} /></span>` : null}${!focus && caps.status === 'ready' ? html`<${HubBar} />` : null}<${PageBoundary} routeKey=${route.key} onHome=${() => nav('home')}>${content}<//>${!focus && caps.status === 'ready' ? html`<footer className="app-foot"><span>© ${new Date().getFullYear()} Arts Bridging the Gap</span><span>ABG Impact Hub ${'v' + APP_VERSION}</span><button className="link-btn" onClick=${() => nav('help')}>Help & Resources</button><button className="link-btn" onClick=${() => nav('help', {topic: 'privacy'})}>Privacy & AI use</button></footer>` : null}</main>
       ${!focus && caps.status === 'ready' ? html`<${TabBar} />` : null}
     </div>
     ${sheet ? html`<${SheetHost} sheet=${sheet} close=${closeSheet} />` : null}

@@ -1,7 +1,7 @@
 /* Creative Studio interface: the creation screen ("What would you like to create?"), the editing studio (canvas,
  * minimal toolbar, outline, AI refinement, sources, checks, versions) and Brand & Resources (official website,
  * reference documents, program knowledge, brand guidelines, media library, design references). */
-import { TYPES, VARIANT_LABELS, ACCENTS, PAPERS, HEADINGS, PRESETS, CATEGORY_RULES, SOURCE_CLASSES, normalizeDoc, normalizeSection, applyOps, createHistory, getField, fieldKind, newId, clone, SCHEMA } from './schema.js';
+import { TYPES, VARIANT_LABELS, ACCENTS, PAPERS, paletteOf, HEADINGS, PRESETS, CATEGORY_RULES, SOURCE_CLASSES, normalizeDoc, normalizeSection, applyOps, createHistory, getField, fieldKind, newId, clone, SCHEMA } from './schema.js';
 import { layoutDoc, statNum } from './layout.js';
 import { checkDoc, blocking } from './qa.js';
 import { faceKey } from '../creative/type.js';
@@ -23,6 +23,22 @@ const EXAMPLES = [
   'A partnership packet for a potential school partner in Hollywood.',
   'An eight-slide deck introducing ABG to a corporate volunteer team.',
 ];
+/* the four material types, each with its own color and mark */
+const CAT_CARDS = [
+  {id: 'impact_report', label: 'Impact Report', icon: 'bars', tone: 'turquoise', desc: 'Outcomes, stories and figures'},
+  {id: 'partnership_packet', label: 'Partnership Packet', icon: 'briefcase', tone: 'magenta', desc: 'For a school, sponsor or partner'},
+  {id: 'slide_deck', label: 'Slide Deck', icon: 'present', tone: 'blue', desc: 'For a meeting, pitch or talk'},
+  {id: 'one_pager', label: 'One-Pager', icon: 'file', tone: 'orange', desc: 'One compelling page'},
+];
+/* a quick reading of the description while it's typed: the type and page count it names (empty when it names
+   neither; the pipeline then decides, with Claude when available) */
+function detectFromText(text){
+  const t = String(text || '').toLowerCase(); if (t.trim().length < 8) return {cat: '', pages: 0};
+  const has = (...w) => w.some(x => t.includes(x));
+  const b = interpret(text, {});
+  const named = has('slide', 'deck', 'presentation', 'powerpoint', 'pitch', 'one-pager', 'one pager', 'one-page', 'one page', 'single page', 'flyer', 'handout', 'leave-behind', 'fact sheet', 'packet', 'proposal', 'partnership', 'sponsor', 'partner with', 'prospectus', 'corporate', 'report', 'annual', 'year in review', 'impact summary', 'impact update');
+  return {cat: named ? b.category : '', pages: b.category === 'one_pager' ? 1 : (b.pagesExplicit ? b.pages : 0)};
+}
 const ago = iso => { if (!iso) return 'never'; const d = (Date.now() - Date.parse(iso)) / 864e5; return d < 1 / 24 ? 'just now' : d < 1 ? Math.round(d * 24) + ' h ago' : Math.round(d) + ' day' + (Math.round(d) === 1 ? '' : 's') + ' ago'; };
 const srcKey = s => typeof s === 'string' ? s : JSON.stringify(s || '');
 
@@ -109,19 +125,20 @@ export function createStudioUI(ui){
     })}</g>`;
   }
   function slantPath(e){ return 'M' + e.x + ',' + (e.y + e.h * 0.24) + ' L' + (e.x + e.w) + ',' + e.y + ' L' + (e.x + e.w - Math.min(e.h * 0.9, e.w * 0.03 + e.h * 0.4)) + ',' + (e.y + e.h) + ' L' + e.x + ',' + (e.y + e.h) + ' Z'; }
-  function PageSvg({page, pi, ts, images, sel, hover, boxes, onPick, onDbl, onHover, editing}){
+  function PageSvg({page, pi, ts, images, sel, hover, boxes, onPick, onDbl, onHover, editing, bare}){
     const id = 'pg' + pi;
-    return html`<svg className="sd-page" viewBox=${'0 0 ' + page.w + ' ' + page.h} role="img" aria-label=${'Page ' + (pi + 1)} data-page=${pi} onMouseLeave=${() => onHover && onHover(null)}>
+    /* bare: a picture of the page (thumbnails, the full-screen preview) with nothing to select */
+    return html`<svg className=${bare ? 'sd-page-pic' : 'sd-page'} viewBox=${'0 0 ' + page.w + ' ' + page.h} role=${bare ? null : 'img'} aria-hidden=${bare ? 'true' : null} aria-label=${bare ? null : 'Page ' + (pi + 1)} data-page=${bare ? null : pi} onMouseLeave=${() => onHover && onHover(null)}>
       <rect x="0" y="0" width=${page.w} height=${page.h} fill=${page.bg || '#FFFFFF'} />
       ${page.els.map((e, i) => {
         const pick = ev => { ev.stopPropagation(); onPick && onPick(e, ev); };
         const dbl = ev => { ev.stopPropagation(); onDbl && onDbl(e); };
         const over = () => onHover && onHover(e.sec || null);
-        const common = {key: e.id || i, 'data-sec': e.sec || null, 'data-field': e.field || null, 'data-role': e.role, onClick: pick, onDoubleClick: dbl, onMouseEnter: over, className: e.sec ? 'sd-el' : null};
+        const common = bare ? {key: e.id || i} : {key: e.id || i, 'data-sec': e.sec || null, 'data-field': e.field || null, 'data-role': e.role, onClick: pick, onDoubleClick: dbl, onMouseEnter: over, className: e.sec ? 'sd-el' : null};
         if (e.type === 'text') { if (editing && editing.sec === e.sec && editing.field === e.field) return null; return html`<g ...${common}><rect x=${e.x} y=${e.y} width=${e.w} height=${Math.max(e.h || 0, 4)} fill="transparent" /><${TextEl} e=${e} ts=${ts} /></g>`; }
         if (e.type === 'rect' && e.role === 'placeholder') return html`<g ...${common}><rect x=${e.x} y=${e.y} width=${e.w} height=${e.h} fill=${e.fill || '#EEE'} stroke="#B9B2A6" strokeDasharray="5 4" /><text x=${e.x + e.w / 2} y=${e.y + e.h / 2 + 4} textAnchor="middle" fontSize=${Math.min(12, e.h / 3)} fill="#55525C" fontFamily="csf-lato-700">${e.placeholderText || 'Placeholder'}</text></g>`;
         if (e.type === 'rect') return e.slant ? html`<path ...${common} d=${slantPath(e)} fill=${e.fill} opacity=${e.opacity == null ? 1 : e.opacity} />` : html`<rect ...${common} x=${e.x} y=${e.y} width=${e.w} height=${e.h} rx=${e.radius || 0} fill=${e.fill || 'none'} stroke=${e.stroke || 'none'} strokeWidth=${e.strokeWidth || 0} opacity=${e.opacity == null ? 1 : e.opacity} />`;
-        if (e.type === 'path') return html`<path key=${e.id || i} d=${pathD(e.pts)} fill="none" stroke=${e.stroke} strokeWidth=${e.width || 1} strokeLinecap="round" strokeLinejoin="round" opacity=${e.opacity == null ? 1 : e.opacity} pointerEvents="none" aria-hidden="true" />`;
+        if (e.type === 'path') return html`<path key=${e.id || i} d=${pathD(e.pts) + (e.closed ? ' Z' : '')} fill=${e.fill || 'none'} stroke=${e.stroke || 'none'} strokeWidth=${e.width || 1} strokeLinecap="round" strokeLinejoin="round" opacity=${e.opacity == null ? 1 : e.opacity} pointerEvents="none" aria-hidden="true" />`;
         if (e.type === 'ellipse') return html`<ellipse ...${common} cx=${e.x + e.w / 2} cy=${e.y + e.h / 2} rx=${e.w / 2} ry=${e.h / 2} fill=${e.fill || 'none'} />`;
         if (e.type === 'line') return html`<line key=${e.id || i} x1=${e.x1} y1=${e.y1} x2=${e.x2} y2=${e.y2} stroke=${e.color} strokeWidth=${e.width || 1} />`;
         if (e.type === 'image') {
@@ -222,37 +239,61 @@ export function createStudioUI(ui){
       setBusy('');
     }
     const kb = site.kb;
+    /* what the Studio reads from the description as it's typed (the same rules the pipeline starts from) */
+    const seen = useMemo(() => detectFromText(request), [request]);
+    const effCat = cat || seen.cat; const effPages = pages || seen.pages;
+    const unit = effCat === 'slide_deck' ? 'slides' : 'pages';
+    const lenText = effCat === 'one_pager' ? '1 page' : effPages ? effPages + ' ' + unit + (pages ? '' : ' (from your description)') : 'Automatic';
+    const srcText = ['ABG website', 'Impact Journal', 'brand library'].concat(refs.length ? [refs.length + ' reference' + (refs.length === 1 ? '' : 's')] : []).join(' + ');
     return html`<div className="sd-home">
+      <${ui.MK.StudioArt} />
       <section className="sd-create" aria-labelledby="sd-create-h">
-        <h2 id="sd-create-h">What would you like to create?</h2>
+        <header className="sd-hero"><p className="sd-crumb"><span>Materials</span> / <span>Creative Studio</span></p>
+          <h1 id="sd-create-h" className="sd-h1">Let’s create something.</h1>
+          <p className="sd-lede">Tell us what you need. We’ll bring it to life, the ABG way.</p></header>
         ${p.adapt && src ? html`<p className="notice small" id="sd-adapting"><strong>Adapting “${src.title}”.</strong> Choose the new audience; the Studio makes a new draft for them from current knowledge. The original stays as it is.</p>` : null}
         ${p.from && !p.keep && src ? html`<p className="notice small"><strong>Regenerating “${src.title}”</strong> with the latest website, Impact Journal and brand information. The original stays as it is.</p>` : null}
         ${p.brief && p.brief.storyIds && p.brief.storyIds.length ? html`<p className="notice small" id="cs-story-pick">Features the story you chose from the Story Library. Only its approved content is used.</p>` : null}
-        <p className="muted">Describe what you need. The Studio works out the audience, purpose and format, finds what ABG knows about it, and designs an editable draft.</p>
-        <textarea id="sd-request" className="textarea sd-request" rows="4" placeholder=${EXAMPLES[0]} value=${request} onChange=${e => setRequest(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) create(); }}></textarea>
-        <div className="sd-chips" role="group" aria-label="Material type (optional)">${Object.entries(CAT_LABEL).map(([id, label]) => html`<button key=${id} type="button" className=${'chip' + (cat === id ? ' on' : '')} aria-pressed=${cat === id} onClick=${() => setCat(cat === id ? '' : id)}>${label}</button>`)}</div>
-        <div className="sd-dir" role="radiogroup" aria-label="Creative direction (optional)">
-          <span className="sd-dir-label">Look</span>
-          ${Object.entries(DIRECTIONS).map(([k, d]) => html`<button key=${k} type="button" role="radio" id=${'sd-dir-' + k} aria-checked=${dir === k} className=${'sd-dir-opt' + (dir === k ? ' on' : '')} title=${d.desc} onClick=${() => setDir(k)}>${d.label}</button>`)}
-        </div>
-        <div className="sd-create-foot">
-          <div className="sd-create-opts">
-            <button type="button" className="link-btn small" id="sd-refs" onClick=${() => openSheet(close => html`<${CR.RefPickerSheet} picks=${refs.map(id => ({id, use: 'all'}))} onSave=${pk => { setRefs(pk.map(x => x.id)); close(); }} close=${close} />`)}><${Icon} name="link" size=${15} /> ${refs.length ? refs.length + ' reference' + (refs.length === 1 ? '' : 's') + ' chosen' : 'Optional reference materials'}</button>
-            <button type="button" className="link-btn small" id="sd-adv" aria-expanded=${adv} onClick=${() => setAdv(a => !a)}>${adv ? 'Hide' : 'More'} options</button>
+        <h2 className="sd-q">What would you like to create?</h2>
+        <div className="sd-chips sd-cats" role="group" aria-label="Material type (optional: the Studio works it out from your description)">${CAT_CARDS.map(c => { const on = cat === c.id; const guess = !cat && seen.cat === c.id && asStr(request);
+          return html`<button key=${c.id} type="button" className=${'chip sd-cat sd-cat-' + c.tone + (on ? ' on' : '') + (guess ? ' guess' : '')} aria-pressed=${on} onClick=${() => setCat(on ? '' : c.id)}>
+            <span className="sd-cat-ic"><${Icon} name=${c.icon} size=${26} /></span><strong>${c.label}</strong><small>${c.desc}</small>
+            ${on ? html`<span className="sd-cat-tick" aria-hidden="true"><${Icon} name="check" size=${14} /></span>` : guess ? html`<span className="sd-cat-guess">Detected</span>` : null}</button>`; })}</div>
+        <div className="sd-describe">
+          <label htmlFor="sd-request" className="sd-describe-h">Describe your material</label>
+          <textarea id="sd-request" className="sd-request" rows="4" placeholder=${EXAMPLES[0]} value=${request} onChange=${e => setRequest(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) create(); }}></textarea>
+          <div className="sd-describe-foot">
+            <button type="button" className="sd-attach" id="sd-refs" onClick=${() => openSheet(close => html`<${CR.RefPickerSheet} picks=${refs.map(id => ({id, use: 'all'}))} onSave=${pk => { setRefs(pk.map(x => x.id)); close(); }} close=${close} />`)}><${Icon} name="link" size=${17} /> ${refs.length ? refs.length + ' reference' + (refs.length === 1 ? '' : 's') + ' chosen' : 'Add a reference'}</button>
+            <button type="button" className="link-btn small" id="sd-upload-ref" onClick=${() => nav('materials', {tab: 'resources', sub: 'references'})}>Upload a new reference</button>
+            ${asStr(request) && !cat ? html`<span className="sd-detect small" id="sd-detect" role="status">${seen.cat ? html`Reads as a <strong>${CAT_LABEL[seen.cat]}</strong>${seen.pages && seen.cat !== 'one_pager' ? html`, <strong>${seen.pages} ${seen.cat === 'slide_deck' ? 'slides' : 'pages'}</strong>` : null}` : 'The Studio will choose the type from your description'}</span>` : null}
           </div>
-          <button className="btn btn-primary sd-go" id="sd-create" disabled=${(!asStr(request) && !(p.adapt && src)) || !!busy} onClick=${create}><${Icon} name="spark" size=${18} /> Create material</button>
+        </div>
+        <div className="sd-dirs" role="radiogroup" aria-label="Creative direction (optional)" id="sd-dirs">
+          <p className="sd-dirs-h">Creative direction <small>Optional · ABG Signature unless you choose another</small></p>
+          ${Object.entries(DIRECTIONS).map(([k, d]) => html`<button key=${k} type="button" role="radio" id=${'sd-dir-' + k} aria-checked=${dir === k} className=${'sd-dir-card' + (dir === k ? ' on' : '')} onClick=${() => setDir(k)}>
+            <${ui.MK.DirectionPreview} dir=${k} /><span><strong>${d.label}</strong><small>${d.desc}</small></span></button>`)}
+        </div>
+        <dl className="sd-summary" aria-label="What the Studio will make">
+          <div><dt>Creative style</dt><dd>${DIRECTIONS[dir].label}</dd></div>
+          <div><dt>Length</dt><dd><select className="sd-len-sel" id="sd-len" aria-label="Length" value=${pages} onChange=${e => setPages(+e.target.value)} disabled=${effCat === 'one_pager'}><option value="0">${effCat === 'one_pager' ? '1 page' : seen.pages ? seen.pages + ' ' + unit + ' (from your description)' : 'Automatic'}</option>${effCat === 'one_pager' ? null : (effCat === 'slide_deck' ? [3, 4, 5, 6, 7, 8, 9, 10, 12, 15] : [2, 3, 4, 5, 6, 7, 8, 10, 12]).map(n => html`<option key=${n} value=${n}>${n} ${unit}</option>`)}</select></dd></div>
+          <div><dt>Sources</dt><dd>${srcText}</dd></div>
+        </dl>
+        <div className="sd-create-foot">
+          <p className="sd-promise small">Custom-designed. On brand.<br />Built from ABG’s stories and impact.</p>
+          <div className="sd-create-opts"><button type="button" className="link-btn small" id="sd-adv" aria-expanded=${adv} onClick=${() => setAdv(a => !a)}>${adv ? 'Fewer' : 'More'} options</button></div>
+          <button className="btn btn-primary sd-go" id="sd-create" disabled=${(!asStr(request) && !(p.adapt && src)) || !!busy} onClick=${create}>Create material <${Icon} name="arrow" size=${18} /></button>
         </div>
         ${adv ? html`<div className="sd-adv">
           <label className="small">Audience<select className="select select-sm" id="sd-aud" value=${aud} onChange=${e => setAud(e.target.value)}><option value="">${p.adapt ? 'Choose an audience' : 'Work it out from the request'}</option>${[['schools', 'Schools and teachers'], ['individual_donors', 'Individual donors'], ['major_donors', 'Major donors'], ['foundations', 'Foundations'], ['corporate', 'Corporate partners'], ['community', 'Community councils'], ['artists', 'Artists and volunteers'], ['general', 'General audiences']].map(([v, l]) => html`<option key=${v} value=${v}>${l}</option>`)}</select></label>
-          <label className="small">Length<select className="select select-sm" id="sd-len" value=${pages} onChange=${e => setPages(+e.target.value)} disabled=${cat === 'one_pager'}><option value="0">Automatic</option>${(cat === 'slide_deck' ? [3, 4, 5, 6, 7, 8, 9, 10, 12, 15] : [2, 3, 4, 5, 6, 7, 8, 10, 12]).map(n => html`<option key=${n} value=${n}>${n} ${cat === 'slide_deck' ? 'slides' : 'pages'}</option>`)}</select></label>
-          <label className="small">Design<select className="select select-sm" id="sd-preset" value=${preset} onChange=${e => setPreset(e.target.value)}><option value="">Automatic (follows the look)</option>${Object.entries(PRESETS).map(([k, v]) => html`<option key=${k} value=${k}>${v.label}</option>`)}</select></label>
+          <label className="small">Design reference<select className="select select-sm" id="sd-preset" value=${preset} onChange=${e => setPreset(e.target.value)}><option value="">Automatic (follows the creative direction)</option>${Object.entries(PRESETS).map(([k, v]) => html`<option key=${k} value=${k}>${v.label}</option>`)}</select></label>
         </div>` : null}
-        ${busy ? html`<div className="mt-busy" role="status" id="sd-busy"><span className="mt-spin" aria-hidden="true"></span><span>${busy}</span></div>` : null}
+        ${busy ? html`<div className="mt-busy sd-busy" role="status" id="sd-busy"><span className="mt-spin" aria-hidden="true"></span><span>${busy}</span></div>` : null}
         ${err ? html`<p className="error">${err}</p>` : null}
         ${!caps.sample ? html`<p className="small notice">Claude isn’t available here, so the Studio assembles drafts from ABG’s own words (website, Impact Journal and Brand Library) without rewriting them.</p>` : null}
         ${legacyCount ? html`<p className="small muted">Need an uploaded or Canva design instead? <button className="link-btn" onClick=${() => nav('builder', {})}>Use an uploaded template</button></p>` : null}
         ${!brandReady ? html`<p className="small notice">Drafts can’t be saved until the Brand Library is set up on the server. You can still create, edit and export.</p>` : null}
       </section>
+      ${!request ? html`<section className="sd-examples"><h3 className="sd-small-h">Try one of these</h3>${EXAMPLES.map((x, i) => html`<button key=${i} type="button" className="sd-example" onClick=${() => setRequest(x)}><${Icon} name="spark" size=${16} /><span>${x}</span></button>`)}</section>` : null}
       <section className="sd-knows" aria-label="What the Studio knows">
         <div><${Icon} name="globe" size=${18} /><span><strong>Official website</strong><small>${site.state === 'missing' ? 'Not set up yet' : kb && kb.pages.length ? kb.pages.length + ' pages · ' + kb.programs.filter(x => !x.notIndexed).length + ' programs · read ' + ago(site.sync && site.sync.last_ok_at) : site.running ? 'Reading the website…' : 'Not read yet'}</small></span></div>
         <div><${Icon} name="openbook" size=${18} /><span><strong>Impact Journal</strong><small>Verified figures and approved stories, used only when they fit</small></span></div>
@@ -260,8 +301,7 @@ export function createStudioUI(ui){
         <div><${Icon} name="palette" size=${18} /><span><strong>Brand Library</strong><small>Logo, fonts, colors and approved photos</small></span></div>
         <button className="link-btn small" onClick=${() => nav('materials', {tab: 'resources'})}>Brand & Resources →</button>
       </section>
-      ${!request ? html`<section className="sd-examples"><h3 className="small muted">Try</h3>${EXAMPLES.map((x, i) => html`<button key=${i} type="button" className="sd-example" onClick=${() => setRequest(x)}>${x}</button>`)}</section>` : null}
-      ${recent.length ? html`<section className="sd-recent"><div className="row-between"><h3>Recent materials</h3><button className="link-btn small" onClick=${() => nav('materials', {tab: 'library'})}>Materials Library →</button></div>
+      ${recent.length ? html`<section className="sd-recent"><div className="row-between"><h3 className="sd-small-h">Recent materials</h3><button className="link-btn small" onClick=${() => nav('materials', {tab: 'library'})}>Materials Library →</button></div>
         <ul>${recent.map(x => html`<li key=${x.id}><button type="button" onClick=${() => nav('creative', {id: x.id})}><strong>${x.title}</strong><small>${CAT_LABEL[(x.brief || {}).category] || 'Material'} · ${(x.status || 'draft').replace('_', ' ')} · ${fmtDate(x.updated_at || x.created_at)}</small></button></li>`)}</ul></section>` : null}
     </div>`;
   }
@@ -282,7 +322,10 @@ export function createStudioUI(ui){
     const [sel, setSel] = useState(null); const [field, setField] = useState(null); const [hover, setHover] = useState(null);
     const [editing, setEditing] = useState(null);
     const [zoom, setZoom] = useState(0); /* 0 = fit width */
-    const [panel, setPanel] = useState('ai'); const [outline, setOutline] = useState(() => typeof innerWidth === 'undefined' || innerWidth >= 1000); const [side, setSide] = useState(true);
+    const [panel, setPanel] = useState('ai'); const [side, setSide] = useState(true);
+    /* the page in view (thumbnails, page navigation, "current page" refinements) and the full-screen preview */
+    const [curPage, setCurPage] = useState(0); const [preview, setPreview] = useState(null);
+    const [target, setTarget] = useState('auto');
     const [saveState, setSaveState] = useState('saved');
     const [aiText, setAiText] = useState(''); const [aiBusy, setAiBusy] = useState(''); const [aiResult, setAiResult] = useState(null);
     const [busy, setBusy] = useState('');
@@ -302,6 +345,16 @@ export function createStudioUI(ui){
     const autoRan = useRef(false); const exportRef = useRef(null);
     useEffect(() => { if (!autoExport || autoRan.current || !laid || !ts || !exportRef.current) return; autoRan.current = true; try { history.replaceState(history.state, '', location.href.replace(/([?&])export=[^&]*&?/, '$1').replace(/[?&]$/, '')); } catch (e) {} exportRef.current(autoExport); }, [autoExport, laid, ts]);
     useEffect(() => { const k = e => keyRef.current && keyRef.current(e); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
+    /* the page in view follows scrolling */
+    useEffect(() => {
+      if (!laid || !window.IntersectionObserver) return;
+      const vis = new Map();
+      const io = new IntersectionObserver(es => { es.forEach(e => vis.set(+e.target.dataset.pi, e.intersectionRatio)); let best = -1, br = 0; vis.forEach((r, i) => { if (r > br + 0.001) { br = r; best = i; } }); if (best >= 0) setCurPage(best); }, {threshold: [0, 0.25, 0.5, 0.75, 1]});
+      document.querySelectorAll('.sd-pagewrap[data-pi]').forEach(el => io.observe(el));
+      return () => io.disconnect();
+    }, [laid && laid.pages.length, zoom]);
+    /* leaving full screen (Esc) closes the preview */
+    useEffect(() => { const f = () => { if (!document.fullscreenElement) setPreview(null); }; document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
     if (legacy) return html`<${LegacyBridge} row=${row0} />`;
     if (!doc) return html`<div className="view">${app.brand && app.brand.state !== 'ready' ? html`<div className="skeleton mt-skel"></div>` : html`<div className="empty"><h3>This material isn’t in the library</h3><button className="btn btn-primary" onClick=${() => nav('materials', {tab: 'studio'})}>Creative Studio</button></div>`}</div>`;
 
@@ -333,7 +386,7 @@ export function createStudioUI(ui){
     }
     const undo = () => { const p = hist.current.undo(doc); if (p) { setDoc(p.doc); persist(p.doc, checks); bump(n => n + 1); setAiResult(null); } };
     const redo = () => { const p = hist.current.redo(doc); if (p) { setDoc(p.doc); persist(p.doc, checks); bump(n => n + 1); } };
-    keyRef.current = e => { if (editing || /input|textarea|select/i.test((e.target && e.target.tagName) || '')) return; const mod = e.metaKey || e.ctrlKey; if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); } else if (e.key === 'Escape') { setSel(null); setField(null); } };
+    keyRef.current = e => { if (preview != null) { if (e.key === 'Escape') closePreview(); else if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); setPreview(x => Math.min((laid ? laid.pages.length : 1) - 1, x + 1)); } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); setPreview(x => Math.max(0, x - 1)); } return; } if (editing || /input|textarea|select/i.test((e.target && e.target.tagName) || '')) return; const mod = e.metaKey || e.ctrlKey; if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); } else if (e.key === 'Escape') { setSel(null); setField(null); } };
 
     /* ---- direct editing ---- */
     const startEdit = (sid, f) => { if (readOnly) return; const s = secById(sid); if (!s || !f) return; const kind = fieldKind(s.type, f); if (!['line', 'title', 'para', 'stat'].includes(kind) && !(f === 'items' && s.type === 'partners')) return; setSel(sid); setField(f); preEdit.current = laid; setEditing({sec: sid, field: f, start: true}); };
@@ -376,8 +429,13 @@ export function createStudioUI(ui){
       setAiBusy('');
     }
     /* ---- AI refinement: targeted (selected section) or document-wide ---- */
-    async function refine(instruction, scopeId){
+    async function refine(instruction, scopeId, opts){
       if (!asStr(instruction)) return;
+      const o = opts || {}; const asked = instruction;
+      /* a refinement aimed at one page: Claude is told which sections are on it, and changes elsewhere are dropped */
+      if (o.pageSecs && o.pageSecs.length) instruction = 'Change only page ' + o.page + ' (the sections ' + o.pageSecs.map(id => '"' + id + '"').join(', ') + '); leave every section on the other pages exactly as it is. ' + instruction;
+      /* aimed at one element of the selected section */
+      if (scopeId && o.field) instruction = 'Change only the ' + o.field + ' of this section. ' + instruction;
       if (!caps.sample) { showToast('Claude isn’t available here. Edit the text directly, or use the layout and design controls.'); return; }
       /* "this photo", "this section": staff mean the one they're looking at, so ask them to select it rather than guess */
       if (!scopeId && /\bthis (photo|photograph|picture|image|section|quote|paragraph|headline)\b/i.test(instruction)) { setAiResult({summary: 'Select it on the page first (click it once), then ask again. Without a selection, the change would apply to the whole document.', changes: [], notes: []}); return; }
@@ -386,21 +444,22 @@ export function createStudioUI(ui){
         const r = retrievalFor(instruction);
         const raw = await caps.sample.json(refinePrompt(doc, instruction, scopeId, r, laid ? pageMap(laid) : null, laid ? laid.pages.length : null));
         const res = checkOps(raw, doc, scopeId, r);
+        if (o.pageSecs && o.pageSecs.length) { const keep = new Set(o.pageSecs); const orig = new Map(doc.sections.map(x => [x.id, x])); res.doc = Object.assign({}, res.doc, {sections: res.doc.sections.map(x => orig.has(x.id) && !keep.has(x.id) ? orig.get(x.id) : x)}); res.changes = res.changes.filter(c => !c.section || keep.has(c.section) || !orig.has(c.section)); }
         if (!res.changes.length && !(!scopeId && requestedCount(instruction, laid ? laid.pages.length : 0))) { setAiResult({summary: res.summary || 'No change was made.', changes: [], notes: res.notes}); setAiBusy(''); return; }
         /* new sources the change relies on travel with the document */
         const used = new Set(res.doc.sections.flatMap(s => s.sources)); const next = clone(res.doc); used.forEach(sid => { if (!next.sources[sid] && r.sources[sid]) next.sources[sid] = r.sources[sid]; });
-        res.changes.forEach(c => { const s = next.sections.find(x => x.id === c.section); if (s) s.ai = 'Changed by Claude: ' + trunc(instruction, 120); });
-        hist.current.push(doc, 'AI: ' + trunc(instruction, 40));
+        res.changes.forEach(c => { const s = next.sections.find(x => x.id === c.section); if (s) s.ai = 'Changed by Claude: ' + trunc(asked, 120); });
+        hist.current.push(doc, 'AI: ' + trunc(asked, 40));
         let final = next; let fitNotes = [];
         /* a length stated in the instruction is held even if the proposed changes didn't set it */
         const wantN = !scopeId && final.category !== 'one_pager' ? requestedCount(instruction, laid ? laid.pages.length : final.settings.pages) : 0;
         if (wantN && final.settings.pages !== wantN) final = applyOps(final, [{op: 'pages', count: wantN}], {}).doc;
         /* a document-wide change can change the page structure: plan the pages again and hold the page count;
            a change to one section only reflows */
-        if (ts && !scopeId && final.category !== 'one_pager') { setAiBusy('Balancing the pages…'); const f = await enforcePages(final, {ts, brand, sample: caps.sample, r, onStep: setAiBusy}); final = f.doc; fitNotes = f.notes; }
+        if (ts && !scopeId && !(o.pageSecs && o.pageSecs.length) && final.category !== 'one_pager') { setAiBusy('Balancing the pages…'); const f = await enforcePages(final, {ts, brand, sample: caps.sample, r, onStep: setAiBusy}); final = f.doc; fitNotes = f.notes; }
         else if (ts) { const l = layoutDoc(final, ts, brand, {auto: true}); if (l.fixes.length) final = applyOps(final, l.fixes, {}).doc; }
         setDoc(final); persist(final, checks); bump(n => n + 1);
-        if (rowRef.current) saveVersion(app, rowRef.current, final, 'ai', 'Claude: ' + trunc(instruction, 120)).catch(() => {});
+        if (rowRef.current) saveVersion(app, rowRef.current, final, 'ai', 'Claude: ' + trunc(asked, 120)).catch(() => {});
         setAiResult({summary: res.summary, changes: res.changes, notes: res.notes.concat(fitNotes), undoable: true}); setAiText('');
       } catch (e) { setAiResult({summary: 'That didn’t work: ' + (e.message || 'try again.'), changes: [], notes: []}); }
       setAiBusy('');
@@ -481,7 +540,7 @@ export function createStudioUI(ui){
     }
     async function submit(){ setBusy('Saving files and sending for review…'); try { await finalize(); const r = rowRef.current; await app.brand.api.update('creative_materials', r.id, {status: 'in_review', history: (r.history || []).concat([{at: new Date().toISOString(), by: me(), action: 'in_review'}])}); r.status = 'in_review'; await app.brand.reload(); showToast('Sent for review.'); bump(n => n + 1); } catch (e) { showToast(e.message || 'Couldn’t send it.'); } setBusy(''); }
     async function approve(){
-      if (blocking(checks).length) { showToast('Resolve the errors in the checks before approving.'); setPanel('checks'); setSide(true); return; }
+      if (blocking(checks).length) { showToast('Resolve the errors in the checks before approving.'); setPanel('details'); setSide(true); return; }
       setBusy('Making the final files and approving…');
       try { await finalize(); const r = rowRef.current; await app.brand.api.update('creative_materials', r.id, {status: 'approved', history: (r.history || []).concat([{at: new Date().toISOString(), by: me(), action: 'approved'}])}); r.status = 'approved'; await saveVersion(app, r, doc, 'manual', 'Approved version'); await app.brand.reload(); showToast('Approved. This version is now preserved exactly as it is.'); bump(n => n + 1); }
       catch (e) { showToast(e.message || 'Couldn’t approve.'); }
@@ -493,61 +552,91 @@ export function createStudioUI(ui){
       const row = Object.assign({id: nid, status: 'draft', regenerated_from: src.id, created_by: me(), history: [{at: new Date().toISOString(), by: me(), action: 'created', note: 'Editable copy of an approved material'}]}, rowFor(doc, checks));
       try { await app.brand.api.save('creative_materials', row); await saveVersion(app, row, doc, 'copied', 'Copied from the approved version'); await app.brand.reload(); nav('creative', {id: nid}); showToast('Editable draft created. It needs approval again before external use.'); } catch (e) { showToast(e.message || 'Couldn’t copy.'); }
     }
-    async function openVersions(){ setPanel('versions'); setSide(true); if (rowRef.current) setVersions(await loadVersions(app, rowRef.current)); }
+    async function openVersions(){ setPanel('details'); setSide(true); if (rowRef.current) setVersions(await loadVersions(app, rowRef.current)); }
     async function saveNamedVersion(){ const note = window.prompt('Name this version (optional)', ''); if (note === null) return; try { await saveVersion(app, rowRef.current, doc, 'manual', note || 'Saved version'); setVersions(await loadVersions(app, rowRef.current)); showToast('Version saved.'); } catch (e) { showToast(e.message); } }
     async function restore(v){ hist.current.push(doc, 'Restore version ' + v.n); const d = normalizeDoc(v.doc); setDoc(d); persist(d, checks); bump(n => n + 1); try { await saveVersion(app, rowRef.current, d, 'restored', 'Restored version ' + v.n); setVersions(await loadVersions(app, rowRef.current)); } catch (e) {} showToast('Restored version ' + v.n + '. Undo to go back.'); }
 
+    /* ---- pages: thumbnails, navigation, order ---- */
+    const nPages = laid ? laid.pages.length : 0;
+    const startOf = laid ? pageMap(laid) : {};
+    const secsOnPage = pi => doc.sections.filter(x => startOf[x.id] === pi + 1).map(x => x.id);
+    const pageLabel = pi => { const ids = laid ? [...new Set(laid.boxes.filter(b => b.page === pi).map(b => b.sec))] : []; const sx = ids.map(secById).filter(Boolean); const first = sx[0];
+      if (!first) return doc.format === 'slide' ? 'Slide' : 'Page'; if (pi === 0 && first.type === 'hero') return 'Cover';
+      return trunc(asStr(first.fields.title || first.fields.name || first.fields.kicker) || TYPES[first.type].label, 26); };
+    const unit = doc.format === 'slide' ? 'slide' : 'page'; const Unit = doc.format === 'slide' ? 'Slide' : 'Page';
+    const goPage = (pi, smooth) => { const i = Math.max(0, Math.min(nPages - 1, pi)); setCurPage(i); const el = document.getElementById('sd-p-' + i); if (el && el.scrollIntoView) el.scrollIntoView({block: 'start', behavior: smooth === false ? 'auto' : 'smooth'}); };
+    const coverFirst = () => { const f = doc.sections[0]; return f && f.type === 'hero'; };
+    const movePage = (pi, d) => {
+      const a = d < 0 ? pi - 1 : pi, b = a + 1; if (a < 0 || b >= nPages) return;
+      if (a === 0 && coverFirst()) { showToast('The cover stays the first ' + unit + '.'); return; }
+      const A = secsOnPage(a), B = secsOnPage(b); if (!A.length || !B.length) return;
+      const at = doc.sections.findIndex(x => x.id === A[0]);
+      const ops = B.map((id, k) => ({op: 'move', section: id, to: at + k})).concat([{op: 'break', section: B[0], on: true}, {op: 'break', section: A[0], on: true}]);
+      change(ops, 'Move ' + unit + ' ' + (pi + 1), {autofix: false}); setCurPage(pi + d);
+    };
+    const removePage = pi => {
+      if (pi === 0 && coverFirst()) { showToast('The cover can’t be removed. Change it instead.'); return; }
+      const ids = secsOnPage(pi); if (!ids.length) return;
+      openSheet(close => html`<${ConfirmSheet} close=${close} title=${'Remove ' + unit + ' ' + (pi + 1) + '?'} body=${'Its ' + ids.length + ' section' + (ids.length === 1 ? '' : 's') + ' (' + ids.map(id => { const x = secById(id); return x ? asStr(x.fields.title || x.fields.name) || TYPES[x.type].label : ''; }).filter(Boolean).join(', ') + ') will be removed. You can undo this.'} confirmLabel=${'Remove ' + unit} onConfirm=${() => { close(); const ops = ids.map(id => ({op: 'remove', section: id})); if (doc.settings.pages && doc.category !== 'one_pager') ops.push({op: 'pages', count: Math.max(1, nPages - 1)}); change(ops, 'Remove ' + unit + ' ' + (pi + 1)); setSel(null); setCurPage(Math.max(0, pi - 1)); }} />`);
+    };
+    const addPage = () => { if (doc.category === 'one_pager') { change([{op: 'settings', settings: {allowMore: true, maxPages: 2}}], 'Allow a second page', {autofix: false}); showToast('This one-pager may now run to two pages.'); return; } setLength(nPages + 1); };
+    const openPreview = pi => { setPreview(pi == null ? curPage : pi); setTimeout(() => { const el = document.getElementById('sd-preview'); if (el && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {}); }, 30); };
+    const closePreview = () => { setPreview(null); if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); };
+
     /* ---- layout of the screen ---- */
     const pageW = laid && laid.pages[0] ? laid.pages[0].w : 612;
-    const fit = Math.max(0.3, Math.min(doc.format === 'slide' ? 0.62 : 1.4, (cw - 48) / pageW));
+    const fit = Math.max(0.3, Math.min(doc.format === 'slide' ? 1.25 : 1.3, (cw - 64) / pageW));
     const scale = zoom || fit;
+    const zoomBy = f => setZoom(z => Math.max(0.25, Math.min(3, Math.round((z || fit) * f * 100) / 100)));
     const errs = blocking(checks); const warns = checks.filter(c => c.level === 'warning');
     const r = rowRef.current; const status = r ? r.status : 'unsaved';
     const selChecks = selSec ? checks.filter(c => c.sec === selSec.id) : [];
     const editEl = editing && laid ? (() => { for (let pi = 0; pi < laid.pages.length; pi++) { const e = laid.pages[pi].els.find(x => x.sec === editing.sec && x.field === editing.field && x.type === 'text'); if (e) return {e, pi}; } return null; })() : null;
     const sourcesOf = s => (s ? s.sources : Object.keys(doc.sources)).map(sid => doc.sources[sid]).filter(Boolean);
-    return html`<div className=${'sd-editor' + (outline ? ' with-outline' : '') + (side ? ' with-side' : '')}>
+    /* what a refinement applies to: the selected element, the selected section, the page in view, or everything */
+    const FIELD_NAMES = {title: 'headline', subtitle: 'subheading', kicker: 'kicker', body: 'text', text: 'quotation', items: 'list', photo: 'photo', name: 'name', action: 'call to action'};
+    const fieldLabel = field ? (FIELD_NAMES[String(field).split('.')[0]] || String(field).split('.')[0]) : '';
+    const tgt = target === 'auto' ? (selSec ? (field ? 'element' : 'section') : 'doc') : target;
+    const tgtOk = tgt === 'doc' || tgt === 'page' || (tgt === 'section' && selSec) || (tgt === 'element' && selSec && field);
+    const runRefine = text => { if (tgt === 'element' && selSec && field) return refine(text, selSec.id, {field: fieldLabel}); if ((tgt === 'section' || tgt === 'element') && selSec) return refine(text, selSec.id); if (tgt === 'page' && nPages > 1) return refine(text, null, {page: curPage + 1, pageSecs: laid ? [...new Set(laid.boxes.filter(b => b.page === curPage).map(b => b.sec))] : []}); return refine(text, null); };
+    /* the section list in the Design tab follows the selected section, otherwise the page in view */
+    const outPage = sel && laid && laid.boxes.some(b => b.sec === sel) ? laid.boxes.find(b => b.sec === sel).page : curPage;
+    const sizeOf = pg => ({width: pg.w * scale + 'px', height: pg.h * scale + 'px'});
+    return html`<div className=${'sd-editor sd-ws' + (side ? ' with-side' : '')}>
       <header className="sd-top">
-        <button className="btn btn-quiet btn-sm" onClick=${() => nav('materials', {tab: 'studio'})}><${Icon} name="back" size=${16} /> Creative Studio</button>
-        <input className="sd-title" id="sd-title" aria-label="Title" value=${doc.title} readOnly=${readOnly} onChange=${e => change([{op: 'title', value: e.target.value}], 'Rename', {coalesce: true, autofix: false})} />
-        <span className="sd-top-meta"><${Pill} tone=${status === 'approved' ? 'good' : status === 'in_review' ? 'purple' : 'neutral'} dot=${true}>${status === 'unsaved' ? 'Not saved' : status.replace('_', ' ')}<//><span className=${'sd-saved ' + saveState} id="sd-saved">${!r ? 'Not saved: set up the Brand Library to keep drafts' : readOnly ? 'Preserved' : saveState === 'saving' ? 'Saving…' : saveState === 'unsaved' ? 'Unsaved changes' : saveState === 'error' ? 'Not saved' : html`<${Icon} name="check" size=${14} /> Saved`}</span></span>
+        <button className="sd-back" id="sd-back" onClick=${() => nav('materials', {tab: 'library'})}><${Icon} name="back" size=${17} /> Materials</button>
+        <div className="sd-titlebox">
+          <input className="sd-title" id="sd-title" aria-label="Title" value=${doc.title} readOnly=${readOnly} onChange=${e => change([{op: 'title', value: e.target.value}], 'Rename', {coalesce: true, autofix: false})} />
+          <span className="sd-top-meta"><${Pill} tone=${status === 'approved' ? 'good' : status === 'in_review' ? 'purple' : 'neutral'} dot=${true}>${status === 'unsaved' ? 'Not saved' : status.replace('_', ' ')}<//><span className=${'sd-saved ' + saveState} id="sd-saved" role="status">${!r ? 'Not saved: set up the Brand Library to keep drafts' : readOnly ? 'Preserved' : saveState === 'saving' ? 'Saving…' : saveState === 'unsaved' ? 'Unsaved changes' : saveState === 'error' ? 'Not saved' : html`<${Icon} name="check" size=${14} /> All changes saved`}</span></span>
+        </div>
+        <div className="sd-hist" role="group" aria-label="History">
+          <button className="icon-btn" id="sd-undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled=${readOnly || !hist.current.past.length} onClick=${undo}><${Icon} name="undo" size=${19} /></button>
+          <button className="icon-btn" id="sd-redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled=${readOnly || !hist.current.future.length} onClick=${redo}><${Icon} name="redo" size=${19} /></button>
+        </div>
         <div className="sd-top-btns">
-          <div className="cr-menu"><button className="btn btn-ghost btn-sm" id="sd-export" aria-haspopup="menu" aria-expanded=${menu} disabled=${!laid || !!busy} onClick=${() => setMenu(m => !m)}><${Icon} name="download" size=${16} /> Export</button>
+          ${r && status === 'draft' ? html`<button className="btn btn-quiet btn-sm" id="sd-submit" disabled=${!!busy} onClick=${submit}>Send for review</button>` : null}
+          ${r && isAdmin && (status === 'draft' || status === 'in_review') ? html`<button className="btn btn-quiet btn-sm" id="sd-approve" disabled=${!!busy || errs.length > 0} title=${errs.length ? 'Resolve the errors first' : ''} onClick=${approve}><${Icon} name="check" size=${16} /> Approve</button>` : null}
+          ${r && readOnly ? html`<button className="btn btn-ghost btn-sm" id="sd-copy" onClick=${editCopy}><${Icon} name="copy" size=${16} /> Edit a copy</button>` : null}
+          <button className="btn btn-ghost btn-sm" id="sd-preview-btn" disabled=${!laid} onClick=${() => openPreview()}><${Icon} name="eye" size=${16} /> Preview</button>
+          <div className="cr-menu"><button className="btn btn-primary btn-sm" id="sd-export" aria-haspopup="menu" aria-expanded=${menu} disabled=${!laid || !!busy} onClick=${() => setMenu(m => !m)}>Export <${Icon} name="download" size=${16} /></button>
             ${menu ? html`<div className="cr-menu-pop sd-export-menu xp-menu" role="menu" aria-label="Export"><${EX.ExportItems} onPick=${k => { setMenu(false); exportAs(k); }} /></div>` : null}</div>
-          ${r && !readOnly ? html`<button className="btn btn-ghost btn-sm" id="sd-versions" onClick=${openVersions}><${Icon} name="clock" size=${16} /> Versions</button>` : null}
-          ${r && status === 'draft' ? html`<button className="btn btn-purple btn-sm" id="sd-submit" disabled=${!!busy} onClick=${submit}>Send for review</button>` : null}
-          ${r && isAdmin && (status === 'draft' || status === 'in_review') ? html`<button className="btn btn-primary btn-sm" id="sd-approve" disabled=${!!busy || errs.length > 0} title=${errs.length ? 'Resolve the errors first' : ''} onClick=${approve}><${Icon} name="check" size=${16} /> Approve</button>` : null}
-          ${r && readOnly ? html`<button className="btn btn-primary btn-sm" id="sd-copy" onClick=${editCopy}><${Icon} name="copy" size=${16} /> Edit a copy</button>` : null}
         </div>
       </header>
       ${readOnly ? html`<p className="notice small sd-ro">${status === 'approved' ? 'Approved materials are preserved exactly as they are. Edit a copy to make changes; the copy is a draft until it is approved again.' : 'In review. Return it to draft from the Materials Library to keep editing.'}</p>` : null}
-      ${(doc.meta.notes || []).length && !readOnly ? html`<details className="sd-notes small"><summary>${doc.meta.notes.length} note${doc.meta.notes.length === 1 ? '' : 's'} from composing this draft</summary><ul>${doc.meta.notes.map((n, i) => html`<li key=${i}>${n}</li>`)}</ul></details>` : null}
-      <div className="sd-toolbar" role="toolbar" aria-label="Editing tools">
-        <button className="icon-btn" id="sd-undo" aria-label="Undo" title="Undo" disabled=${readOnly || !hist.current.past.length} onClick=${undo}><${Icon} name="undo" size=${18} /></button>
-        <button className="icon-btn" id="sd-redo" aria-label="Redo" title="Redo" disabled=${readOnly || !hist.current.future.length} onClick=${redo}><${Icon} name="redo" size=${18} /></button>
-        <span className="sd-tsep"></span>
-        <button className="icon-btn" id="sd-text" aria-label="Edit text" title="Edit the selected text" disabled=${!selSec || readOnly} onClick=${() => { const f = field && fieldKind(selSec.type, field) !== 'photo' ? field : Object.keys(selSec.fields).find(k => ['line', 'title', 'para'].includes(fieldKind(selSec.type, k))); if (f) startEdit(selSec.id, f); }}><${Icon} name="type" size=${18} /></button>
-        <button className="icon-btn" id="sd-image" aria-label="Replace image" title="Replace the photo" disabled=${!selSec || readOnly || !Object.values(TYPES[selSec.type].fields).some(v => v === 'photo' || v === 'photos')} onClick=${() => replacePhoto(selSec.id, field && /^photo/.test(field) ? field : TYPES[selSec.type].fields.photo ? 'photo' : 'photos.0')}><${Icon} name="image" size=${18} /></button>
-        <button className="icon-btn" id="sd-layout" aria-label="Change layout" title=${selSec ? 'Next layout for this section' : 'New design, same content'} disabled=${readOnly} onClick=${cycleLayout}><${Icon} name="grid" size=${18} /></button>
-        <button className="icon-btn" id="sd-design" aria-label="Colors and type" title="Colors and type" disabled=${readOnly} onClick=${design}><${Icon} name="palette" size=${18} /></button>
-        <button className="icon-btn" id="sd-add" aria-label="Add section" title="Add a section" disabled=${readOnly} onClick=${() => addSection(sel)}><${Icon} name="plus" size=${18} /></button>
-        <span className="sd-tsep"></span>
-        <button className="btn btn-quiet btn-sm sd-zoom" id="sd-zoom" onClick=${() => setZoom(z => z ? 0 : 1)}>${zoom ? '100%' : 'Fit'}</button>
-        <button className="icon-btn sd-panel-toggle" aria-label="Outline" aria-pressed=${outline} title="Outline" onClick=${() => setOutline(o => !o)}><${Icon} name="list" size=${18} /></button>
-        <button className="icon-btn sd-panel-toggle" aria-label="Refine panel" aria-pressed=${side} title="Refine and details" onClick=${() => setSide(o => !o)}><${Icon} name="spark" size=${18} /></button>
-      </div>
-      ${busy ? html`<div className="mt-busy" role="status"><span className="mt-spin" aria-hidden="true"></span><span>${busy}</span></div>` : null}
+      ${busy ? html`<div className="mt-busy sd-busybar" role="status"><span className="mt-spin" aria-hidden="true"></span><span>${busy}</span></div>` : null}
       <div className="sd-body">
-        ${outline ? html`<nav className="sd-outline" aria-label="Document outline">
-          <p className="sd-ptitle">${laid ? laid.pages.length + ' ' + (doc.format === 'slide' ? 'slide' : 'page') + (laid.pages.length === 1 ? '' : 's') : ''}${laid && laid.overflow ? html` <span className="sd-over">over the limit</span>` : null}</p>
-          <ol>${doc.sections.map((s, i) => { const pg = laid ? [...new Set(laid.boxes.filter(b => b.sec === s.id).map(b => b.page + 1))] : []; const bad = checks.some(c => c.sec === s.id && c.level === 'error'); return html`<li key=${s.id} className=${(sel === s.id ? 'on' : '') + (bad ? ' bad' : '')}>
-            <button type="button" className="sd-oitem" onClick=${() => { setSel(s.id); setField(null); const el = document.querySelector('[data-sec="' + s.id + '"]'); if (el && el.scrollIntoView) el.scrollIntoView({block: 'center', behavior: 'smooth'}); }}><span>${s.fields.title || s.fields.name || TYPES[s.type].label}</span><small>${TYPES[s.type].label}${pg.length ? ' · p.' + pg.join(',') : ''}</small></button>
-            ${!readOnly ? html`<span className="sd-obtns"><button className="icon-btn" aria-label="Move up" disabled=${i === 0} onClick=${() => move(s.id, -1)}><${Icon} name="up" size=${14} /></button><button className="icon-btn" aria-label="Move down" disabled=${i === doc.sections.length - 1} onClick=${() => move(s.id, 1)}><${Icon} name="down" size=${14} /></button></span>` : null}
-          </li>`; })}</ol>
-          ${!readOnly ? html`<button className="btn btn-ghost btn-sm sd-oadd" id="sd-oadd" onClick=${() => addSection(null)}><${Icon} name="plus" size=${15} /> Add section</button>` : null}
-        </nav>` : null}
+        <nav className="sd-thumbs" aria-label=${Unit + 's'}>
+          <p className="sd-ptitle">${Unit}s · ${nPages || '…'}${laid && laid.overflow ? html` <span className="sd-over">over the limit</span>` : null}</p>
+          <ol className="sd-tlist">${laid && ts ? laid.pages.map((pg, pi) => html`<li key=${pi} className=${'sd-thumb' + (pi === curPage ? ' on' : '') + (laid.overflow && pi >= laid.overflow.max ? ' over' : '')}>
+            <button type="button" className="sd-tbtn" id=${'sd-thumb-' + pi} aria-current=${pi === curPage ? 'page' : null} aria-label=${Unit + ' ' + (pi + 1) + ': ' + pageLabel(pi)} onClick=${() => goPage(pi)}>
+              <span className="sd-tpage" style=${{aspectRatio: pg.w + ' / ' + pg.h}}><${PageSvg} page=${pg} pi=${pi} ts=${ts} images=${images} bare=${true} /></span>
+              <span className="sd-tlabel"><b>${pi + 1}.</b> ${pageLabel(pi)}</span></button>
+            ${!readOnly && pi === curPage && nPages > 1 ? html`<span className="sd-tact"><button className="icon-btn" id="sd-pg-up" aria-label=${'Move ' + unit + ' ' + (pi + 1) + ' earlier'} title="Move earlier" disabled=${pi === 0 || (pi === 1 && coverFirst())} onClick=${() => movePage(pi, -1)}><${Icon} name="up" size=${15} /></button><button className="icon-btn" id="sd-pg-down" aria-label=${'Move ' + unit + ' ' + (pi + 1) + ' later'} title="Move later" disabled=${pi === nPages - 1 || (pi === 0 && coverFirst())} onClick=${() => movePage(pi, 1)}><${Icon} name="down" size=${15} /></button><button className="icon-btn" id="sd-pg-del" aria-label=${'Remove ' + unit + ' ' + (pi + 1)} title=${'Remove this ' + unit} disabled=${pi === 0 && coverFirst()} onClick=${() => removePage(pi)}><${Icon} name="trash" size=${15} /></button></span>` : null}
+          </li>`) : html`<li className="skeleton sd-tskel"></li>`}</ol>
+          ${!readOnly ? html`<button className="sd-tadd" id="sd-pg-add" disabled=${!!aiBusy || (doc.category === 'one_pager' && doc.settings.allowMore)} onClick=${addPage}><${Icon} name="plus" size=${16} /> ${doc.category === 'one_pager' ? 'Allow a second page' : 'Add ' + unit}</button>` : null}
+        </nav>
         <main className="sd-canvas" ref=${canvasRef} onClick=${() => { setSel(null); setField(null); }}>
-          ${!laid || !ts ? html`<div className="skeleton sd-skel"></div>` : laid.pages.map((pg, pi) => html`<div key=${pi} className=${'sd-pagewrap' + (laid.overflow && pi >= laid.overflow.max ? ' over' : '')} style=${{width: pg.w * scale + 'px', height: pg.h * scale + 'px'}}>
+          ${!laid || !ts ? html`<div className="skeleton sd-skel"></div>` : laid.pages.map((pg, pi) => html`<div key=${pi} id=${'sd-p-' + pi} data-pi=${pi} className=${'sd-pagewrap' + (laid.overflow && pi >= laid.overflow.max ? ' over' : '')} style=${sizeOf(pg)}>
             ${laid.overflow && pi === laid.overflow.max ? html`<p className="sd-overflag">Beyond the ${doc.category === 'one_pager' ? 'one-page' : laid.overflow.max + '-page'} limit</p>` : null}
             <${PageSvg} page=${pg} pi=${pi} ts=${ts} images=${images} sel=${sel} hover=${hover} boxes=${laid.boxes} onPick=${onPick} onDbl=${onDbl} onHover=${setHover} editing=${editing} />
             ${editEl && editEl.pi === pi ? html`<textarea className="sd-inline" id="sd-inline" autoFocus=${true} value=${editValue} aria-label="Edit text"
@@ -556,67 +645,102 @@ export function createStudioUI(ui){
           </div>`)}
           ${laid && laid.overflow && !readOnly ? html`<div className="sd-overflow" id="sd-overflow" onClick=${e => e.stopPropagation()}><strong>${doc.category === 'one_pager' && !doc.settings.allowMore ? 'This needs more than one page.' : 'This is longer than its page limit.'}</strong><span className="small">The automatic adjustments couldn’t make it fit without shrinking the type.</span>
             <div className="row-btns"><button className="btn btn-primary btn-sm" id="sd-condense" onClick=${() => fixOverflow('condense')}>Condense the wording</button>${laid.overflow.canAddPages ? html`<button className="btn btn-ghost btn-sm" onClick=${() => fixOverflow('more_pages')}>Add a page</button>` : html`<button className="btn btn-ghost btn-sm" id="sd-convert" onClick=${() => fixOverflow('convert')}>Make it two pages</button>`}</div></div>` : null}
+          ${laid ? html`<div className="sd-zoombar" role="toolbar" aria-label="View" onClick=${e => e.stopPropagation()}>
+            <button className="icon-btn" id="sd-zoom-out" aria-label="Zoom out" onClick=${() => zoomBy(1 / 1.2)}><${Icon} name="minus" size=${17} /></button>
+            <button className="sd-zoomval" id="sd-zoom" title="Fit to the width, or actual size" onClick=${() => setZoom(z => z ? 0 : 1)}>${zoom ? Math.round(zoom * 100) + '%' : 'Fit'}</button>
+            <button className="icon-btn" id="sd-zoom-in" aria-label="Zoom in" onClick=${() => zoomBy(1.2)}><${Icon} name="plus" size=${17} /></button>
+            <span className="sd-zsep" aria-hidden="true"></span>
+            <button className="icon-btn" id="sd-prev" aria-label=${'Previous ' + unit} disabled=${curPage === 0} onClick=${() => goPage(curPage - 1)}><${Icon} name="chevL" size=${17} /></button>
+            <span className="sd-pgof" id="sd-pgof" aria-live="polite">${Unit} ${curPage + 1} of ${nPages}</span>
+            <button className="icon-btn" id="sd-next" aria-label=${'Next ' + unit} disabled=${curPage >= nPages - 1} onClick=${() => goPage(curPage + 1)}><${Icon} name="chevR" size=${17} /></button>
+            <span className="sd-zsep" aria-hidden="true"></span>
+            <button className="icon-btn" id="sd-full" aria-label="Full screen" title="Full screen" onClick=${() => openPreview()}><${Icon} name="expand" size=${17} /></button>
+            <button className="icon-btn sd-panel-toggle" aria-label="Editing panel" aria-pressed=${side} title=${side ? 'Hide the editing panel' : 'Show the editing panel'} onClick=${() => setSide(o => !o)}><${Icon} name="spark" size=${17} /></button>
+          </div>` : null}
         </main>
-        ${side ? html`<aside className="sd-side" aria-label="Refine and details">
-          <div className="sd-tabs" role="tablist">${[['ai', 'Refine'], ['section', 'Section'], ['doc', 'Document'], ['sources', 'Sources'], ['checks', 'Checks' + (errs.length ? ' · ' + errs.length : '')], ['versions', 'Versions']].map(([k, l]) => html`<button key=${k} role="tab" aria-selected=${panel === k} id=${'sd-tab-' + k} className=${'sd-tab' + (k === 'checks' && errs.length ? ' bad' : '')} onClick=${() => k === 'versions' ? openVersions() : setPanel(k)}>${l}</button>`)}</div>
-          ${panel === 'ai' ? html`<section className="sd-panel">
-            <h3><${Icon} name="spark" size=${17} /> Refine with AI</h3>
-            <p className="small muted">Change the whole document, or select a section first to change only that section.</p>
-            <div className="sd-scope">${selSec ? html`<span><small>Selected section</small><strong>${selSec.fields.title || selSec.fields.name || TYPES[selSec.type].label}</strong></span><button className="link-btn small" onClick=${() => setSel(null)}>Whole document</button>` : html`<span><small>Scope</small><strong>Whole document</strong></span>`}</div>
-            <textarea className="textarea" id="sd-ai-text" rows="3" placeholder=${selSec ? 'e.g. Make this more relevant to elementary school teachers.' : 'e.g. Add another page about our existing partnerships.'} value=${aiText} disabled=${readOnly} onChange=${e => setAiText(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) refine(aiText, sel); }}></textarea>
-            <button className="btn btn-primary btn-sm" id="sd-ai-go" disabled=${!asStr(aiText) || !!aiBusy || readOnly} onClick=${() => refine(aiText, sel)}>Apply</button>
+        ${side ? html`<aside className="sd-side" aria-label="Refine, design and details">
+          <div className="sd-tabs" role="tablist">${[['ai', 'Refine'], ['design', 'Design'], ['details', 'Details' + (errs.length ? ' · ' + errs.length : '')]].map(([k, l]) => html`<button key=${k} role="tab" aria-selected=${panel === k} id=${'sd-tab-' + k} className=${'sd-tab' + (k === 'details' && errs.length ? ' bad' : '')} onClick=${() => k === 'details' ? openVersions() : setPanel(k)}>${l}</button>`)}</div>
+          ${panel === 'ai' ? html`<section className="sd-panel sd-refine">
+            <h3 className="sd-ph">Make it yours.</h3>
+            <p className="small muted">What would you like to change?</p>
+            <label className="sd-target"><span className="sr-only">Apply to</span><${Icon} name="target" size=${17} /><select className="select" id="sd-target" value=${target} onChange=${e => setTarget(e.target.value)}>
+              <option value="auto">${selSec ? (field ? 'Selected element: ' + fieldLabel + ' in ' + trunc(asStr(selSec.fields.title || selSec.fields.name) || TYPES[selSec.type].label, 24) : 'Selected section: ' + trunc(asStr(selSec.fields.title || selSec.fields.name) || TYPES[selSec.type].label, 30)) : 'Whole document'}</option>
+              ${selSec || target !== 'auto' ? html`<option value="doc">Whole document</option>` : null}
+              ${nPages > 1 ? html`<option value="page">Current ${unit} (${curPage + 1}: ${pageLabel(curPage)})</option>` : null}
+              ${selSec ? html`<option value="section">Selected section</option>` : null}
+              ${selSec && field ? html`<option value="element">Selected element (${fieldLabel})</option>` : null}
+            </select></label>
+            ${!tgtOk ? html`<p className="small warn-note">Select it on the ${unit} first (click it once).</p>` : null}
+            <textarea className="textarea" id="sd-ai-text" rows="4" placeholder=${tgt === 'element' ? 'e.g. Make the headline bolder and shorter.' : tgt === 'section' ? 'e.g. Make this more relevant to elementary school teachers.' : tgt === 'page' ? 'e.g. Add more color and a photo to this ' + unit + '.' : 'e.g. Add another page about our existing partnerships.'} value=${aiText} disabled=${readOnly} onChange=${e => setAiText(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) runRefine(aiText); }}></textarea>
+            <button className="btn btn-primary sd-apply" id="sd-ai-go" disabled=${!asStr(aiText) || !!aiBusy || readOnly || !tgtOk} onClick=${() => runRefine(aiText)}>Apply changes</button>
             ${aiBusy ? html`<p className="small mt-busy" role="status"><span className="mt-spin" aria-hidden="true"></span> ${aiBusy}</p>` : null}
             ${aiResult ? html`<div className="sd-airesult" id="sd-airesult"><p className="small"><strong>${aiResult.summary || 'Done.'}</strong></p>${aiResult.changes.length ? html`<ul className="small">${aiResult.changes.map((c, i) => html`<li key=${i}>${c.label}</li>`)}</ul>` : null}${(aiResult.notes || []).map((n, i) => html`<p key=${i} className="small muted">${n}</p>`)}${aiResult.undoable ? html`<button className="btn btn-quiet btn-sm" id="sd-ai-undo" onClick=${undo}><${Icon} name="undo" size=${14} /> Undo this change</button>` : null}</div>` : null}
-            <h4 className="small sd-quick-h">Quick refinements</h4>
+            <h4 className="sd-quick-h">Quick refinements</h4>
             <div className="sd-quick">
-              <button className="btn btn-ghost btn-sm" disabled=${readOnly || !!aiBusy} onClick=${() => refine('Make this more concise without losing any facts.', sel)}>Make more concise</button>
-              <button className="btn btn-ghost btn-sm" disabled=${readOnly} onClick=${cycleLayout}>Change layout</button>
-              <button className="btn btn-ghost btn-sm" disabled=${readOnly || !selSec || !Object.values(TYPES[selSec.type].fields).some(v => v === 'photo' || v === 'photos')} onClick=${() => replacePhoto(selSec.id, TYPES[selSec.type].fields.photo ? 'photo' : 'photos.0')}>Replace image</button>
-              <button className="btn btn-ghost btn-sm" disabled=${readOnly || !!aiBusy} onClick=${() => { const t = window.prompt('What tone? (e.g. warmer, more formal, more energetic)', 'warmer'); if (t) refine('Adjust the tone to be ' + t + '. Keep every fact.', sel); }}>Adjust tone</button>
-              <button className="btn btn-ghost btn-sm" disabled=${readOnly} onClick=${() => change([{op: 'theme', theme: {preset: 'impact_report'}}], 'Like our Impact Report')}>Make it look like our Impact Report</button>
+              <button className="sd-qbtn" disabled=${readOnly || !!aiBusy || !tgtOk} onClick=${() => runRefine('Make this more visually expressive and artistic: bolder headlines, more ABG color and more of the approved photography. Keep every fact.')}>Make more expressive</button>
+              <button className="sd-qbtn" disabled=${readOnly || !!aiBusy || !tgtOk} onClick=${() => runRefine('Simplify the layout: fewer, larger elements and more white space. Keep every fact.')}>Simplify the layout</button>
+              <button className="sd-qbtn" disabled=${readOnly || !!aiBusy || !tgtOk} onClick=${() => { const t = window.prompt('What tone? (e.g. warmer, more formal, more energetic)', 'warmer'); if (t) runRefine('Adjust the tone to be ' + t + '. Keep every fact.'); }}>Adjust the tone</button>
+              <button className="sd-qbtn" disabled=${readOnly || !!aiBusy || !tgtOk} onClick=${() => runRefine('Make this more concise without losing any facts.')}>Make more concise</button>
+              <button className="sd-qbtn" disabled=${readOnly} onClick=${cycleLayout}>${selSec ? 'Try another layout' : 'New design, same content'}</button>
+              <button className="sd-qbtn" disabled=${readOnly || !selSec || !Object.values(TYPES[selSec.type].fields).some(v => v === 'photo' || v === 'photos')} onClick=${() => replacePhoto(selSec.id, TYPES[selSec.type].fields.photo ? 'photo' : 'photos.0')}>Replace image</button>
             </div>
           </section>` : null}
-          ${panel === 'section' ? html`<section className="sd-panel">${selSec ? html`
-            <h3>${TYPES[selSec.type].label}</h3>
-            <label className="small">Layout<select className="select select-sm" id="sd-variant" value=${selSec.variant} disabled=${readOnly} onChange=${e => setVariant(selSec.id, e.target.value)}>${TYPES[selSec.type].variants.map(v => html`<option key=${v} value=${v}>${VARIANT_LABELS[v] || v}</option>`)}</select></label>
-            <label className="small">Background<select className="select select-sm" id="sd-tone" value=${selSec.style.tone} disabled=${readOnly} onChange=${e => change([{op: 'style', section: selSec.id, style: {tone: e.target.value}}], 'Background')}>${[['plain', 'Page color'], ['tint', 'Soft tint'], ['accent', 'Accent color'], ['dark', 'Dark']].map(([v, l]) => html`<option key=${v} value=${v}>${l}</option>`)}</select></label>
-            <label className="small">Spacing<select className="select select-sm" value=${selSec.style.spacing} disabled=${readOnly} onChange=${e => change([{op: 'style', section: selSec.id, style: {spacing: e.target.value}}], 'Spacing')}>${[['tight', 'Tight'], ['normal', 'Normal'], ['loose', 'Roomy']].map(([v, l]) => html`<option key=${v} value=${v}>${l}</option>`)}</select></label>
-            <label className="small">Alignment<select className="select select-sm" value=${selSec.style.align} disabled=${readOnly} onChange=${e => change([{op: 'style', section: selSec.id, style: {align: e.target.value}}], 'Alignment')}><option value="left">Left</option><option value="center">Centered</option></select></label>
-            ${!readOnly ? html`<div className="sd-secbtns"><button className="btn btn-ghost btn-sm" id="sd-dup" onClick=${() => dup(selSec.id)}><${Icon} name="copy" size=${15} /> Duplicate</button><button className="btn btn-ghost btn-sm" onClick=${() => move(selSec.id, -1)}><${Icon} name="up" size=${15} /> Up</button><button className="btn btn-ghost btn-sm" onClick=${() => move(selSec.id, 1)}><${Icon} name="down" size=${15} /> Down</button><button className="btn btn-quiet btn-sm danger" id="sd-del" onClick=${() => del(selSec.id)}><${Icon} name="trash" size=${15} /> Remove</button></div>` : null}
-            ${selSec.ai ? html`<p className="small muted">${selSec.ai}.</p>` : null}
-            ${Object.keys(selSec.edited || {}).filter(k => k !== '__variant').length ? html`<p className="small muted">Edited by staff: ${Object.keys(selSec.edited).filter(k => k !== '__variant').join(', ')}. Document-wide AI changes leave these alone.</p>` : null}
-            ${selChecks.length ? html`<ul className="mt-problems small">${selChecks.map((c, i) => html`<li key=${i} className=${c.level === 'error' ? 'bad' : 'warn'}>${c.text}</li>`)}</ul>` : null}
-            <p className="small muted">Double-click text on the page to edit it. Double-click a photo to replace it.</p>
-          ` : html`<p className="small muted">Select a section on the page to change its layout, background, spacing or position.</p>`}</section>` : null}
-          ${panel === 'doc' ? html`<section className="sd-panel">
-            <h3>Document</h3>
-            <p className="small">${CAT_LABEL[doc.category]} · ${doc.audience || 'General audience'}</p>
-            ${doc.purpose ? html`<p className="small muted">${doc.purpose}</p>` : null}
-            <button className="btn btn-ghost btn-sm" onClick=${design} disabled=${readOnly}><${Icon} name="palette" size=${15} /> Colors and type</button>
+          ${panel === 'design' ? html`<section className="sd-panel sd-designp">
+            <h4 className="sd-sub-h">Creative direction</h4>
+            <div className="sd-wsdirs" role="radiogroup" aria-label="Creative direction">${Object.entries(DIRECTIONS).map(([k, d]) => html`<button key=${k} type="button" role="radio" id=${'sd-ws-dir-' + k} aria-checked=${doc.theme.direction === k} disabled=${readOnly} className=${'sd-wsdir' + (doc.theme.direction === k ? ' on' : '')} title=${d.desc} onClick=${() => change([{op: 'theme', theme: Object.assign({}, DIRECTION_THEMES[k], {direction: k})}], 'Direction: ' + d.label)}><${ui.MK.DirectionPreview} dir=${k} /><span>${d.label}</span></button>`)}</div>
+            <button className="btn btn-ghost btn-sm" id="sd-design" disabled=${readOnly} onClick=${design}><${Icon} name="palette" size=${16} /> Colors, type and design references</button>
+            <h4 className="sd-sub-h">Edit</h4>
+            <div className="sd-tools" role="toolbar" aria-label="Editing tools">
+              <button className="sd-tool" id="sd-text" title="Edit the selected text" disabled=${!selSec || readOnly} onClick=${() => { const f = field && fieldKind(selSec.type, field) !== 'photo' ? field : Object.keys(selSec.fields).find(k => ['line', 'title', 'para'].includes(fieldKind(selSec.type, k))); if (f) startEdit(selSec.id, f); }}><${Icon} name="type" size=${18} /><span>Text</span></button>
+              <button className="sd-tool" id="sd-image" title="Replace the photo" disabled=${!selSec || readOnly || !Object.values(TYPES[selSec.type].fields).some(v => v === 'photo' || v === 'photos')} onClick=${() => replacePhoto(selSec.id, field && /^photo/.test(field) ? field : TYPES[selSec.type].fields.photo ? 'photo' : 'photos.0')}><${Icon} name="image" size=${18} /><span>Photo</span></button>
+              <button className="sd-tool" id="sd-layout" title=${selSec ? 'Next layout for this section' : 'New design, same content'} disabled=${readOnly} onClick=${cycleLayout}><${Icon} name="grid" size=${18} /><span>Layout</span></button>
+              <button className="sd-tool" id="sd-add" title="Add a section" disabled=${readOnly} onClick=${() => addSection(sel)}><${Icon} name="plus" size=${18} /><span>Section</span></button>
+            </div>
+            ${selSec ? html`<div className="sd-secbox" id="sd-secbox">
+              <h4 className="sd-sub-h">${TYPES[selSec.type].label} <small>selected</small></h4>
+              <label className="small">Layout<select className="select select-sm" id="sd-variant" value=${selSec.variant} disabled=${readOnly} onChange=${e => setVariant(selSec.id, e.target.value)}>${TYPES[selSec.type].variants.map(v => html`<option key=${v} value=${v}>${VARIANT_LABELS[v] || v}</option>`)}</select></label>
+              <label className="small">Background<select className="select select-sm" id="sd-tone" value=${selSec.style.tone} disabled=${readOnly} onChange=${e => change([{op: 'style', section: selSec.id, style: {tone: e.target.value}}], 'Background')}>${[['plain', 'Page color'], ['tint', 'Soft tint'], ['accent', 'Accent color'], ['dark', 'Dark']].map(([v, l]) => html`<option key=${v} value=${v}>${l}</option>`)}</select></label>
+              <label className="small">Spacing<select className="select select-sm" value=${selSec.style.spacing} disabled=${readOnly} onChange=${e => change([{op: 'style', section: selSec.id, style: {spacing: e.target.value}}], 'Spacing')}>${[['tight', 'Tight'], ['normal', 'Normal'], ['loose', 'Roomy']].map(([v, l]) => html`<option key=${v} value=${v}>${l}</option>`)}</select></label>
+              <label className="small">Alignment<select className="select select-sm" value=${selSec.style.align} disabled=${readOnly} onChange=${e => change([{op: 'style', section: selSec.id, style: {align: e.target.value}}], 'Alignment')}><option value="left">Left</option><option value="center">Centered</option></select></label>
+              ${!readOnly ? html`<div className="sd-secbtns"><button className="btn btn-quiet btn-sm" id="sd-dup" onClick=${() => dup(selSec.id)}><${Icon} name="copy" size=${15} /> Duplicate</button><button className="btn btn-quiet btn-sm danger" id="sd-del" onClick=${() => del(selSec.id)}><${Icon} name="trash" size=${15} /> Remove</button></div>` : null}
+              ${selSec.ai ? html`<p className="small muted">${selSec.ai}.</p>` : null}
+              ${Object.keys(selSec.edited || {}).filter(k => k !== '__variant').length ? html`<p className="small muted">Edited by staff: ${Object.keys(selSec.edited).filter(k => k !== '__variant').join(', ')}. Document-wide AI changes leave these alone.</p>` : null}
+              ${selChecks.length ? html`<ul className="mt-problems small">${selChecks.map((c, i) => html`<li key=${i} className=${c.level === 'error' ? 'bad' : 'warn'}>${c.text}</li>`)}</ul>` : null}
+            </div>` : html`<p className="small muted sd-hint">Select a section on the ${unit} to change its layout, background or spacing. Double-click text to edit it; double-click a photo to replace it.</p>`}
+            <h4 className="sd-sub-h">On ${unit} ${outPage + 1}</h4>
+            <ol className="sd-outline">${(() => { const ids = laid ? [...new Set(laid.boxes.filter(b => b.page === outPage).map(b => b.sec))] : []; return doc.sections.filter(x => ids.includes(x.id)).map(x => { const i = doc.sections.indexOf(x); const bad = checks.some(c => c.sec === x.id && c.level === 'error'); return html`<li key=${x.id} className=${(sel === x.id ? 'on' : '') + (bad ? ' bad' : '')}>
+              <button type="button" className="sd-oitem" onClick=${() => { setSel(x.id); setField(null); }}><span>${x.fields.title || x.fields.name || TYPES[x.type].label}</span><small>${TYPES[x.type].label}</small></button>
+              ${!readOnly ? html`<span className="sd-obtns"><button className="icon-btn" aria-label="Move up" disabled=${i === 0} onClick=${() => move(x.id, -1)}><${Icon} name="up" size=${14} /></button><button className="icon-btn" aria-label="Move down" disabled=${i === doc.sections.length - 1} onClick=${() => move(x.id, 1)}><${Icon} name="down" size=${14} /></button></span>` : null}
+            </li>`; }); })()}</ol>
+            <h4 className="sd-sub-h">Document</h4>
             ${doc.category !== 'one_pager' ? html`<label className="small">Length<select className="select select-sm" id="sd-length" value=${doc.settings.pages || (laid ? laid.pages.length : doc.settings.maxPages)} disabled=${readOnly || !!aiBusy} onChange=${e => setLength(+e.target.value)}>${(doc.format === 'slide' ? [3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20] : [2, 3, 4, 5, 6, 7, 8, 10, 12]).map(n => html`<option key=${n} value=${n}>${n} ${doc.format === 'slide' ? 'slides' : 'pages'}</option>`)}</select></label>` : html`<label className="check small"><input type="checkbox" checked=${doc.settings.allowMore} disabled=${readOnly} onChange=${e => change([{op: 'settings', settings: {allowMore: e.target.checked, maxPages: e.target.checked ? 2 : 1}}], 'Allow a second page', {autofix: false})} /> Allow a second page</label>`}
             <label className="small">Logo corner<select className="select select-sm" value=${doc.settings.logoCorner} disabled=${readOnly} onChange=${e => change([{op: 'settings', settings: {logoCorner: e.target.value}}], 'Logo corner')}><option value="right">Top right</option><option value="left">Top left</option></select></label>
-            <button className="btn btn-ghost btn-sm" id="sd-fixlayout" disabled=${readOnly} onClick=${fixLayout}><${Icon} name="refresh" size=${15} /> Fix the layout automatically</button>
+            <button className="btn btn-quiet btn-sm" id="sd-fixlayout" disabled=${readOnly} onClick=${fixLayout}><${Icon} name="refresh" size=${15} /> Fix the layout automatically</button>
+          </section>` : null}
+          ${panel === 'details' ? html`<section className="sd-panel sd-details">
+            <div className="sd-info"><p className="sd-info-cat">${CAT_LABEL[doc.category]}<span> · ${nPages} ${unit}${nPages === 1 ? '' : 's'}</span></p><p className="small">${doc.audience || 'General audience'}</p>${doc.purpose ? html`<p className="small muted">${doc.purpose}</p>` : null}
+              ${doc.meta.composedBy ? html`<p className="small muted">${doc.meta.composedBy === 'claude' ? 'First draft composed by Claude from the sources listed.' : 'First draft assembled from ABG’s own published words.'}${doc.meta.siteUpdatedAt ? ' Website copy read ' + fmtDate(doc.meta.siteUpdatedAt) + '.' : ''}</p>` : null}</div>
+            <details className="sd-dsec" id="sd-checks" open=${true}><summary><span>Checks</span>${errs.length ? html`<span className="sd-badge bad">${errs.length} error${errs.length === 1 ? '' : 's'}</span>` : warns.length ? html`<span className="sd-badge warn">${warns.length} to review</span>` : html`<span className="sd-badge good">Passed</span>`}</summary>
+              ${!checks.length ? html`<p className="mt-ok small"><${Icon} name="check" size=${16} /> Everything passed: layout, margins, contrast, type size, images, sources and figures.</p>` : html`<ul className="mt-problems small">${errs.concat(warns).map((c, i) => html`<li key=${i} className=${c.level === 'error' ? 'bad' : 'warn'}><button type="button" className="link-btn" onClick=${() => { if (c.sec) { setSel(c.sec); setPanel('design'); } }}>${c.text}</button></li>`)}</ul>`}
+              ${!readOnly && checks.some(c => ['length', 'footer', 'overlap', 'space'].includes(c.code)) ? html`<button className="btn btn-ghost btn-sm" onClick=${fixLayout}>Fix the layout automatically</button>` : null}
+              <p className="small muted">Checks run after every change and again before export and approval. Errors block approval.</p></details>
+            <details className="sd-dsec" id="sd-sources" open=${!!selSec}><summary><span>${selSec ? 'Sources for this section' : 'Sources'}</span><span className="sd-badge">${sourcesOf(selSec).length}</span></summary>
+              ${sourcesOf(selSec).length ? html`<ul className="sd-srclist">${sourcesOf(selSec).map(s => html`<li key=${s.id}><span className=${'sd-cls cls-' + s.cls}>${SOURCE_CLASSES[s.cls] || s.cls}</span><strong>${s.label}</strong>${s.excerpt ? html`<small>“${trunc(s.excerpt, 180)}”</small>` : null}${s.scope ? html`<small>${s.scope}${s.period ? ' · ' + s.period : ''}</small>` : null}${s.conflict ? html`<small className="warn-note">${s.conflict}</small>` : null}${s.url ? html`<a className="small" href=${s.url} target="_blank" rel="noopener noreferrer">${s.url.replace('https://', '')}</a>` : null}${s.retrievedAt ? html`<small className="muted">Read ${fmtDate(s.retrievedAt)}</small>` : null}</li>`)}</ul>` : html`<p className="small muted">${selSec ? (Object.keys(selSec.edited || {}).length ? 'Written by staff.' : 'No source recorded for this section.') : 'No sources recorded.'}</p>`}</details>
+            <details className="sd-dsec" id="sd-versionlist"><summary><span>Versions</span>${versions ? html`<span className="sd-badge">${versions.length}</span>` : null}</summary>
+              ${r && !readOnly ? html`<button className="btn btn-ghost btn-sm" id="sd-saveversion" onClick=${saveNamedVersion}><${Icon} name="save" size=${15} /> Save this version</button>` : null}
+              ${versions === null ? html`<div className="skeleton" style=${{height: '60px'}}></div>` : !versions.length ? html`<p className="small muted">No saved versions yet.</p>` : html`<ul className="sd-vlist">${versions.map(v => html`<li key=${v.id || v.n}><span><strong>Version ${v.n}</strong><small>${v.note || v.kind} · ${fmtDate(v.created_at)}${v.created_by ? ' · ' + String(v.created_by).split('@')[0] : ''}</small></span>${!readOnly ? html`<button className="btn btn-quiet btn-sm" onClick=${() => restore(v)}>Restore</button>` : null}</li>`)}</ul>`}</details>
+            ${(doc.meta.notes || []).length ? html`<details className="sd-dsec sd-notes"><summary><span>Notes from composing this draft</span><span className="sd-badge">${doc.meta.notes.length}</span></summary><ul className="small">${doc.meta.notes.map((n, i) => html`<li key=${i}>${n}</li>`)}</ul></details>` : null}
             ${(doc.meta.references || []).length ? html`<${CR.RefsUsed} refs=${{used: doc.meta.references, conflicts: doc.meta.refConflicts || []}} />` : null}
-            ${(doc.meta.strategy || []).length ? html`<h4 className="small">Content strategy</h4><ul className="small">${doc.meta.strategy.map((x, i) => html`<li key=${i}>${x}</li>`)}</ul>` : null}
-            ${doc.meta.composedBy ? html`<p className="small muted">${doc.meta.composedBy === 'claude' ? 'First draft composed by Claude from the sources listed.' : 'First draft assembled from ABG’s own published words.'}${doc.meta.siteUpdatedAt ? ' Website copy read ' + fmtDate(doc.meta.siteUpdatedAt) + '.' : ''}</p>` : null}
-          </section>` : null}
-          ${panel === 'sources' ? html`<section className="sd-panel" id="sd-sources">
-            <h3>${selSec ? 'Sources for this section' : 'All sources'}</h3>
-            ${sourcesOf(selSec).length ? html`<ul className="sd-srclist">${sourcesOf(selSec).map(s => html`<li key=${s.id}><span className=${'sd-cls cls-' + s.cls}>${SOURCE_CLASSES[s.cls] || s.cls}</span><strong>${s.label}</strong>${s.excerpt ? html`<small>“${trunc(s.excerpt, 180)}”</small>` : null}${s.scope ? html`<small>${s.scope}${s.period ? ' · ' + s.period : ''}</small>` : null}${s.conflict ? html`<small className="warn-note">${s.conflict}</small>` : null}${s.url ? html`<a className="small" href=${s.url} target="_blank" rel="noopener noreferrer">${s.url.replace('https://', '')}</a>` : null}${s.retrievedAt ? html`<small className="muted">Read ${fmtDate(s.retrievedAt)}</small>` : null}</li>`)}</ul>` : html`<p className="small muted">${selSec ? (Object.keys(selSec.edited || {}).length ? 'Written by staff.' : 'No source recorded for this section.') : 'No sources recorded.'}</p>`}
-          </section>` : null}
-          ${panel === 'checks' ? html`<section className="sd-panel" id="sd-checks">
-            <h3>Checks</h3>
-            ${!checks.length ? html`<p className="mt-ok small"><${Icon} name="check" size=${16} /> Everything passed: layout, margins, contrast, type size, images, sources and figures.</p>` : html`<ul className="mt-problems small">${errs.concat(warns).map((c, i) => html`<li key=${i} className=${c.level === 'error' ? 'bad' : 'warn'}><button type="button" className="link-btn" onClick=${() => { if (c.sec) { setSel(c.sec); setPanel('section'); } }}>${c.text}</button></li>`)}</ul>`}
-            ${!readOnly && checks.some(c => ['length', 'footer', 'overlap', 'space'].includes(c.code)) ? html`<button className="btn btn-ghost btn-sm" onClick=${fixLayout}>Fix the layout automatically</button>` : null}
-            <p className="small muted">Checks run after every change and again before export and approval. Errors block approval.</p>
-          </section>` : null}
-          ${panel === 'versions' ? html`<section className="sd-panel" id="sd-versionlist">
-            <h3>Versions</h3>
-            ${r && !readOnly ? html`<button className="btn btn-ghost btn-sm" id="sd-saveversion" onClick=${saveNamedVersion}><${Icon} name="save" size=${15} /> Save this version</button>` : null}
-            ${versions === null ? html`<div className="skeleton" style=${{height: '60px'}}></div>` : !versions.length ? html`<p className="small muted">No saved versions yet.</p>` : html`<ul className="sd-vlist">${versions.map(v => html`<li key=${v.id || v.n}><span><strong>Version ${v.n}</strong><small>${v.note || v.kind} · ${fmtDate(v.created_at)}${v.created_by ? ' · ' + String(v.created_by).split('@')[0] : ''}</small></span>${!readOnly ? html`<button className="btn btn-quiet btn-sm" onClick=${() => restore(v)}>Restore</button>` : null}</li>`)}</ul>`}
+            ${(doc.meta.strategy || []).length ? html`<details className="sd-dsec"><summary><span>Content strategy</span></summary><ul className="small">${doc.meta.strategy.map((x, i) => html`<li key=${i}>${x}</li>`)}</ul></details>` : null}
           </section>` : null}
         </aside>` : null}
       </div>
+      ${preview != null && laid && ts ? html`<div className="sd-preview" id="sd-preview" role="dialog" aria-modal="true" aria-label=${'Preview: ' + doc.title}>
+        <div className="sd-pv-bar"><strong>${doc.title}</strong><span className="sd-pv-count">${Unit} ${preview + 1} of ${nPages}</span><button className="icon-btn" id="sd-pv-close" aria-label="Close the preview" autoFocus=${true} onClick=${closePreview}><${Icon} name="close" size=${22} /></button></div>
+        <div className="sd-pv-stage"><button className="sd-pv-nav prev" aria-label=${'Previous ' + unit} disabled=${preview === 0} onClick=${() => setPreview(x => Math.max(0, x - 1))}><${Icon} name="chevL" size=${28} /></button>
+          <div className="sd-pv-page" style=${{aspectRatio: laid.pages[preview].w + ' / ' + laid.pages[preview].h}}><${PageSvg} page=${laid.pages[preview]} pi=${preview} ts=${ts} images=${images} bare=${true} /></div>
+          <button className="sd-pv-nav next" aria-label=${'Next ' + unit} disabled=${preview >= nPages - 1} onClick=${() => setPreview(x => Math.min(nPages - 1, x + 1))}><${Icon} name="chevR" size=${28} /></button></div>
+      </div>` : null}
     </div>`;
   }
   /* a material made before the editor: shown as it was, with a way to continue in the editor */
@@ -638,14 +762,15 @@ export function createStudioUI(ui){
   }
   function DesignSheet({close, doc, onTheme, onSettings}){
     const [t, setT] = useState(doc.theme);
+    const {ACCENTS: AC, PAPERS: PP} = paletteOf(doc.theme);
     const set = patch => { const nt = Object.assign({}, t, patch, {preset: undefined}); setT(nt); onTheme(Object.assign({}, patch, {preset: undefined})); };
     return html`<div className="view" style=${{gap: '14px'}}><${SheetHead} title="Colors and type" close=${close} />
       <p className="small muted">Everything here stays within the ABG brand: approved colors, the Impact Report typefaces and the official logo.</p>
       <div><p className="eyebrow">Creative direction</p><div className="sd-dir sd-dir-sheet" role="radiogroup" aria-label="Creative direction">${Object.entries(DIRECTIONS).map(([k, d]) => html`<button key=${k} type="button" role="radio" id=${'sd-design-dir-' + k} aria-checked=${doc.theme.direction === k} className=${'sd-dir-opt' + (doc.theme.direction === k ? ' on' : '')} onClick=${() => { const th = Object.assign({}, DIRECTION_THEMES[k], {direction: k}); onTheme(th); setT(Object.assign({}, t, th)); }}><strong>${d.label}</strong><small>${d.desc}</small></button>`)}</div></div>
-      <div><p className="eyebrow">Start from a design reference</p><div className="sd-presets">${Object.entries(PRESETS).map(([k, p]) => html`<button key=${k} type="button" className=${'sd-preset' + (doc.theme.preset === k ? ' on' : '')} onClick=${() => { onTheme({preset: k}); setT(Object.assign({}, t, p.theme, {preset: k})); }}><span className="sd-swatches">${[p.theme.accent, p.theme.stat].map(c => html`<i key=${c} style=${{background: ACCENTS[c][0]}}></i>`)}<i style=${{background: PAPERS[p.theme.paper], border: '1px solid #ddd'}}></i></span><strong>${p.label}</strong><small>${HEADINGS[p.theme.heading]}</small></button>`)}</div></div>
-      <div><p className="eyebrow">Accent color</p><div className="sd-colors">${Object.entries(ACCENTS).map(([k, c]) => html`<button key=${k} type="button" className=${'sd-color' + (t.accent === k ? ' on' : '')} aria-label=${k} aria-pressed=${t.accent === k} style=${{background: c[0]}} onClick=${() => set({accent: k})}></button>`)}</div></div>
-      <div><p className="eyebrow">Statistics color</p><div className="sd-colors">${Object.entries(ACCENTS).map(([k, c]) => html`<button key=${k} type="button" className=${'sd-color' + (t.stat === k ? ' on' : '')} aria-label=${k} style=${{background: c[0]}} onClick=${() => set({stat: k})}></button>`)}</div></div>
-      <label className="small">Paper<select className="select select-sm" value=${t.paper} onChange=${e => set({paper: e.target.value})}><option value="white">White</option><option value="cream">Cream</option><option value="warm">Warm cream</option><option value="peach">Warm peach</option></select></label>
+      <div><p className="eyebrow">Start from a design reference</p><div className="sd-presets">${Object.entries(PRESETS).map(([k, p]) => html`<button key=${k} type="button" className=${'sd-preset' + (doc.theme.preset === k ? ' on' : '')} onClick=${() => { onTheme({preset: k}); setT(Object.assign({}, t, p.theme, {preset: k})); }}><span className="sd-swatches">${[p.theme.accent, p.theme.stat].map(c => html`<i key=${c} style=${{background: AC[c][0]}}></i>`)}<i style=${{background: PP[p.theme.paper], border: '1px solid #ddd'}}></i></span><strong>${p.label}</strong><small>${HEADINGS[p.theme.heading]}</small></button>`)}</div></div>
+      <div><p className="eyebrow">Accent color</p><div className="sd-colors">${Object.entries(AC).map(([k, c]) => html`<button key=${k} type="button" className=${'sd-color' + (t.accent === k ? ' on' : '')} aria-label=${k} aria-pressed=${t.accent === k} style=${{background: c[0]}} onClick=${() => set({accent: k})}></button>`)}</div></div>
+      <div><p className="eyebrow">Statistics color</p><div className="sd-colors">${Object.entries(AC).map(([k, c]) => html`<button key=${k} type="button" className=${'sd-color' + (t.stat === k ? ' on' : '')} aria-label=${k} style=${{background: c[0]}} onClick=${() => set({stat: k})}></button>`)}</div></div>
+      <label className="small">Paper<select className="select select-sm" value=${t.paper} onChange=${e => set({paper: e.target.value})}><option value="white">White</option><option value="cream">Cream</option><option value="warm">Warm cream</option><option value="peach">Warm peach</option><option value="mint">Fresh mint</option></select></label>
       <label className="small">Headings<select className="select select-sm" id="sd-heading" value=${t.heading} onChange=${e => set({heading: e.target.value})}>${Object.entries(HEADINGS).map(([k, l]) => html`<option key=${k} value=${k}>${l}</option>`)}</select></label>
       <label className="small">Spacing<select className="select select-sm" value=${t.density} onChange=${e => set({density: e.target.value})}><option value="airy">Airy</option><option value="balanced">Balanced</option><option value="compact">Compact</option><option value="tight">Tight</option></select></label>
       <div className="row-btns end"><button className="btn btn-primary" onClick=${close}>Done</button></div></div>`;

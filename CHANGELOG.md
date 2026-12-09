@@ -2,6 +2,40 @@
 
 All notable changes to the ABG Impact Hub. Versions follow `src/version.js`.
 
+## 1.4.0 (December 2026)
+
+### Changed: the Hub's look (Expressive Editorial)
+- **ABG's full palette and type across the app.** Electric Turquoise, Vibrant Magenta, Mural Blue, Golden Orange and
+  Creative Purple, with Deep Aubergine, Warm Paper, Peach, Fresh Mint and Ink Black in support. Anton for headlines,
+  Poppins SemiBold for headings and navigation, Poppins for text. A white canvas instead of cream; no gradients.
+  Text on color meets WCAG AA contrast.
+- **Artistic element library** (`src/ui/marks.js`): brush strokes, loops, organic shapes, splatters, arrows, expressive
+  marks, scribbles, torn paper and wave bands, drawn as flat vectors in the palette. Each part of the Hub has its own
+  composition (Home hero, Studio, page corners, empty states, the sidebar), all decorative and never behind text.
+- **Sidebar**: the official palette logo with "ABG Impact Hub", Home, Materials, Stories, Impact, Community and Settings,
+  each with its own color when active. It collapses to icons (remembered on the device).
+- **Home**: "Art changes everything." with an organic color composition; Create Material, Capture a Story and Explore the
+  Library as solid color fields, each with its own artwork; metrics, recent stories, items needing attention and "Your
+  creative work" with real document previews are kept.
+- **Material Builder**: "Let's create something." Four distinctive material cards, one description field with "Add a
+  reference", live detection of the type and page count from the description, an optional creative direction shown as
+  three previews (ABG Signature by default), a summary of style, length and sources, and a single Create action.
+- **Editing workspace**: page thumbnails on the left (select, move earlier or later, remove, add), a large preview in the
+  center with zoom, page navigation and full screen, and three tabs on the right. Refine ("Make it yours.") applies to the
+  whole document, the page in view, the selected section or the selected element; Design holds the creative direction,
+  editing tools, the selected section's layout and the page's sections; Details holds checks, sources, versions and notes.
+  The top bar has Back to Materials, the editable title, save status, undo and redo, Preview and Export.
+- **Materials Library** cards sit on colored stages like a portfolio; the same identity carries through Stories, Impact,
+  Community, Settings, sheets, toasts and empty states, in light and dark themes.
+
+### Changed: generated materials
+- **Three creative directions that look clearly different**, in the full palette: Professional (white paper, black type,
+  turquoise accents, no artwork), ABG Signature (peach paper, aubergine type, turquoise brush underlines, organic color
+  shapes and squiggles) and Bold & Expressive (fresh mint paper, outlined display headlines, orange panels, larger organic
+  color fields and expressive marks). Organic shapes are placed only where they clear every piece of content, and they
+  export as editable vector shapes in PowerPoint and PDF.
+- Materials made before 1.4 keep their original colors, so approved materials look exactly as they were approved.
+
 ## 1.3.0 (December 2026)
 
 ### Added

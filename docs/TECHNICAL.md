@@ -44,6 +44,8 @@ Cloudflare Pages ──────────── Supabase (Postgres + RLS, 
 | `src/materials/` | Materials Library, templates, Content Bank, Pilot Results, Canva |
 | `src/creative/render-pdf.js`, `render-pptx.js`, `export-ui.js` | Editable PDF and PowerPoint exports (one object per layout element), Edit in Canva (Design Import API via the `canva` function) |
 | `src/brand/` | Brand Library (guide, assets, testimonials, projects) |
+| `src/ui/marks.js` | ABG artistic element library for the interface (brush strokes, loops, organic shapes, marks) and the per-section compositions; decorative only. The palette tokens (`--x-*`) and the 1.4 look are the last layer of `src/styles.css` |
+| `src/studio/art.js` | Creative directions for generated materials: squiggles, organic color shapes (`blobsFor`) and marks (`burstFor`), placed only where they clear content; `theme.palette: 'x'` selects the 1.4 palette (`ACCENTS_X`, `PAPERS_X` in `schema.js`), older documents keep theirs |
 | `src/community.js` | Public Share Your Story portal |
 | `functions/api/` | Cloudflare Pages Functions (`session.js`, `site.js`) |
 | `supabase/*.sql` | Database schema and policies, run in order (see below) |

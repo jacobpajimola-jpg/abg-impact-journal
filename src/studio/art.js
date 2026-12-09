@@ -16,6 +16,14 @@
 
 export const CAMPAIGN = {peach: '#F3D8BB', cream: '#FFF6EC', purple: '#422174', mint: '#83CFAD', sky: '#49BFEA', pink: '#EC94C6', mauve: '#C398A6'};
 export const MOTIF_COLORS = [CAMPAIGN.sky, CAMPAIGN.pink, CAMPAIGN.mint, CAMPAIGN.mauve];
+/* ABG's full palette (v1.4): documents made since then carry theme.palette 'x' and use these colors; earlier
+   documents keep the campaign colors above, so approved materials look exactly as they were approved */
+export const PAL = {turquoise: '#13CFA5', magenta: '#E950DB', blue: '#35ACD4', orange: '#F5A238', purple: '#A34798', aubergine: '#48216E', paper: '#FCFBE8', peach: '#FFD3AA', mint: '#ACE8CB', ink: '#191919'};
+/* per direction: squiggle colors, organic shape colors, mark color */
+const X_ART = {
+  signature: {strokes: [PAL.turquoise, PAL.magenta, PAL.blue, PAL.purple], blobs: [PAL.magenta, PAL.mint, PAL.blue, PAL.turquoise], marks: PAL.aubergine},
+  bold: {strokes: [PAL.aubergine, PAL.magenta, PAL.blue, PAL.turquoise], blobs: [PAL.magenta, PAL.turquoise, PAL.peach, PAL.orange, PAL.blue], marks: PAL.aubergine},
+};
 
 export const DIRECTIONS = {
   professional: {label: 'Professional', desc: 'Refined, clean and understated.'},
@@ -25,9 +33,12 @@ export const DIRECTIONS = {
 export const DEFAULT_DIRECTION = 'signature';
 /* the theme each direction starts from (all within the campaign palette and approved fonts) */
 export const DIRECTION_THEMES = {
-  professional: {accent: 'mint', stat: 'grape', paper: 'warm', heading: 'poppins', ink: 'grape', density: 'balanced'},
-  signature: {accent: 'mint', stat: 'grape', paper: 'peach', heading: 'poppins', ink: 'grape', density: 'balanced'},
-  bold: {accent: 'mint', stat: 'grape', paper: 'peach', heading: 'poppins', ink: 'grape', density: 'balanced'},
+  /* clean white paper, black type, a turquoise accent: understated and donor-facing */
+  professional: {accent: 'turquoise', stat: 'grape', paper: 'white', heading: 'poppins', ink: 'black', density: 'balanced', palette: 'x'},
+  /* warm peach paper, aubergine type, turquoise brush underlines, a few organic shapes and squiggles */
+  signature: {accent: 'turquoise', stat: 'grape', paper: 'peach', heading: 'poppins', ink: 'grape', density: 'balanced', palette: 'x'},
+  /* fresh mint paper, orange panels, oversized and outlined type, bold organic color fields and marks */
+  bold: {accent: 'orange', stat: 'grape', paper: 'mint', heading: 'poppins', ink: 'grape', density: 'balanced', palette: 'x'},
 };
 
 /* how expressive this document is: the direction, adjusted to the material's audience and purpose */
@@ -41,10 +52,15 @@ export function artFor(doc){
     2: {one_pager: [6, 0], impact_report: [4, 2], partnership_packet: [3, 1], slide_deck: [6, 2]},
   };
   const [first, rest] = level ? (M[level][cat] || [2, 1]) : [0, 0];
+  /* organic color shapes and expressive marks: only in documents made with the full palette */
+  const x = doc.theme && doc.theme.palette === 'x';
+  const B = {1: {one_pager: [2, 0], impact_report: [2, 1], partnership_packet: [2, 1], slide_deck: [2, 1]}, 2: {one_pager: [3, 0], impact_report: [3, 2], partnership_packet: [3, 2], slide_deck: [3, 2]}};
+  const [blobFirst, blobRest] = x && level ? (B[level][cat] || [1, 1]) : [0, 0];
   return {
-    dir, level, first, rest,
+    dir, level, first, rest, x, blobFirst, blobRest, bursts: x && level === 2 ? 1 : 0,
+    colors: x && X_ART[dir] ? X_ART[dir] : null,
     /* outlined display lettering: always in Bold; in Signature only where a campaign feel suits (one-pagers, deck covers) */
-    outline: level === 2 || (level === 1 && (cat === 'one_pager' || cat === 'slide_deck')),
+    outline: level === 2 || (level === 1 && !x && (cat === 'one_pager' || cat === 'slide_deck')),
     underline: level >= 1,
     strip: level >= 1,
     center: level >= 1 && cat === 'one_pager',
@@ -119,12 +135,13 @@ const hits = (pt, r, rects) => rects.some(q => pt[0] + r > q.x && pt[0] - r < q.
 export function motifsFor(page, n, opts){
   if (!n) return [];
   const {W, H, scale, stroke, seed, idOf} = opts;
+  const COLORS = opts.colors || MOTIF_COLORS;
   const r = rng(seed);
   const pad = 10 * scale, half = stroke * scale / 2;
   const blocked = occupied(page.els, pad);
   const out = [];
   const perimeter = 2 * (W + H);
-  let color = Math.floor(r() * MOTIF_COLORS.length);
+  let color = Math.floor(r() * COLORS.length);
   for (let attempt = 0; attempt < 140 && out.length < n; attempt++) {
     const tpl = SQUIGGLES[Math.floor(r() * SQUIGGLES.length)];
     const rot = Math.floor(r() * 4), mirror = r() < 0.5;
@@ -143,9 +160,69 @@ export function motifsFor(page, n, opts){
     if (inside < sm.length * 0.35) continue;
     if (sm.some(p => hits(p, half, blocked))) continue;
     if (sm.some(p => out.some(o => o.sm.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < stroke * scale * 2.2)))) continue;
-    out.push({sm, el: pathEl(idOf('motif'), pts, MOTIF_COLORS[color++ % MOTIF_COLORS.length], stroke * scale)});
+    out.push({sm, el: pathEl(idOf('motif'), pts, COLORS[color++ % COLORS.length], stroke * scale)});
   }
   return out.map(o => o.el);
+}
+
+/* ---------- organic color shapes (filled, closed Bézier outlines) ---------- */
+const BLOBS = [
+  'M44 10 C92 -8 172 8 186 58 C200 108 160 150 104 154 C46 158 4 124 6 78 C8 44 20 20 44 10',
+  'M30 30 C70 -6 150 4 182 44 C210 80 182 130 136 150 C84 172 26 150 10 108 C-2 76 6 52 30 30',
+  'M60 8 C110 0 170 30 176 80 C182 126 140 156 98 158 C52 160 2 132 6 86 C8 50 22 14 60 8',
+].map(d => { const n = d.match(/-?\d+(\.\d+)?/g).map(Number); return n.map((v, i) => i % 2 ? v / 162 : v / 192); });
+function inPoly(pt, poly){ let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c; } return c; }
+/* does a filled shape cover or touch any of these boxes? */
+export function shapeHits(el, rects, pad){
+  const poly = samples(el.pts, 10); const p = pad || 0;
+  return rects.some(q => { const R = {x: q.x - p, y: q.y - p, w: q.w + 2 * p, h: q.h + 2 * p};
+    if (poly.some(pt => pt[0] > R.x && pt[0] < R.x + R.w && pt[1] > R.y && pt[1] < R.y + R.h)) return true;
+    const pts = []; const sx = Math.max(1, Math.ceil(R.w / 12)), sy = Math.max(1, Math.ceil(R.h / 12));
+    for (let i = 0; i <= sx; i++) { pts.push([R.x + R.w * i / sx, R.y], [R.x + R.w * i / sx, R.y + R.h]); }
+    for (let j = 0; j <= sy; j++) { pts.push([R.x, R.y + R.h * j / sy], [R.x + R.w, R.y + R.h * j / sy]); }
+    pts.push([R.x + R.w / 2, R.y + R.h / 2]);
+    return pts.some(pt => inPoly(pt, poly)); });
+}
+/* up to n organic shapes bleeding off the page corners and edges, where they clear all content */
+export function blobsFor(page, n, opts){
+  if (!n) return [];
+  const {W, H, scale, seed, idOf, colors} = opts;
+  const r = rng('blob:' + seed);
+  const blocked = occupied(page.els, 10 * scale);
+  const out = []; let color = Math.floor(r() * colors.length);
+  const anchors = [[0, 0], [W, 0], [W, H], [0, H], [W / 2, 0], [W, H / 2], [W / 2, H], [0, H / 2]];
+  for (let attempt = 0; attempt < 120 && out.length < n; attempt++) {
+    const a = anchors[attempt < 32 ? attempt % 4 : Math.floor(r() * anchors.length)];
+    const tpl = BLOBS[Math.floor(r() * BLOBS.length)];
+    const sz = (attempt < 32 ? 220 - attempt * 3 : 90 + r() * 120) * scale;
+    const w = sz, h = sz * (0.8 + r() * 0.3);
+    const x = a[0] - w * (0.35 + r() * 0.3), y = a[1] - h * (0.35 + r() * 0.3);
+    const mirror = r() < 0.5;
+    const pts = place(orient(tpl, 0, mirror), x, y, w, h);
+    const el = Object.assign(pathEl(idOf('shape'), pts, null, 0), {fill: colors[color % colors.length], closed: true, role: 'motif'});
+    const poly = samples(pts, 8);
+    const inside = poly.filter(p => p[0] > 0 && p[0] < W && p[1] > 0 && p[1] < H).length;
+    if (inside < poly.length * 0.2) continue;
+    if (shapeHits(el, blocked, 0)) continue;
+    if (out.some(o => shapeHits(el, [{x: o.x, y: o.y, w: o.w, h: o.h}], 0) && shapeHits(o, [{x: el.x, y: el.y, w: el.w, h: el.h}], 0))) continue;
+    color++; out.push(el);
+  }
+  return out;
+}
+/* expressive marks: three short strokes bursting outward, placed in clear space near an edge */
+export function burstFor(page, opts){
+  const {W, H, scale, seed, idOf, color} = opts;
+  const r = rng('burst:' + seed); const blocked = occupied(page.els, 8 * scale);
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const cx = (0.1 + r() * 0.8) * W, cy = r() < 0.5 ? (0.04 + r() * 0.1) * H : (0.86 + r() * 0.1) * H;
+    const len = (24 + r() * 10) * scale, rot = r() * Math.PI * 2;
+    const lines = [-0.55, 0, 0.55].map((da, i) => { const ang = rot + da; const r0 = 10 * scale; const x0 = cx + Math.cos(ang) * r0, y0 = cy + Math.sin(ang) * r0, x1 = cx + Math.cos(ang) * (r0 + len * (i === 1 ? 1.15 : 1)), y1 = cy + Math.sin(ang) * (r0 + len * (i === 1 ? 1.15 : 1));
+      return pathEl(idOf('mark'), [x0, y0, x0 + (x1 - x0) / 3, y0 + (y1 - y0) / 3, x0 + 2 * (x1 - x0) / 3, y0 + 2 * (y1 - y0) / 3, x1, y1], color, 5.5 * scale); });
+    if (lines.some(l => l.x < 4 || l.y < 4 || l.x + l.w > W - 4 || l.y + l.h > H - 4)) continue;
+    if (lines.some(l => strokeHits(l, blocked, 0))) continue;
+    return lines;
+  }
+  return [];
 }
 
 /* a painted squiggle underline under a heading */
