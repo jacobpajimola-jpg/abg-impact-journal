@@ -1,17 +1,18 @@
 import './globals.js';
 import './styles.css';
 import { createClient } from '@supabase/supabase-js';
-import { makeDb, makeUser, makeSample, makeAudio, makeSpeech, makeAdmin, makeRole, makeCommunityAdmin, makePortalAccess, makeMaterials, makeBackup, makeBrand, downloads } from './platform.js';
+import { makeDb, makeUser, makeSample, makeAudio, makeSpeech, makeAdmin, makeRole, makeMaterials, makeBackup, makeBrand, downloads } from './platform.js';
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const root = document.getElementById('root');
 /* read before Supabase consumes it, so an expired invitation or sign-in link can be explained */
 const ARRIVED_HASH = /access_token|error/.test(window.location.hash) ? window.location.hash : '';
-/* Two experiences on one site:
-   /       The Impact Hub (invited staff, signed in). Visitors without a session see the sign-in page, which links
-           to Share Your Story. Older links to /app (and /app/...) open the Hub and are shown as / from then on.
-   /share  Community Story Collection Portal (public, no account; talks only to the community Edge Function) */
+/* The Impact Hub is ABG's internal tool:
+   /       The Hub (invited staff, signed in). Visitors without a session see the sign-in page. Older links to /app
+           (and /app/...) open the Hub and are shown as / from then on.
+   /share  The former public Share Your Story page. It is retired: anyone arriving from an old link or QR code sees
+           how to reach ABG instead. Stories already submitted stay in ABG's database. */
 const PATH = (window.location.pathname.replace(/\/+$/, '') || '/').toLowerCase();
 const PORTAL = PATH === '/share' || PATH.startsWith('/share/') ? 'share'
   : PATH === '/' || PATH === '/index.html' || PATH === '/app' || PATH.startsWith('/app/') ? 'app' : 'other';
@@ -107,7 +108,6 @@ function Login({sb, notice}){
           <label className="field"><span>Email</span><input id="login-email" className="input" type="email" name="email" autoComplete="email" inputMode="email" value=${email} onChange=${e => setEmail(e.target.value)} required /></label>
           ${msg ? html`<p className="error" role="alert">${msg}</p>` : null}
           <button className="btn btn-primary" type="submit" disabled=${busy}>${busy ? 'Sending…' : 'Email me a sign-in code'}</button>
-          <p className="tiny muted login-share" id="login-share">Not ABG staff? <a href="/share">Share your story</a> instead. No account needed.</p>
         </form>`
       : stage === 'code' ? html`<form className="view" style=${{gap: '12px'}} onSubmit=${verify} noValidate>
           <h1>Check your email</h1>
@@ -187,7 +187,18 @@ function NotFound(){
       <h1>Page not found</h1>
       <p className="landing-lede">There's nothing at this address. It may have moved, or the link may be incomplete.</p>
       <a className="btn btn-primary btn-lg landing-share" href="/" id="nf-app">Go to the Impact Hub</a>
-      <a className="landing-staff" href="/share" id="nf-share">Share Your Story</a>
+    </div>
+  </main>`;
+}
+/* /share: the public story page is retired; old links and printed QR codes land here */
+function ShareRetired(){
+  return html`<main className="landing">
+    <div className="landing-card" id="share-retired">
+      <img className="landing-logo" src="/abg-logo.png" alt="Arts Bridging the Gap" />
+      <h1>Thank you for thinking of ABG</h1>
+      <p className="landing-lede">Stories are now collected directly by the Arts Bridging the Gap team, so this page no longer takes submissions. To share a story, or to change or remove one you sent before, contact ABG through its website.</p>
+      <a className="btn btn-primary btn-lg landing-share" href="https://www.artsbridgingthegap.org" rel="noopener" id="share-abg">Visit artsbridgingthegap.org</a>
+      <a className="landing-staff" href="/" id="share-staff">ABG staff: sign in to the Impact Hub</a>
     </div>
   </main>`;
 }
@@ -205,7 +216,6 @@ async function boot(){
   const show = el => { if (!screen) screen = ReactDOM.createRoot(root); screen.render(el); };
   const start = user => {
     if (mounted) return;
-    // Portal Access: reopen the portal an authorized consultant last switched to (the portal re-checks on the server)
     mounted = true; userId = user.id;
     if (screen) { screen.unmount(); screen = null; }
     const db = makeDb(sb);
@@ -218,13 +228,9 @@ async function boot(){
       signOut: async () => { leaving = true; await keeper.forget(); try { await sb.auth.signOut({scope: 'local'}); } catch (e) {} window.location.replace(window.location.pathname); },
       /* ends every session for this account (lost or shared device) */
       signOutEverywhere: async () => { leaving = true; await keeper.forget(); try { await sb.auth.signOut({scope: 'global'}); } catch (e) {} window.location.replace(window.location.pathname); }};
-    window.__platform.community = makeCommunityAdmin(sb, URL_, KEY);
-    window.__platform.canPreviewPortal = makePortalAccess(sb);
     window.__platform.materials = makeMaterials(sb, URL_, KEY);
     window.__platform.backup = makeBackup(sb);
     window.__platform.brand = makeBrand(sb);
-    window.__platform.openCommunityPreview = () => { lsSet('abg-portal', 'community'); window.location.assign('/share#preview'); };
-    lsSet('abg-portal', 'staff');
     window.claude = {use: async name => caps[name] || null};
     toApp();
     if (/access_token|error_description/.test(window.location.hash)) history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -255,21 +261,8 @@ async function boot(){
   show(html`<${Login} sb=${sb} notice=${linkProblem} />`);
 }
 if (PORTAL === 'share') {
-  // the public portal doesn't sign anyone in. Only when an authorized consultant switched here from Settings
-  // (Preview Mode) does it read their existing staff sign-in, to prove to the server who is testing.
-  let staffSb = null;
-  const staffToken = async () => {
-    if (!URL_ || !KEY) return null;
-    if (!staffSb) staffSb = createClient(URL_, KEY, {auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'implicit'}});
-    try {
-      const {data} = await staffSb.auth.getSession();
-      if (data && data.session) return data.session.access_token;
-      const r = await makeKeeper(staffSb).restore();
-      return r.session ? r.session.access_token : null;
-    } catch (e) { return null; }
-  };
-  const leavePortal = () => lsSet('abg-portal', 'staff');
-  import('./community.js').then(m => m.mountCommunity(root, {url: URL_, key: KEY, staffToken, leavePortal, wantsPreview: () => lsGet('abg-portal') === 'community'})).catch(() => { root.innerHTML = '<p style="padding:24px;font-family:sans-serif">The page could not load. Check your connection and reload.</p>'; });
+  document.title = 'Arts Bridging the Gap';
+  ReactDOM.createRoot(root).render(html`<${ShareRetired} />`);
 } else if (PORTAL === 'other') {
   document.title = 'Page not found · ABG Impact Hub';
   ReactDOM.createRoot(root).render(html`<${NotFound} />`);

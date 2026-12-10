@@ -3702,3 +3702,42 @@ h3,h4{font-family:var(--font-body);font-weight:600;letter-spacing:0}
 /* sign-in page: the way to Share Your Story for visitors who are not staff (the Hub now opens at /) */
 .login-share{margin:4px 0 0;text-align:center}
 .login-share a{color:var(--teal);font-weight:600}
+
+/* ---------- Capture a Story: who or what is this story about? (v1.6) ---------- */
+.cap-subject .subj-card{margin-top:22px;max-width:720px;padding:clamp(18px,3vw,28px);display:flex;flex-direction:column;gap:18px}
+.main .subj-q{font:600 clamp(1.15rem,1rem + .5vw,1.4rem)/1.25 var(--font-body);margin:0;color:var(--x-ink,var(--ink))}
+.subj-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.subj-opt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:104px;padding:14px 8px;border-radius:14px;border:1.5px solid var(--x-line-2,var(--line));background:var(--surface);color:var(--x-ink,var(--ink));font:600 1.02rem var(--font-body);cursor:pointer;transition:border-color .15s,background .15s}
+.subj-opt .ic{color:var(--x-ink-2,var(--ink-2))}
+.subj-opt:hover{border-color:var(--teal)}
+.subj-opt.on{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 9%,var(--surface));box-shadow:0 0 0 1px var(--teal) inset}
+.subj-opt.on .ic{color:var(--teal)}
+.subj-opt:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.subj-field .input{font-size:1.05rem;min-height:48px}
+.subj-match{display:flex;gap:8px;align-items:flex-start;margin:0;padding:10px 12px;border-radius:10px;background:var(--x-cream,#FBF6EE);color:var(--x-ink-2,var(--ink-2))}
+:root[data-theme="dark"] .subj-match{background:rgba(255,255,255,.06)}
+.subj-match .ic{flex:none;margin-top:2px;color:var(--teal)}
+.subj-btns{display:flex;justify-content:flex-end;gap:10px}
+.subj-go{min-width:160px}
+.cap-subject .cap-drafts{max-width:720px;margin-top:22px}
+@media (max-width:560px){.subj-opts{gap:8px}.subj-opt{min-height:88px;font-size:.95rem}.subj-btns{flex-direction:column-reverse}.subj-go{width:100%}}
+.cap-hero > .cap-subj{z-index:3}
+.cap-subj{display:inline-flex;align-items:center;gap:4px;margin:0 0 10px;padding:3px 4px 3px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--x-line-2,var(--line));font:500 .88rem var(--font-body);color:var(--x-ink-2,var(--ink-2))}
+.cap-subj strong{color:var(--x-ink,var(--ink));font-weight:600}
+.cap-subj-edit{width:30px;height:30px;min-height:30px}
+/* events in Impact Insights */
+.ix-evrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:640px){.ix-evrow{grid-template-columns:1fr}}
+/* action menus (v1.6): flip near screen edges, labelled groups, destructive action */
+.mt-menu.up{top:auto;bottom:calc(100% + 6px)}
+.mt-menu.left{right:auto;left:0}
+.mt-menu{max-height:min(70vh,560px);overflow-y:auto;z-index:60}
+.mt-menu-item span{flex:1;min-width:0}
+.mt-menu-item:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
+.mt-menu-item.danger{color:var(--bad)}
+.mt-menu-item.danger:hover:not(:disabled){background:color-mix(in srgb,var(--bad) 10%,var(--surface));color:var(--bad)}
+.mt-menu-label{padding:6px 12px 2px;font:600 .72rem var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--x-ink-3,var(--ink-3))}
+.mt-libclear{display:flex;align-items:center;gap:12px;margin:-4px 0 10px}
+.hub-doc .mt-menu-wrap{margin-left:auto}
+.mt-menu.mt-menu-float{position:fixed;right:auto;z-index:1000;min-width:240px;max-width:min(340px,calc(100vw - 16px));overflow-y:auto;overscroll-behavior:contain}
+.mt-menu-float .mt-menu-item{white-space:nowrap}

@@ -2,6 +2,43 @@
 
 All notable changes to the ABG Impact Hub. Versions follow `src/version.js`.
 
+## 1.6.0 (December 2026)
+
+Final audit before the handoff to ABG.
+
+### Added
+- **Capture a Story starts with one question: Who or what is this story about?** Student, Staff or Event, then a
+  first name or the event's name, then the existing journal. The choice is shown at the top of the journal (with an
+  edit button), drives the checklist and analysis, and is carried into review, so nothing is asked twice. Existing
+  students or staff with the same first name are suggested; nobody is ever combined automatically.
+- **Event stories.** An event is counted once however many stories describe it. Attendance comes only from a number
+  stated in the story or entered by staff, is never estimated, uses the largest recorded figure (never the sum), and
+  is never added to student counts. Impact Overview has a new Events card; Story Library and Impact filters have
+  Event.
+- **Complete material menus.** Every material card (Materials Library and Home) has Open, Continue refining, Rename,
+  Duplicate, Export (Canva, editable PowerPoint, PDF), status changes and **Delete**, shown according to the
+  material's status and your permissions, with the reason when something is unavailable.
+- **Recoverable delete for materials.** A clear confirmation names the material and explains what happens. Deleted
+  materials leave the library, Home, search and the Studio and can be restored from Settings › Data & Privacy ›
+  Recently deleted materials. Stories, figures and reference documents are never affected.
+- Materials Library: Clear filters and a count when filters are on.
+
+### Removed
+- **The Community section** (Community Submissions, Invite Contributors, Submission Review), the public Share Your
+  Story page, the Community Story Portal preview, and Community as a story classification. `/share` now shows a short
+  notice with ABG's website and a staff sign-in link. All community records are kept in the database and backups.
+
+### Fixed
+- Menus everywhere close on Escape (returning focus to their button), on an outside click and after an action; they
+  move with the arrow keys, are drawn above the page so no card clips them, and flip to stay on screen. The Studio's
+  Export menu previously ignored outside clicks and Escape; reference-document menus ignored Escape.
+- Home "Needs your attention" and recent activity now include Creative Studio materials (they counted only older
+  template materials).
+- Event stories sent to the AI are described as events, never as "a student (no name)", and their recorded attendance
+  counts as a supported figure.
+- The capture header's edit button could be covered by the headline.
+- The phone tab bar says Impact, like the sidebar.
+
 ## 1.5.1 (December 2026)
 
 ### Changed: the Hub opens at the root address

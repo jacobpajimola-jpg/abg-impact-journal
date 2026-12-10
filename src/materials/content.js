@@ -117,7 +117,7 @@ export function storyUse(h, s, channel){
   else if (channel && !uses.includes(channel)) blocks.push('Not permitted for ' + ((CHANNELS.find(c => c.id === channel) || {}).label || channel).toLowerCase());
   if (h.needsSensitiveCare(s)) warnings.push('Sensitive experiences are left out (consent to share them is not documented)');
   const name = h.externalName(s);
-  if (!name) warnings.push('No name will be used (permission for the first name is not documented)');
+  if (!name && s.storyType !== 'event') warnings.push('No name will be used (permission for the first name is not documented)');
   const quotes = (s.quotes || []).filter(q => q.approved);
   return {allowed: blocks.length === 0, blocks, warnings, name, quotes: quotes.length, fixable: blocks.length === 1 && blocks[0] === 'Permitted uses not recorded'};
 }

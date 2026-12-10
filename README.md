@@ -104,45 +104,20 @@ Supabase's built-in email sender allows only a few emails per hour, so this proj
 
 ---
 
-## Two portals: internal journal and Share Your Story
+## One internal tool (the public Share Your Story page is retired)
 
-One site, one database, two experiences:
+The Impact Hub is ABG's internal tool for invited staff. Since v1.6:
 
 | Address | Who | What |
 |---|---|---|
-| `/` | Everyone | Landing page with **Share Your Story** and **Staff Sign In**. Signed-in staff go straight to the journal (or, for an authorized consultant, back to Preview Mode if that was the last portal they switched to). |
-| `/` | Invited staff (Kyle, ABG staff, consultants) | The Impact Hub. Visitors without a session see the sign-in page, which links to Share Your Story. Older `/app` links still open the Hub. |
-| `/share` | Students, alumni, staff, parents, volunteers, friends | The public **Community Portal**. No account. It never signs anyone in and can't reach the journal. |
+| `/` | Invited staff (Kyle, ABG staff, consultants) | The Impact Hub. Visitors without a session see the sign-in page. Older `/app` links still open the Hub. |
+| `/share` | Anyone with an old link or printed QR code | A short page explaining that stories are now collected directly by ABG staff, with a link to artsbridgingthegap.org and a staff sign-in link. It takes no submissions. |
 
-**Design.** The community portal uses the staff dashboard's design tokens from `src/styles.css` (cream background, navy headings, ABG purple primary buttons, teal secondary accents, warm gray borders) and the same palette illustration (`src/ui/art.js`). It is always light: the device's dark mode never applies (`color-scheme: light`, no dark rules in `src/community.css`).
+**What was removed:** the Community section (Community Submissions, Invite Contributors, Submission Review), the public story portal, the Community Story Portal preview, and Community as a story classification. Stories are classified as **Student**, **Staff** or **Event**.
 
-**Community Portal flow:** Welcome → how you're connected to ABG (and whether you're 18 or older) → your own experience or one you witnessed → a little about you (optional; staff are asked whether they were an ABG student first) → talk or type → a short AI interview → review your story (edit it, untick anything wrong, choose whether ABG may ever share it publicly) → submitted. Contributors get a **private link** (`/share#s=…`) to check the status, answer ABG's questions, correct their story or ask for its removal.
+**What was kept:** every record. Community submissions, invitations and their history stay in the database (`community_submissions`, `community_invites`, `submission_events`) and in the full backup ZIP. Stories that were approved from community submissions stay in the journal as ordinary stories under their own type and keep counting exactly as before. Nothing was deleted.
 
-**Security model**
-- Contributors never get a Supabase account. Everything they do goes through the `community` Edge Function, which checks a long random private token per submission. Only a SHA-256 hash of each token is stored, and tokens live in the URL fragment, which browsers never send to servers.
-- The function builds every AI prompt itself, so it can't be used as a general AI proxy. Limits: 6 new stories per connection per hour (connections stored only as hashes), about 7 follow-up questions, 24 AI calls per story.
-- The database (`supabase/community.sql`) lets signed-in active staff **read** submitted stories (never unfinished drafts); only **administrators** can review, change or delete them. Nobody can insert submissions except the function. Every status or review change is logged in `submission_events` by a database trigger.
-- **Minors:** anyone under 18 can only take part through a personal invitation that an administrator created after recording a parent or guardian's permission. This is enforced on the server, not just hidden in the page. Stories by or about minors are never shared publicly with names.
-- **Voice:** contributors must agree to recording first. Audio is transcribed by Groq and immediately discarded; only the text is kept.
-- **Preview Mode (portal switching):** accounts listed in `public.portal_preview_users` (seeded in `supabase/community.sql` with the consultant's address) who are also active administrators see the portal switch in the profile menu and in **Settings › My Profile** and can switch to `/share` without signing out. The journal shows the section only when `public.can_preview_portal()` returns true, and the community function re-checks the person's real Supabase sign-in, the list and the admin role before it accepts a test story. Test submissions are marked `is_test` by the server only (a database trigger blocks changing it from the browser), appear under Community Submissions › Test submissions, become journal stories labeled Test if approved, and are excluded from every count, chart, comparison and export. The browser can't read or change the preview list. To add someone, insert their email into `portal_preview_users` in the SQL Editor.
-- **Retention:** unfinished drafts are deleted after 14 days, rejected submissions after 180 days, and test submissions after 30 days. A contributor's removal request withdraws an approved story from all reporting at once; an administrator then deletes it. Administrators can delete any submission at any time.
-
-**Inside the journal**
-- **Community Submissions** (review queue): pending review, needs clarification, approved for internal reporting, rejected / excluded, removal requested. Open a submission to read the transcript, check the outcomes Claude extracted (same model as Kyle's interviews), fix the story type, then approve, ask the contributor a question (they see it on their private link), or exclude it (for example as a duplicate). Pending submissions never count in Impact Insights; approval creates an ordinary journal story labeled with its source. Public sharing stays a separate decision.
-- **Evidence classes:** self-reported (someone's own experience), staff-observed (an ABG staff member saw it), community-observed (a parent, teacher, volunteer or supporter witnessed it), independently verified (checked against a record) and unconfirmed. A community account is never staff-observed or verified on arrival.
-- **Evidence & Verification** (formerly Source Comparison): lists possible matches between accounts (a shared first name, plus program or school), shows two accounts side by side by impact area, and lets Claude suggest whether they're consistent, complementary, conflicting or insufficient. Only an administrator links them, after confirming it's the same person. Linking gives both stories one participant record, so the person is counted once; unlinking restores the original records. Conflicting accounts stay visible.
-- **Impact Insights** is three pages that share one filter toolbar (story type, program, school and reporting period, with source, contributor, evidence type, verification, grade level and outcome area under More filters). Filters and period are remembered on the device and apply to all three pages; Reset filters clears them.
-  - **Impact Overview:** headline figures with definitions, students with outcomes by area, evidence completeness, records needing attention, featured stories, and **Create Impact Report**, which opens the Creative Studio with the same period and program (other filters go in as instructions).
-  - **Program Analytics:** participation by program, a program comparison table, outcomes by program, educational milestones, documentation by program year (only when there are at least two years), student development, staff and employment impact, themes and long-term outcomes.
-  - **Evidence & Verification:** outcome records by evidence type, completeness and what's missing, evidence by outcome area, linked accounts and possible matches, community perspectives, verification follow-up, verified program figures, and the counting methods.
-  - Outcome areas use their category colors; evidence types use a separate dark-to-light scale from independently verified to unconfirmed, so the two are never confused. Every figure shows its denominator and opens the stories behind it.
-- **Invite Contributors:** the community link, a QR code (also downloadable), a ready-made message, and personal invitation links (shown once, stored only as a hash, limited uses and expiry). Only administrators can record guardian permission on an invitation.
-
-**Setup for the Community Portal** (once)
-1. Supabase > SQL Editor: run `supabase/community.sql` (after `admin-roles.sql`). It is safe to run again; re-run it after updates (the Preview Mode update added `is_test`, `test_by`, `portal_preview_users` and `can_preview_portal()`).
-2. Supabase > Edge Functions: create a function named `community` from `supabase/functions/community/index.ts` and turn **Verify JWT off** (the public calls it without signing in; it checks its own tokens). It uses the same `ANTHROPIC_API_KEY` and `GROQ_API_KEY` secrets as the `ai` and `transcribe` functions.
-3. `index.ts` is generated: edit `handler.ts`, `entry.ts` or `src/core/shared.js`, then run `node scripts/build-community.mjs`.
-4. Cloudflare Pages serves the app for `/`, `/share` (and old `/app` links) automatically (single-page app fallback). Don't add a `_redirects` rule to `/index.html`: Cloudflare turns it into a redirect to `/`.
+**Optional clean-up (Supabase dashboard, not required):** the `community` Edge Function is no longer called by the Hub. It can be left in place or deleted under Edge Functions; deleting it stops anyone from posting to it directly. `supabase/community.sql` and `supabase/functions/community/` stay in the repository for reference.
 
 ## How a story becomes evidence
 
@@ -208,7 +183,7 @@ The staff workspace is the **ABG Impact Hub**. The Impact Journal (capturing sto
 **Capture impact once. Communicate it in many ways.** The design comes from Canva. The AI only fills the content areas the design marks as fillable, using approved content. Staff review everything before a document is made, and an administrator approves it before it goes out.
 
 ### Navigation
-The sidebar is grouped: **Home**, **Impact Materials** (one page with three tabs: Creative Studio, Materials Library, Brand & Resources), **Stories** (Capture a Story, Story Library, Interview Guide), **Impact Insights** (Impact Overview, Program Analytics, Evidence & Verification), **Community** (Community Submissions, Invite Contributors, Submission Review) and **Settings** (User Management, Content Bank, Brand Library, Canva Integration, Pilot Results, System Settings). Every earlier page is still there: Create New Material is inside the Studio ("Use an uploaded template"), and Generated Documents are in the Materials Library.
+The sidebar has five areas: **Home**, **Materials** (Creative Studio, Materials Library, Brand & Resources), **Stories** (Capture a Story, Story Library, Interview Guide), **Impact** (Impact Overview, Program Analytics, Evidence & Verification) and **Settings**. Phones use the same five areas in the bottom bar, with Capture in the middle.
 
 On phones, the bottom bar has Home, Materials, Capture, Stories and Insights, and **Menu** (top right) opens the full navigation, including Settings.
 

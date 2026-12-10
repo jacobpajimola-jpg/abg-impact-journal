@@ -115,14 +115,22 @@ export function createReferencesUI(ui){
   function RowMenu({doc, onOpen}){
     const {brand, openSheet, showToast} = useApp(); const process = useProcessor();
     const [open, setOpen] = useState(false); const ref = useRef(null); const fileRef = useRef(null);
-    useEffect(() => { if (!open) return; const h = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h); }, [open]);
+    useEffect(() => {
+      if (!open) return;
+      const h = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+      const k = e => { if (e.key === 'Escape') { setOpen(false); const b = ref.current && ref.current.querySelector('button'); if (b) b.focus(); } };
+      const t = setTimeout(() => { const f = ref.current && ref.current.querySelector('[role="menuitem"]'); if (f) f.focus({preventScroll: true}); }, 0);
+      document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
+      return () => { clearTimeout(t); document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
+    }, [open]);
+    const keys = e => { const items = [...e.currentTarget.querySelectorAll('[role="menuitem"]')]; const i = items.indexOf(document.activeElement); let j = -1; if (e.key === 'ArrowDown') j = (i + 1) % items.length; else if (e.key === 'ArrowUp') j = (i - 1 + items.length) % items.length; if (j >= 0) { e.preventDefault(); items[j].focus(); } };
     const act = fn => async () => { setOpen(false); try { await fn(); } catch (e) { showToast((e && e.message) || 'That didn’t work.'); } };
     const upd = async (p, msg) => { await brand.api.update('brand_documents', doc.id, Object.assign({updated_at: new Date().toISOString()}, p)); await brand.reload(); if (msg) showToast(msg); };
     const download = async () => { const f = (doc.files || [])[0]; if (!f) throw {message: 'No original file is stored.'}; const u = await brand.api.brandUrl(f.path, f.name); const a = document.createElement('a'); a.href = u; a.download = f.name || ''; document.body.appendChild(a); a.click(); a.remove(); };
     const reprocess = async () => { showToast('Reprocessing ' + doc.title + '…'); await process({file: await storedFile(brand.api, doc), existing: doc}); showToast('Reprocessed.'); };
     return html`<div className="cr-menu" ref=${ref}>
-      <button type="button" className="icon-btn" aria-label=${'More actions for ' + doc.title} aria-expanded=${open} onClick=${() => setOpen(o => !o)}><${Icon} name="dots" size=${20} /></button>
-      ${open ? html`<div className="cr-menu-pop" role="menu">
+      <button type="button" className="icon-btn" aria-label=${'More actions for ' + doc.title} aria-haspopup="menu" aria-expanded=${open} onClick=${() => setOpen(o => !o)}><${Icon} name="dots" size=${20} /></button>
+      ${open ? html`<div className="cr-menu-pop" role="menu" onKeyDown=${keys}>
         <button role="menuitem" onClick=${() => { setOpen(false); onOpen(); }}><${Icon} name="eye" size=${16} /> Open</button>
         <button role="menuitem" onClick=${() => { setOpen(false); openSheet(close => html`<${RenameSheet} doc=${doc} close=${close} />`); }}><${Icon} name="edit" size=${16} /> Rename</button>
         <button role="menuitem" onClick=${act(download)}><${Icon} name="download" size=${16} /> Download original</button>

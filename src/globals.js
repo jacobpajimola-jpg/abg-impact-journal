@@ -2,8 +2,10 @@
 // Bundle them and expose the same globals so it runs unchanged.
 import React from 'react';
 import * as ReactDOMClient from 'react-dom/client';
+import { createPortal } from 'react-dom';
 import htm from 'htm';
 
 window.React = React;
-window.ReactDOM = ReactDOMClient;
+/* createRoot from react-dom/client, plus createPortal (floating menus are drawn above the page) */
+window.ReactDOM = Object.assign({}, ReactDOMClient, {createPortal});
 window.htm = htm;

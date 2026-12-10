@@ -16,7 +16,7 @@ Cloudflare Pages ──────────── Supabase (Postgres + RLS, 
                                                                               └── Canva Connect API (optional)
 ```
 
-- **One site, three entry points** (`src/main.js`): `/` the staff Hub (signed in; visitors without a session see sign-in, with a link to Share Your Story), `/share` public Share Your Story portal. Older `/app` links open the Hub and are rewritten to `/`. Any other path shows a branded 404.
+- **One site** (`src/main.js`): `/` the staff Hub (signed in; visitors without a session see sign-in). `/share`, the former public story portal, is retired (v1.6) and shows a short notice with ABG's website and a staff sign-in link. Older `/app` links open the Hub and are rewritten to `/`. Any other path shows a branded 404.
 - **Staff Hub** (`src/journal.js` plus feature modules) loads after sign-in as a separate chunk.
 - **Routing** is state-based with browser history: every page change pushes `/#<page>?<params>`, so Back/Forward, bookmarks and reloads work. `LINKABLE` lists the pages that can be opened from a URL.
 
@@ -47,7 +47,6 @@ Cloudflare Pages ──────────── Supabase (Postgres + RLS, 
 | `src/brand/` | Brand Library (guide, assets, testimonials, projects) |
 | `src/ui/marks.js` | ABG artistic element library for the interface (brush strokes, loops, organic shapes, marks) and the per-section compositions; decorative only. The palette tokens (`--x-*`) and the 1.4 look are the last layer of `src/styles.css` |
 | `src/studio/art.js` | Creative directions for generated materials: squiggles, organic color shapes (`blobsFor`) and marks (`burstFor`), placed only where they clear content; `theme.palette: 'x'` selects the 1.4 palette (`ACCENTS_X`, `PAPERS_X` in `schema.js`), older documents keep theirs |
-| `src/community.js` | Public Share Your Story portal |
 | `functions/api/` | Cloudflare Pages Functions (`session.js`, `site.js`) |
 | `supabase/*.sql` | Database schema and policies, run in order (see below) |
 | `supabase/functions/` | Edge Functions |
@@ -64,7 +63,7 @@ Run these in the Supabase SQL Editor, in order; each is safe to run again:
 | `docs` | Journal data as JSON documents by path: `stories/`, `entries/`, `students/`, `staff/`, `metrics/`, `config/`, `members/`, `trash/` |
 | `user_roles` | Who may sign in, their role (admin/user) and active status |
 | `audit_log` | Access changes: invitations, roles, deactivation |
-| `community_submissions`, `submission_events`, `community_invites`, `portal_preview_users` | Share Your Story portal |
+| `community_submissions`, `submission_events`, `community_invites`, `portal_preview_users` | Records from the retired Share Your Story portal (kept, read-only in practice; included in the full backup) |
 | `mat_*` | Materials, templates, audiences, activity, Content Bank, outreach results |
 | `creative_materials`, `creative_versions` | Creative Studio documents and their version history |
 | `brand_*`, `reference_chunks` | Brand Library and searchable reference notes |
@@ -112,6 +111,25 @@ Never commit values. `.env.example` lists the two browser variables with placeho
   Functions are not deployed by pushing to GitHub.
 - **Database changes:** run the SQL file in the Supabase SQL Editor. Keep every change in a new file in `supabase/`.
 - **Releases:** update `src/version.js`, `package.json` and `CHANGELOG.md`; tag the commit (`git tag v1.0.0`).
+
+### Story types (v1.6)
+
+Capture a Story starts with **Who or what is this story about?**: Student, Staff or Event, plus a first name or the
+event's name. The choice sets the checklist and analysis, is shown in the journal header (editable), and is carried to
+review. Stories store `storyType: 'staff' | 'event'` (student stories have no `storyType`, as before). Event stories
+store `eventName` and `eventInfo: {name, attendance, attendanceFrom}` and are never tied to a student or staff record.
+Impact Insights counts each event once by name (case and punctuation ignored); attendance is the largest figure
+recorded for that event, never summed across its stories, and never added to student counts. Older program-level
+stories (no person, no event name) show as "Other story".
+
+### Deleting materials (v1.6)
+
+Deleting a material from any three-dot menu is recoverable and needs no database change: a Creative Studio material
+gets a `{action: 'deleted', from}` entry in `history`, an older template material a `settings.deleted` note, and both
+are set to `archived`, so they are hidden from the library, Home, search and the Studio, and never reused. Settings ›
+Data & Privacy › Recently deleted materials restores them to their previous status. Drafts can be deleted for good
+(automatically after 30 days); anything that was reviewed or approved stays in the records. Stories, figures and
+reference documents a material used are never touched.
 
 ### Addresses
 

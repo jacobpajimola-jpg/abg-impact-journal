@@ -48,7 +48,7 @@ The database enforces these rules on the server, not just in the interface.
 - **Exports and backups:** Reports & exports has stakeholder reports, spreadsheets, transcripts and, for administrators, **Full backup (ZIP)** with every record and file. **Make a full backup at least monthly** and store it in ABG's shared drive.
 - **Recently deleted:** deleted stories stay here for 30 days. **Restore** puts the story and its journal entries back. Links from other stories to it aren't restored automatically. After 30 days, or with **Delete permanently**, the story and its recordings are removed for good.
 - **Demo stories:** eight fictional stories for training and demos. They never appear in reports or exports unless you turn that on (and then they're marked "[DEMO, fictional]"). **Remove** them before launch or whenever they're not needed.
-- **Community submissions:** stories from the public Share Your Story page wait in Community › Submissions for review. Unfinished drafts are removed after 14 days, and declined submissions after 180 days.
+- **Community submissions (retired):** the public Share Your Story page and the Community section were removed in v1.6. Earlier submissions stay in the database and the full backup; approved ones remain ordinary stories.
 
 ## Before go-live (one-time)
 

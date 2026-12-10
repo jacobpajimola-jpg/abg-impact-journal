@@ -174,7 +174,9 @@ export function gather(app, lib, brief){
     const name = h.externalName(s); let summary = String(s.story || s.summary || '').slice(0, 1400);
     if (s.alias && h.scrubName && (!name || name !== s.alias)) summary = h.scrubName(summary, s.alias, name || (s.storyType === 'staff' ? 'the artist' : 'the student'));
     const outcomes = (h.externalEvidence ? h.externalEvidence(s) : []).filter(e => e.status !== 'future').slice(0, 6).map(e => ({statement: name || !s.alias || !h.scrubName ? e.statement : h.scrubName(e.statement, s.alias, 'the student'), status: e.status}));
-    return {id: s.id, title: s.title || '', name: name || '', program: s.program || '', summary, outcomes, date: storyDate(s), updatedAt: s.updatedAt || ''};
+    /* an event story is about an event, never a person: it carries the event's name and recorded attendance, not a name */
+    const ev = s.storyType === 'event';
+    return {id: s.id, title: s.title || '', name: ev ? '' : (name || ''), type: ev ? 'event' : s.storyType === 'staff' ? 'staff' : 'student', event: ev ? String(s.eventName || (s.eventInfo || {}).name || '') : undefined, attendance: ev && (s.eventInfo || {}).attendance > 0 ? (s.eventInfo || {}).attendance : undefined, program: s.program || '', summary, outcomes, date: storyDate(s), updatedAt: s.updatedAt || ''};
   });
   /* photos: Content Bank media and brand photography that may be used for this channel */
   const photos = [];

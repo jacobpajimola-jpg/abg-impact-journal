@@ -139,7 +139,9 @@ export const METRIC_STATUS = [
   {id:'reported', label:'Reported', tone:'blue'},
   {id:'estimate', label:'Estimate', tone:'warn'},
 ];
-export const STORY_TYPES = [{id:'student', label:'Student Impact', tone:'teal'}, {id:'staff', label:'Staff Impact', tone:'purple'}];
+export const STORY_TYPES = [{id:'student', label:'Student Impact', tone:'teal'}, {id:'staff', label:'Staff Impact', tone:'purple'}, {id:'event', label:'Event', tone:'orange'}];
+/* who or what a story is about, chosen first in Capture a Story */
+export const STORY_SUBJECTS = [{id:'student', label:'Student', field:'First name', icon:'cap'}, {id:'staff', label:'Staff', field:'First name', icon:'user'}, {id:'event', label:'Event', field:'Event name', icon:'calendar'}];
 export const STAFF_STATUS = [{id:'current', label:'Current staff member'}, {id:'former', label:'Former staff member'}];
 export const EMPLOYMENT_TYPES = [{id:'full_time', label:'Full-time'}, {id:'part_time', label:'Part-time'}, {id:'temporary', label:'Temporary'}, {id:'contract', label:'Contract'}, {id:'volunteer', label:'Volunteer'}, {id:'unknown', label:'Unknown'}];
 export const FORMER_STUDENT = [{id:'yes', label:'Yes, former ABG student'}, {id:'no', label:'No'}, {id:'unknown', label:'Unknown'}];

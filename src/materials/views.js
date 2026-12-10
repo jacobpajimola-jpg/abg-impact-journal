@@ -5,6 +5,7 @@ import { CHANNELS, VERIFICATION, MESSAGING_CATEGORIES, REVIEW_SCHEDULES, DISCLOS
 import { buildModel, SOURCE_TYPES, MAT_STATUS, slugify, carryContent } from './model.js';
 import { createTemplateUI } from './templates.js';
 import { renderFile, renderCanva, pdfThumb, pptxThumb, pptxEngine, materialBytes, download } from './engine.js';
+import { MAT_TRASH_DAYS, deletedMark, restoreStatus } from './trash.js';
 import { CATEGORIES, catById, AUDIENCES, audById, normAudience, audienceOfOld, categoryOfType, categoryOfCreative } from '../creative/categories.js';
 const OLD_KINDS = {donor_summary: 'Donor impact summary', fundraising: 'Fundraising material', flyer: 'Program flyer', overview: 'Organizational overview', social_post: 'Social media post', carousel: 'Social media carousel', testimonial: 'Testimonial graphic', spotlight: 'Spotlight', portfolio: 'Project portfolio page', proposal: 'Partnership proposal', presentation: 'Presentation deck', impact_report: 'Impact report'};
 const creativeKindLabel = k => OLD_KINDS[k] || 'Material';
@@ -76,16 +77,118 @@ export function createMaterialsUI(ui){
       ${mat.state === 'ready' ? html`<${PilotResults} />` : mat.state === 'missing' ? html`<${SetupNotice} />` : html`<div className="skeleton mt-skel"></div>`}</div>`;
   }
 
+  /* ---------- deleting materials: recoverable ----------
+     A deleted material is hidden everywhere (library, Home, search, the Studio's recent list) but kept: a Studio
+     material carries a "deleted" entry in its history, an older template material a "deleted" note in its settings,
+     and both are archived so nothing reuses them. Restore puts them back as they were. Drafts can be removed for
+     good after 30 days; anything that was ever reviewed or approved stays in ABG's records. */
+  const meEmail = app => String((window.__platform && window.__platform.email) || ((app && app.caps && app.caps.me) || {}).email || '').toLowerCase();
+  function deletedMaterials(mat, brand){
+    const out = [];
+    ((mat && mat.materials) || []).forEach(x => { const d = deletedMark(x, 'template'); if (d) out.push({kind: 'template', x, id: x.id, title: x.title, mark: d}); });
+    ((brand && brand.state === 'ready' && brand.creative) || []).forEach(x => { const d = deletedMark(x, 'creative'); if (d) out.push({kind: 'creative', x, id: x.id, title: x.title, mark: d}); });
+    return out.sort((a, b) => String(b.mark.at).localeCompare(String(a.mark.at)));
+  }
+  async function deleteMaterial(app, kind, x){
+    const me = meEmail(app); const at = new Date().toISOString();
+    if (kind === 'creative') { await app.brand.api.update('creative_materials', x.id, {status: 'archived', history: (x.history || []).concat([{at, by: me, action: 'deleted', from: x.status}])}); await app.brand.reload(); }
+    else { await app.mat.api.update('mat_materials', x.id, {status: 'archived', settings: Object.assign({}, x.settings || {}, {deleted: {at, by: me, from: x.status}})}); await app.mat.reload(); }
+  }
+  async function restoreMaterial(app, kind, x){
+    const d = deletedMark(x, kind) || {}; const me = meEmail(app); const at = new Date().toISOString();
+    const back = restoreStatus(d);
+    if (kind === 'creative') {
+      const hist = (x.history || []).concat([{at, by: me, action: 'restored'}]);
+      try { await app.brand.api.update('creative_materials', x.id, {status: back, history: hist}); }
+      catch (e) { await app.brand.api.update('creative_materials', x.id, {status: 'archived', history: hist}); }
+      await app.brand.reload();
+    } else {
+      const st = Object.assign({}, x.settings || {}); delete st.deleted;
+      try { await app.mat.api.update('mat_materials', x.id, {status: back, settings: st}); }
+      catch (e) { await app.mat.api.update('mat_materials', x.id, {status: 'archived', settings: st}); }
+      await app.mat.reload();
+    }
+  }
+  async function purgeMaterial(app, kind, x){
+    if (kind === 'creative') { await app.brand.api.remove('creative_materials', x.id); await app.brand.reload(); }
+    else { await app.mat.api.remove('mat_materials', x.id); await app.mat.reload(); }
+  }
+
+  /* ---------- action menus: one behavior everywhere ----------
+     Opens next to its button, flips up or left near the edge of the screen, focuses its first action, moves with the
+     arrow keys, closes on Escape (back to its button), Tab, an outside click or after an action, and never lets a
+     click reach the card underneath. */
+  function PopMenu({label, onClose, triggerRef, className, children}){
+    const ref = useRef(null);
+    const [st, setSt] = useState({position: 'fixed', top: -9999, left: -9999, visibility: 'hidden'});
+    /* drawn in a layer above the page (never clipped by a card or panel), placed by its button: below it, or above
+       when there isn't room, kept inside the window */
+    const place = () => {
+      const el = ref.current; const t = triggerRef && triggerRef.current; if (!el || !t) return;
+      const b = t.getBoundingClientRect(); const W = window.innerWidth, H = window.innerHeight, m = 8;
+      const w = Math.min(el.scrollWidth || 260, W - 2 * m); const h = el.scrollHeight;
+      const below = H - b.bottom - m - 6, above = b.top - m - 6;
+      const up = h > below && above > below;
+      const room = Math.max(160, up ? above : below);
+      const left = Math.min(Math.max(m, b.right - w), W - w - m);
+      setSt({position: 'fixed', left, top: up ? Math.max(m, b.top - 6 - Math.min(h, room)) : b.bottom + 6, maxHeight: room, width: w, visibility: 'visible'});
+    };
+    useEffect(() => {
+      place();
+      const down = e => { if (ref.current && !ref.current.contains(e.target) && !(triggerRef && triggerRef.current && triggerRef.current.contains(e.target))) onClose(); };
+      const key = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); onClose(); if (triggerRef && triggerRef.current) triggerRef.current.focus(); } };
+      const moved = e => { if (ref.current && e.target && e.target.nodeType === 1 && ref.current.contains(e.target)) return; place(); };
+      document.addEventListener('mousedown', down); document.addEventListener('touchstart', down, {passive: true}); document.addEventListener('keydown', key, true);
+      window.addEventListener('resize', place); window.addEventListener('scroll', moved, true);
+      return () => { document.removeEventListener('mousedown', down); document.removeEventListener('touchstart', down); document.removeEventListener('keydown', key, true); window.removeEventListener('resize', place); window.removeEventListener('scroll', moved, true); };
+    }, []);
+    /* focus the first action once the menu is visible (a hidden element can't take focus) */
+    const focused = useRef(false);
+    useEffect(() => { if (st.visibility !== 'visible' || focused.current) return; focused.current = true; const f = ref.current && ref.current.querySelector('[role="menuitem"]:not(:disabled)'); if (f) f.focus({preventScroll: true}); }, [st.visibility]);
+    const onKey = e => {
+      const items = [...ref.current.querySelectorAll('[role="menuitem"]:not(:disabled)')]; const i = items.indexOf(document.activeElement); let j = -1;
+      if (e.key === 'ArrowDown') j = (i + 1) % items.length; else if (e.key === 'ArrowUp') j = (i - 1 + items.length) % items.length; else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = items.length - 1; else if (e.key === 'Tab') { onClose(); return; }
+      if (j >= 0 && items[j]) { e.preventDefault(); items[j].focus(); }
+    };
+    const node = html`<div ref=${ref} className=${'mt-menu mt-menu-float' + (className ? ' ' + className : '')} style=${st} role="menu" aria-label=${label} onKeyDown=${onKey} onClick=${e => e.stopPropagation()} onMouseDown=${e => e.stopPropagation()}>${children}</div>`;
+    const RD = window.ReactDOM;
+    return RD && RD.createPortal ? RD.createPortal(node, document.body) : node;
+  }
+  /* one menu row: label, icon, optional reason when it can't be used */
+  const menuItem = close => (icon, label, fn, o) => { o = o || {}; return html`<button type="button" role="menuitem" id=${o.id} className=${'mt-menu-item' + (o.danger ? ' danger' : '')} disabled=${!!o.disabled} title=${o.disabled && o.why ? o.why : undefined} onClick=${e => { e.stopPropagation(); close(); fn(); }}><${Icon} name=${icon} size=${18} /><span>${label}</span></button>`; };
+  const menuSep = () => html`<div className="mt-menu-sep" role="separator"></div>`;
+  const menuLabel = t => html`<div className="mt-menu-label" aria-hidden="true">${t}</div>`;
+  function RenameSheet({title, onSave, close}){
+    const [v, setV] = useState(title || ''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+    const val = asStr(v); const ok = val.length >= 1 && val.length <= 200 && val !== asStr(title);
+    const save = async e => { if (e) e.preventDefault(); if (!ok || busy) return; setBusy(true); setErr(''); try { await onSave(val); close(); } catch (x) { setErr((x && x.message) || 'The new name couldn’t be saved. Try again.'); setBusy(false); } };
+    return html`<form className="view" style=${{gap: '12px'}} onSubmit=${save} id="rename-sheet"><${SheetHead} title="Rename" close=${close} />
+      <${Field} label="Name"><input className="input" id="rename-input" autoFocus maxLength=${200} value=${v} onChange=${e => setV(e.target.value)} /><//>
+      ${err ? html`<p className="error small" role="alert">${err}</p>` : null}
+      <div className="row-btns end"><button type="button" className="btn btn-ghost" onClick=${close} disabled=${busy}>Cancel</button><button type="submit" className="btn btn-primary" id="rename-save" disabled=${!ok || busy}>${busy ? 'Saving…' : 'Save'}</button></div></form>`;
+  }
+  function DeleteMaterialSheet({title, draft, onConfirm, close}){
+    const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+    const go = async () => { if (busy) return; setBusy(true); setErr(''); try { await onConfirm(); close(); } catch (x) { setErr((x && x.message) || 'It couldn’t be deleted. Check your connection and try again.'); setBusy(false); } };
+    return html`<div className="view" style=${{gap: '12px'}} id="mat-delete-sheet"><${SheetHead} title=${'Delete “' + title + '”?'} close=${close} />
+      <p>It disappears from the Materials Library, Home and search, and moves to <strong>Settings › Data & Privacy › Recently deleted</strong>, where it can be restored${draft ? ' for ' + MAT_TRASH_DAYS + ' days. After that it is removed for good.' : '. Because it was reviewed or approved, it stays in ABG’s records and is never removed for good.'}</p>
+      <p className="small muted">The stories, impact figures and reference documents it used are not changed.</p>
+      ${err ? html`<p className="error small" role="alert">${err}</p>` : null}
+      <div className="row-btns end"><button className="btn btn-ghost" onClick=${close} disabled=${busy}>Cancel</button><button className="btn btn-danger" id="mat-delete-confirm" disabled=${busy} onClick=${go}>${busy ? 'Deleting…' : 'Delete'}</button></div></div>`;
+  }
+
   /* ---------- Materials Library: everything in one list, filtered by type ---------- */
   const STATUS_LABEL = {draft: ['Draft', 'neutral'], in_review: ['In review', 'purple'], approved: ['Approved', 'good'], archived: ['Archived', 'outline'], references: 'Reports, decks, flyers, brand assets and writing the AI learns from. The Studio picks the most relevant ones for every new material.'};
   function libraryRows(mat, brand){
     const m = mat.model; const rows = [];
     (mat.materials || []).forEach(x => {
+      if (deletedMark(x, 'template')) return;
       const t = m.typ.get(x.material_type_id); const a = m.aud.get(x.audience_id) || (t && m.aud.get(t.audience_id));
       const files = (x.output || {}).files || [];
       rows.push({key: 'm' + x.id, kind: 'template', x, id: x.id, title: x.title, cat: categoryOfType(t), typeName: t ? t.name : 'Material', aud: audienceOfOld(a ? a.name : ''), audLabel: a ? m.audPath(a.id) : '', program: asStr((x.settings || {}).program), period: asStr((x.settings || {}).period), at: x.updated_at || x.created_at, created: x.created_at, status: x.status, by: x.created_by, pages: (x.output || {}).pages || files.filter(f => f.kind === 'png').length || 0, thumb: (x.output || {}).thumb, files, canva: (x.output || {}).canva});
     });
     ((brand && brand.state === 'ready' && brand.creative) || []).forEach(x => {
+      if (deletedMark(x, 'creative')) return;
       const b = x.brief || {}; const files = (x.output || {}).files || []; const cat = categoryOfCreative(x); const aud = normAudience(b.audience);
       const png = files.find(f => f.kind === 'png' && f.page === 1) || files.find(f => f.kind === 'png');
       rows.push({key: 'c' + x.id, kind: 'creative', x, id: x.id, title: x.title, cat, typeName: cat ? catById(cat).label : creativeKindLabel(b.kind), aud, audLabel: b.audienceText || (audById(aud) || {}).label || '', program: ((b.focus || {}).programs || []).join(', '), period: (b.period || {}).label || '', at: x.updated_at || x.created_at, created: x.created_at, status: x.status, by: x.created_by, pages: (x.output || {}).pages || files.filter(f => f.kind === 'png').length || 0, thumb: png && png.path, files});
@@ -108,7 +211,6 @@ export function createMaterialsUI(ui){
     const [cat, setCat] = useState(p.cat || '');
     const [q, setQ] = useState(''); const [aud, setAud] = useState(''); const [prog, setProg] = useState(''); const [period, setPeriod] = useState(''); const [range, setRange] = useState(''); const [status, setStatus] = useState(''); const [by, setBy] = useState('');
     const [menu, setMenu] = useState('');
-    useEffect(() => { if (!menu) return; const c = e => { if (!e.target.closest('.mt-menu-wrap')) setMenu(''); }; document.addEventListener('click', c); return () => document.removeEventListener('click', c); }, [menu]);
     const since = range ? new Date(Date.now() - (+range) * 864e5).toISOString() : '';
     const review = all.filter(r => !r.cat);
     const list = all.filter(r => (cat === 'review' ? !r.cat : !cat || r.cat === cat) && (!status ? r.status !== 'archived' : r.status === status) && (!aud || r.aud === aud) && (!prog || r.program.includes(prog)) && (!period || r.period === period) && (!by || r.by === by) && (!since || String(r.created) >= since) && (!q || (r.title + ' ' + r.typeName + ' ' + r.audLabel).toLowerCase().includes(q.toLowerCase())));
@@ -130,6 +232,7 @@ export function createMaterialsUI(ui){
         <label className="ins-filter"><select className="select" id="lib-status" aria-label="Status" value=${status} onChange=${e => setStatus(e.target.value)}><option value="">All statuses</option>${MAT_STATUS.map(s => html`<option key=${s.id} value=${s.id}>${s.label}</option>`)}</select></label>
         ${uniqOf('by').length > 1 ? html`<label className="ins-filter"><select className="select" aria-label="Created by" value=${by} onChange=${e => setBy(e.target.value)}><option value="">Anyone</option>${uniqOf('by').map(x => html`<option key=${x} value=${x}>${who(x)}</option>`)}</select></label>` : null}
       </div>
+      ${q || aud || prog || period || range || status || by ? html`<div className="mt-libclear"><span className="small muted tnum">${list.length} of ${all.filter(r => r.status !== 'archived').length} materials</span><button type="button" className="link-btn small" id="lib-clear" onClick=${() => { setQ(''); setAud(''); setProg(''); setPeriod(''); setRange(''); setStatus(''); setBy(''); }}>Clear filters</button></div>` : null}
       ${cat === 'review' ? html`<p className="notice small">These were made before the four material types and don't clearly fit one. They are kept exactly as they are. ${isAdmin ? 'Assign older material types under Manage Templates › Needs review.' : ''}</p>` : null}
       ${!list.length ? html`<div className="empty mt-empty2"><${Icon} name="folder" size=${34} /><h3>${all.length ? 'No materials match' : 'No materials yet'}</h3><p className="muted">${all.length ? 'Try other filters.' : 'Materials you generate and save appear here.'}</p>
           <button className="btn btn-primary" onClick=${() => nav('materials', {tab: 'studio', category: catById(cat) ? cat : undefined})}><${Icon} name="plus" size=${18} /> Create ${catById(cat) ? catById(cat).label : 'Material'}</button></div>`
@@ -142,34 +245,59 @@ export function createMaterialsUI(ui){
                   <small className="muted">${r.pages ? r.pages + ' ' + (r.cat === 'slide_deck' ? 'slide' : 'page') + (r.pages === 1 ? '' : 's') + ' · ' : ''}Updated ${fmtDate(r.at)} · ${who(r.by)}</small></span>
               </button>
               <span className="mt-item-foot"><${Pill} tone=${S[1]} dot=${true}>${S[0]}<//>
-                <span className="mt-menu-wrap"><button className="icon-btn mt-dots" aria-label=${'Actions for ' + r.title} aria-expanded=${menu === r.key} onClick=${e => { e.stopPropagation(); setMenu(menu === r.key ? '' : r.key); }}><${Icon} name="dots" /></button>
-                  ${menu === r.key ? (r.kind === 'creative' ? html`<${CreativeMenu} r=${r} close=${() => setMenu('')} />` : html`<${ActionMenu} x=${r.x} close=${() => setMenu('')} />`) : null}</span></span>
+                <${MenuButton} r=${r} open=${menu === r.key} setOpen=${o => setMenu(o ? r.key : '')} /></span>
             </article>`; })}</div>`}
     </section>`;
   }
-  /* actions on a Creative Studio material, by permission */
-  function CreativeMenu({r, close}){
+  /* the three-dot button and its menu, for any material card (library and Home) */
+  function MenuButton({r, open, setOpen}){
+    const btn = useRef(null);
+    return html`<span className="mt-menu-wrap"><button ref=${btn} type="button" className="icon-btn mt-dots" aria-label=${'Actions for ' + r.title} aria-haspopup="menu" aria-expanded=${open} onClick=${e => { e.stopPropagation(); setOpen(!open); }}><${Icon} name="dots" /></button>
+      ${open ? (r.kind === 'creative' ? html`<${CreativeMenu} r=${r} close=${() => setOpen(false)} triggerRef=${btn} />` : html`<${ActionMenu} x=${r.x} close=${() => setOpen(false)} triggerRef=${btn} />`) : null}</span>`;
+  }
+  /* actions on a Creative Studio material, by status and permission */
+  function CreativeMenu({r, close, triggerRef}){
     const app = useApp(); const {nav, isAdmin, showToast, openSheet} = app; const mat = useMat();
-    const x = r.x; const me = String((window.__platform && window.__platform.email) || '').toLowerCase(); const mine = x.created_by === me || isAdmin;
-    const item = (icon, label, fn, dis, id) => html`<button type="button" role="menuitem" id=${id} className="mt-menu-item" disabled=${dis} onClick=${() => { close(); fn(); }}><${Icon} name=${icon} size=${18} />${label}</button>`;
+    const x = r.x; const me = meEmail(app); const mine = x.created_by === me || isAdmin;
+    const studio = !!(x.composition && x.composition.doc);
+    const working = x.status === 'draft' || x.status === 'in_review';
+    const item = menuItem(close);
+    const hist = action => (x.history || []).concat([{at: new Date().toISOString(), by: me, action}]);
+    const update = async (patch, msg) => { try { await app.brand.api.update('creative_materials', x.id, patch); await app.brand.reload(); if (msg) showToast(msg); } catch (e) { showToast((e && e.message) || 'That change couldn’t be saved. Try again.'); } };
+    const setStatus = (status, msg) => update({status, history: hist(status)}, msg);
     const get = async f => { try { window.open(await mat.api.fileUrl('materials', f.path, f.name), '_blank', 'noopener'); } catch (e) { showToast(e.message); } };
-    const setStatus = async (status, msg) => { try { await app.brand.api.update('creative_materials', x.id, {status, history: (x.history || []).concat([{at: new Date().toISOString(), by: me, action: status}])}); await app.brand.reload(); showToast(msg); } catch (e) { showToast(e.message); } };
-    const del = () => openSheet(c => html`<${ConfirmSheet} close=${c} title="Delete this draft?" body=${'"' + x.title + '" is removed from the library. This can\'t be undone.'} confirmLabel="Delete draft" onConfirm=${async () => { c(); try { await app.brand.api.remove('creative_materials', x.id); await app.brand.reload(); showToast('Draft deleted.'); } catch (e) { showToast(e.message); } }} />`);
+    const rename = () => openSheet(c => html`<${RenameSheet} close=${c} title=${x.title} onSave=${async t => {
+      const comp = studio ? Object.assign({}, x.composition, {doc: Object.assign({}, x.composition.doc, {title: t})}) : x.composition;
+      await app.brand.api.update('creative_materials', x.id, {title: t, composition: comp}); await app.brand.reload(); showToast('Renamed.'); }} />`);
+    const duplicate = async () => {
+      const nid = uuid(); const t = ('Copy of ' + x.title).slice(0, 200);
+      const comp = studio ? Object.assign({}, x.composition, {doc: Object.assign({}, x.composition.doc, {title: t}), versions: [], versionCount: 0}) : x.composition;
+      const row = {id: nid, title: t, request: x.request, brief: x.brief || {}, direction: x.direction, format: x.format, guide_id: x.guide_id || null, guide_version: x.guide_version || null, seed: x.seed || 1, copy: x.copy || {}, sources: x.sources || {}, composition: comp || {}, checks: x.checks || [],
+        output: studio ? {} : (x.output || {}), history: [{at: new Date().toISOString(), by: me, action: 'created', note: 'Duplicated from “' + x.title + '”'}], status: 'draft', regenerated_from: x.id, created_by: me};
+      try { await app.brand.api.save('creative_materials', row); await app.brand.reload(); showToast('Duplicated as a new draft: “' + t + '”.'); } catch (e) { showToast((e && e.message) || 'It couldn’t be duplicated. Try again.'); }
+    };
+    const del = () => openSheet(c => html`<${DeleteMaterialSheet} close=${c} title=${x.title} draft=${x.status === 'draft'} onConfirm=${async () => { await deleteMaterial(app, 'creative', x); showToast('“' + x.title + '” moved to Recently deleted.'); }} />`);
     const pdf = r.files.find(f => f.kind === 'pdf'), pptx = r.files.find(f => f.kind === 'pptx'), png = r.files.find(f => f.kind === 'png');
-    return html`<div className="mt-menu" role="menu">
-      ${item('eye', 'Open', () => nav('creative', {id: x.id}))}
-      ${r.cat ? item('edit', 'Edit', () => nav('creative', {id: x.id}), !(x.status === 'draft' && mine)) : null}
-      ${r.cat ? item('copy', 'Duplicate and adapt', () => nav('materials', {tab: 'studio', adapt: x.id}), false, 'menu-adapt') : null}
-      ${item('refresh', 'Regenerate', () => nav('materials', {tab: 'studio', from: x.id}))}
-      ${r.cat && x.composition && x.composition.doc ? html`<div className="mt-menu-sep" role="separator"></div>
-        ${item('share', 'Edit in Canva', () => nav('creative', {id: x.id, export: 'canva'}), false, 'menu-canva')}
-        ${item('present', 'Download PowerPoint', () => nav('creative', {id: x.id, export: 'pptx'}), false, 'menu-pptx')}
-        ${item('file', 'Download PDF', () => nav('creative', {id: x.id, export: 'pdf'}), false, 'menu-pdf')}
-        <div className="mt-menu-sep" role="separator"></div>` : html`${pdf ? item('download', 'Download PDF', () => get(pdf)) : null}${pptx ? item('download', 'Download PowerPoint', () => get(pptx)) : null}`}
-      ${png ? item('image', 'Download PNG', () => get(png)) : null}
-      ${item('archive', 'Archive', () => setStatus('archived', 'Archived.'), !(x.status === 'approved' ? isAdmin : mine) || x.status === 'archived')}
-      ${x.status === 'draft' && mine ? item('trash', 'Delete draft', del) : null}
-    </div>`;
+    const canDelete = x.status === 'approved' || x.status === 'archived' && x.approved_at ? isAdmin : mine;
+    return html`<${PopMenu} label=${'Actions for ' + x.title} onClose=${close} triggerRef=${triggerRef}>
+      ${item('eye', 'Open', () => nav('creative', {id: x.id}), {id: 'menu-open'})}
+      ${studio && working && mine ? item('edit', 'Continue refining', () => nav('creative', {id: x.id}), {id: 'menu-edit'}) : null}
+      ${item('type', 'Rename', rename, {id: 'menu-rename', disabled: !(working && mine), why: x.status === 'approved' ? 'Approved materials are preserved as they are. Duplicate it to change the name.' : 'Only the person who made it, or an administrator, can rename it.'})}
+      ${item('copy', 'Duplicate', duplicate, {id: 'menu-duplicate'})}
+      ${r.cat ? item('spark', 'Adapt for another audience', () => nav('materials', {tab: 'studio', adapt: x.id}), {id: 'menu-adapt'}) : null}
+      ${menuSep()}${menuLabel('Export')}
+      ${studio ? html`${item('share', 'Edit in Canva', () => nav('creative', {id: x.id, export: 'canva'}), {id: 'menu-canva'})}
+        ${item('present', 'Download PowerPoint (editable)', () => nav('creative', {id: x.id, export: 'pptx'}), {id: 'menu-pptx'})}
+        ${item('file', 'Download PDF', () => nav('creative', {id: x.id, export: 'pdf'}), {id: 'menu-pdf'})}`
+        : html`${pdf ? item('download', 'Download PDF', () => get(pdf), {id: 'menu-pdf'}) : null}${pptx ? item('download', 'Download PowerPoint', () => get(pptx), {id: 'menu-pptx'}) : null}${png ? item('image', 'Download PNG', () => get(png)) : null}${!pdf && !pptx && !png ? item('download', 'Nothing to export yet', () => {}, {disabled: true}) : null}`}
+      ${menuSep()}${menuLabel('Status')}
+      ${x.status === 'draft' && mine ? item('send', 'Send for review', () => setStatus('in_review', 'Sent for review.'), {id: 'menu-review'}) : null}
+      ${isAdmin && working ? item('check', 'Review and approve…', () => nav('creative', {id: x.id}), {id: 'menu-approve'}) : null}
+      ${x.status === 'in_review' && mine ? item('undo', 'Return to draft', () => setStatus('draft', 'Returned to draft.'), {id: 'menu-return'}) : null}
+      ${x.status !== 'archived' ? item('archive', 'Archive', () => setStatus('archived', 'Archived. Find it under the Archived status filter.'), {id: 'menu-archive', disabled: !(x.status === 'approved' ? isAdmin : mine), why: 'Only an administrator can archive an approved material.'}) : item('undo', 'Unarchive (as a draft)', () => setStatus('draft', 'Back in the library as a draft.'), {id: 'menu-unarchive', disabled: !mine})}
+      ${menuSep()}
+      ${item('trash', 'Delete', del, {id: 'menu-delete', danger: true, disabled: !canDelete, why: x.status === 'approved' ? 'Only an administrator can delete an approved material.' : 'Only the person who made it, or an administrator, can delete it.'})}
+    <//>`;
   }
   /* actions shared by the library menu and the material page */
   function useMaterialActions(x){
@@ -204,20 +332,29 @@ export function createMaterialsUI(ui){
       onImported=${async () => { try { await mat.api.log('exported', x.id, {canva: true, files: [pptxFile.name]}); } catch (e) {} }} />`); };
     return {locked, mine, files, dl, duplicate, regenerate, updateTemplate, edit, setStatus, pptxFile, toCanva};
   }
-  function ActionMenu({x, close}){
-    const {nav, isAdmin} = useApp();
+  function ActionMenu({x, close, triggerRef}){
+    const app = useApp(); const {nav, isAdmin, openSheet, showToast} = app; const mat = useMat();
     const a = useMaterialActions(x);
-    const item = (icon, label, fn, dis, id) => html`<button type="button" role="menuitem" id=${id} className="mt-menu-item" disabled=${dis} onClick=${() => { close(); fn(); }}><${Icon} name=${icon} size=${18} />${label}</button>`;
-    return html`<div className="mt-menu" role="menu">
-      ${item('eye', 'Preview', () => nav('material', {id: x.id}))}
-      ${item('edit', 'Edit content', a.edit, a.locked || !a.mine)}
-      ${item('download', 'Download' + (a.files[0] ? ' (' + a.files.map(f => f.kind.toUpperCase()).join(', ') + ')' : ''), a.dl, !a.files.length)}
-      ${a.pptxFile && !(x.output || {}).canva ? item('share', 'Edit in Canva', a.toCanva, false, 'menu-m-canva') : null}
-      ${item('copy', 'Duplicate', a.duplicate)}
-      ${item('refresh', 'Regenerate', a.regenerate)}
-      ${isAdmin ? item('layers', 'Update Template', a.updateTemplate, false, 'menu-update-template') : null}
-      ${item('archive', 'Archive', () => a.setStatus('archived', 'Archived.'), !a.mine || x.status === 'archived')}
-    </div>`;
+    const item = menuItem(close);
+    const rename = () => openSheet(c => html`<${RenameSheet} close=${c} title=${x.title} onSave=${async t => { await mat.api.update('mat_materials', x.id, {title: t}); await mat.reload(); showToast('Renamed.'); }} />`);
+    const del = () => openSheet(c => html`<${DeleteMaterialSheet} close=${c} title=${x.title} draft=${x.status === 'draft'} onConfirm=${async () => { await deleteMaterial(app, 'template', x); showToast('“' + x.title + '” moved to Recently deleted.'); }} />`);
+    return html`<${PopMenu} label=${'Actions for ' + x.title} onClose=${close} triggerRef=${triggerRef}>
+      ${item('eye', 'Open', () => nav('material', {id: x.id}), {id: 'menu-open'})}
+      ${!a.locked && a.mine ? item('edit', 'Edit content', a.edit, {id: 'menu-edit'}) : null}
+      ${item('type', 'Rename', rename, {id: 'menu-rename', disabled: a.locked || !a.mine, why: a.locked ? 'This material is ' + x.status + ' and preserved as it is. Duplicate it to change the name.' : 'Only the person who made it, or an administrator, can rename it.'})}
+      ${item('copy', 'Duplicate', a.duplicate, {id: 'menu-duplicate'})}
+      ${item('refresh', 'Regenerate with another template', a.regenerate)}
+      ${menuSep()}${menuLabel('Export')}
+      ${item('download', a.files.length ? 'Download (' + a.files.map(f => f.kind.toUpperCase()).join(', ') + ')' : 'Generate it first to download', a.dl, {disabled: !a.files.length, id: 'menu-download'})}
+      ${a.pptxFile && !(x.output || {}).canva ? item('share', 'Edit in Canva', a.toCanva, {id: 'menu-m-canva'}) : null}
+      ${menuSep()}${menuLabel('Status')}
+      ${x.status === 'draft' && a.mine ? item('send', 'Send for review', () => a.setStatus('in_review', 'Sent for review.'), {id: 'menu-review', disabled: !a.files.length && !(x.output || {}).canva, why: 'Generate the document first.'}) : null}
+      ${isAdmin && (x.status === 'draft' || x.status === 'in_review') ? item('check', 'Review and approve…', () => nav('material', {id: x.id}), {id: 'menu-approve'}) : null}
+      ${x.status === 'in_review' && a.mine ? item('undo', 'Return to draft', () => a.setStatus('draft', 'Returned to draft.'), {id: 'menu-return'}) : null}
+      ${x.status !== 'archived' ? item('archive', 'Archive', () => a.setStatus('archived', 'Archived. Find it under the Archived status filter.'), {id: 'menu-archive', disabled: !(x.status === 'approved' ? isAdmin : a.mine)}) : item('undo', 'Unarchive (as a draft)', () => a.setStatus('draft', 'Back in the library as a draft.'), {id: 'menu-unarchive', disabled: !a.mine || !!x.approved_at, why: 'Approved materials stay archived. Duplicate it instead.'})}
+      ${isAdmin ? html`${menuSep()}${item('layers', 'Update the template', a.updateTemplate, {id: 'menu-update-template'})}` : null}
+      ${x.status !== 'approved' ? html`${menuSep()}${item('trash', 'Delete', del, {id: 'menu-delete', danger: true, disabled: !a.mine, why: 'Only the person who made it, or an administrator, can delete it.'})}` : null}
+    <//>`;
   }
   function RegenerateSheet({close, x, onPick}){
     const mat = useMat(); const m = mat.model;
@@ -535,7 +672,7 @@ export function createMaterialsUI(ui){
     const sources = x.sources || {stories: [], stats: [], messaging: [], images: []};
     const problems = v ? checkContent(v.fields || [], x.content || {}, sources) : [];
     const approve = () => openSheet(close => html`<${ConfirmSheet} close=${close} title="Approve for external use?" body=${'Approving preserves "' + x.title + '" exactly as it is. It can be downloaded and shared, and can no longer be edited (duplicate it to make changes).' + (problems.some(p => p.level === 'warning') ? ' Check the notes listed on this page first.' : '')} confirmLabel="Approve" onConfirm=${() => a.setStatus('approved', 'Approved for external use.')} />`);
-    const del = () => openSheet(close => html`<${ConfirmSheet} close=${close} title="Delete this draft?" body="The draft and its generated files are removed from the library. This can't be undone." confirmLabel="Delete draft" onConfirm=${async () => { try { await mat.api.remove('mat_materials', x.id); await mat.reload(); showToast('Draft deleted.'); nav('materials'); } catch (e) { showToast(e.message); } }} />`);
+    const del = () => openSheet(close => html`<${DeleteMaterialSheet} close=${close} title=${x.title} draft=${x.status === 'draft'} onConfirm=${async () => { await deleteMaterial(app, 'template', x); showToast('“' + x.title + '” moved to Recently deleted.'); nav('materials', {tab: 'library'}); }} />`);
     const ACT = {created: 'created this material', generated: 'generated the document', edited: 'edited the content', submitted: 'sent it for review', approved: 'approved it for external use', returned: 'returned it to draft', archived: 'archived it', exported: 'downloaded it', regenerated: 'regenerated it from another material', duplicated: 'duplicated it from another material'};
     return html`<div className="view mt-material">
       <${Back} to="materials" label="Materials Library" />
@@ -555,7 +692,7 @@ export function createMaterialsUI(ui){
         ${isAdmin && (x.status === 'draft' || x.status === 'in_review') ? html`<button className="btn btn-primary btn-sm" id="m-approve" disabled=${!generated || problems.some(p => p.level === 'error')} onClick=${approve}><${Icon} name="check" size=${16} /> Approve</button>` : null}
         ${x.status === 'in_review' && a.mine ? html`<button className="btn btn-quiet btn-sm" onClick=${() => a.setStatus('draft', 'Returned to draft.')}>Return to draft</button>` : null}
         ${isAdmin && x.status !== 'archived' && x.status !== 'draft' ? html`<button className="btn btn-quiet btn-sm" id="m-archive" onClick=${() => a.setStatus('archived', 'Archived.')}><${Icon} name="archive" size=${16} /> Archive</button>` : null}
-        ${isAdmin && x.status === 'draft' ? html`<button className="btn btn-quiet btn-sm danger" onClick=${del}>Delete draft</button>` : null}
+        ${a.mine && x.status !== 'approved' ? html`<button className="btn btn-quiet btn-sm danger" id="m-delete" onClick=${del}><${Icon} name="trash" size=${16} /> Delete</button>` : null}
       </div>
       <p className="small muted mt-twoacts"><strong>Edit content</strong> changes only this document. <strong>Update Template</strong> changes the reusable design for future ${t ? t.name : ''} documents; documents already made keep their design.</p>
       <div className="mt-mgrid">
@@ -830,29 +967,28 @@ export function createMaterialsUI(ui){
 
   /* ---------- Home: attention items and recent activity from real data ---------- */
   function homeSignals(app){
-    const {mat, subs, stories, caps} = app;
+    const {mat, stories, caps, brand} = app;
+    const studio = ((brand && brand.state === 'ready' && brand.creative) || []).filter(x => !deletedMark(x, 'creative'));
     const me = String((window.__platform && window.__platform.email) || (caps.me || {}).email || '').toLowerCase();
     const real = (stories || []).filter(s => !s.demo);
     const mats = mat.materials || [];
     const items = [];
-    const pendingSubs = (subs || []).filter(x => !x.is_test && (x.status === 'pending_review' || x.status === 'removal_requested')).length;
     const awaiting = real.filter(s => s.status === 'draft' || s.status === 'needs_verification').length;
     const consent = real.filter(s => s.status === 'approved' && ((s.privacy || {}).minor === 'yes' && (s.privacy || {}).permission !== 'yes' || !(s.materialsUse && Array.isArray(s.materialsUse.channels)))).length;
-    const review = mats.filter(x => x.status === 'in_review').length;
-    const myDrafts = mats.filter(x => x.status === 'draft' && x.created_by === me).length;
+    const review = mats.filter(x => x.status === 'in_review').length + studio.filter(x => x.status === 'in_review').length;
+    const myDrafts = mats.filter(x => x.status === 'draft' && x.created_by === me).length + studio.filter(x => x.status === 'draft' && x.created_by === me).length;
     const ivDrafts = h.interviewDrafts ? h.interviewDrafts() : 0;
-    if (pendingSubs) items.push({id: 'subs', icon: 'inbox', tone: 'purple', text: 'Community stories awaiting review', n: pendingSubs, to: ['submissions', {}]});
     if (awaiting) items.push({id: 'approvals', icon: 'openbook', tone: 'teal', text: 'Stories awaiting approval for external use', n: awaiting, to: ['library', {}]});
     if (consent) items.push({id: 'consent', icon: 'shield', tone: 'orange', text: 'Approved stories missing consent for external materials', n: consent, to: ['content-bank', {tab: 'stories'}]});
     const dueBank = (mat.content || []).filter(c => c.kind !== 'media' && c.status === 'approved' && reviewStatus(c).due).length;
     if (dueBank) items.push({id: 'bankdue', icon: 'clock', tone: 'orange', text: 'Content Bank figures due for re-checking', n: dueBank, to: ['content-bank', {tab: 'statistic'}]});
-    if (review) items.push({id: 'review', icon: 'doc', tone: 'purple', text: 'Materials awaiting review', n: review, to: ['materials', {}]});
-    if (myDrafts) items.push({id: 'mdrafts', icon: 'edit', tone: 'teal', text: 'Your incomplete material drafts', n: myDrafts, to: ['materials', {}]});
+    if (review) items.push({id: 'review', icon: 'doc', tone: 'purple', text: 'Materials awaiting review', n: review, to: ['materials', {tab: 'library'}]});
+    if (myDrafts) items.push({id: 'mdrafts', icon: 'edit', tone: 'teal', text: 'Your incomplete material drafts', n: myDrafts, to: ['materials', {tab: 'library'}]});
     if (ivDrafts) items.push({id: 'idrafts', icon: 'mic', tone: 'orange', text: 'Unfinished story interviews on this device', n: ivDrafts, to: ['interview', {}]});
     const acts = [];
-    (stories || []).forEach(s => { if (s.createdAt) acts.push({at: s.createdAt, icon: 'openbook', title: s.title || 'Untitled story', sub: h.isCommunity(s) ? 'Community story approved' : 'Story captured', pill: s.demo ? ['Demo', 'demo'] : s.status === 'approved' ? ['Approved', 'good'] : null, to: ['story', {id: s.id}]}); });
-    (subs || []).filter(x => !x.is_test && x.submitted_at).forEach(x => acts.push({at: x.submitted_at, icon: 'users', title: 'Community submission' + (x.analysis && x.analysis.title ? ': ' + x.analysis.title : ''), sub: 'Submission received', pill: x.status === 'pending_review' ? ['Needs review', 'warn'] : x.status === 'approved' ? ['Approved', 'good'] : null, to: ['submission', {id: x.id}]}));
-    (mat.activity || []).filter(e => e.material_id && ['created', 'generated', 'edited', 'approved', 'regenerated', 'duplicated'].includes(e.action)).forEach(e => { const x = mats.find(y => y.id === e.material_id); if (x) acts.push({at: e.at, icon: 'doc', title: x.title, sub: ({created: 'Material created', generated: 'Document generated', edited: 'Material edited', approved: 'Material approved', regenerated: 'Material regenerated', duplicated: 'Material duplicated'})[e.action] + (e.actor === me ? ' by you' : ' by ' + who(e.actor)), pill: e.action === 'approved' ? ['Approved', 'good'] : e.action === 'edited' ? ['Updated', 'teal'] : x.status === 'draft' ? ['Draft', 'purple'] : null, to: ['material', {id: x.id}]}); });
+    (stories || []).forEach(s => { if (s.createdAt) acts.push({at: s.createdAt, icon: 'openbook', title: s.title || 'Untitled story', sub: 'Story captured', pill: s.demo ? ['Demo', 'demo'] : s.status === 'approved' ? ['Approved', 'good'] : null, to: ['story', {id: s.id}]}); });
+    studio.filter(x => x.status !== 'archived').forEach(x => { const last = (x.history || []).slice(-1)[0] || {}; acts.push({at: x.updated_at || x.created_at, icon: 'doc', title: x.title, sub: (last.action === 'approved' ? 'Material approved' : last.action === 'in_review' ? 'Sent for review' : x.updated_at && x.updated_at !== x.created_at ? 'Material edited' : 'Material created') + (x.created_by === me ? ' by you' : ' by ' + who(x.created_by)), pill: x.status === 'approved' ? ['Approved', 'good'] : x.status === 'in_review' ? ['In review', 'purple'] : ['Draft', 'purple'], to: ['creative', {id: x.id}]}); });
+    (mat.activity || []).filter(e => e.material_id && ['created', 'generated', 'edited', 'approved', 'regenerated', 'duplicated'].includes(e.action)).forEach(e => { const x = mats.find(y => y.id === e.material_id); if (x && !deletedMark(x, 'template') && x.status !== 'archived') acts.push({at: e.at, icon: 'doc', title: x.title, sub: ({created: 'Material created', generated: 'Document generated', edited: 'Material edited', approved: 'Material approved', regenerated: 'Material regenerated', duplicated: 'Material duplicated'})[e.action] + (e.actor === me ? ' by you' : ' by ' + who(e.actor)), pill: e.action === 'approved' ? ['Approved', 'good'] : e.action === 'edited' ? ['Updated', 'teal'] : x.status === 'draft' ? ['Draft', 'purple'] : null, to: ['material', {id: x.id}]}); });
     (mat.activity || []).filter(e => ['template_added', 'template_updated', 'default_changed'].includes(e.action)).forEach(e => { const f = mat.model.fam.get(e.family_id); if (f) acts.push({at: e.at, icon: 'layers', title: f.name, sub: e.action === 'template_added' ? 'Template added' : e.action === 'default_changed' ? 'Default template changed' : 'Template updated', pill: null, to: ['materials', {tab: 'templates', family: f.id}]}); });
     acts.sort((a, b) => String(b.at).localeCompare(String(a.at)));
     /* one row per thing: keep the latest */
@@ -860,5 +996,5 @@ export function createMaterialsUI(ui){
     return {items, recent, when};
   }
 
-  return {MaterialsView, MaterialView, BuilderView, TemplateEditor, ContentBankView, CanvaView, PilotResultsView, homeSignals, buildModel, Thumb, DocFrame, libraryRows, STATUS_LABEL};
+  return {MaterialsView, MaterialView, BuilderView, TemplateEditor, ContentBankView, CanvaView, PilotResultsView, homeSignals, buildModel, Thumb, DocFrame, libraryRows, STATUS_LABEL, MenuButton, PopMenu, menuItem, deletedMaterials, deleteMaterial, restoreMaterial, purgeMaterial, deletedMark, MAT_TRASH_DAYS, DeleteMaterialSheet};
 }

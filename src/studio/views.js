@@ -358,7 +358,17 @@ export function createStudioUI(ui){
     useEffect(() => { if (!ts || !doc) return; const l = layoutDoc(doc, ts, brand, {auto: false}); const ck = checkDoc(doc, l, {ts, allowed: allowedForDoc(doc), imageErrors: imageErrors(), external: true}).concat(journalChecks(doc)); setLaid(l); setChecks(ck);
       /* for quality checks in the browser: what the editor shows (this material only, never stored elsewhere) */
       window.__abgStudio = {id, doc, pages: l.pages.length, checks: ck, pageOf: pageMap(l), fill: l.fill}; }, [doc, ts, brand, images.size, app.stories]);
-    const keyRef = useRef(null); const preEdit = useRef(null); const [menu, setMenu] = useState(false);
+    const keyRef = useRef(null); const preEdit = useRef(null); const [menu, setMenu] = useState(false); const xpRef = useRef(null);
+    /* the Export menu closes on an outside click or Escape (focus back on its button), and its first choice takes focus */
+    useEffect(() => {
+      if (!menu) return;
+      const down = e => { if (xpRef.current && !xpRef.current.contains(e.target)) setMenu(false); };
+      const key = e => { if (e.key === 'Escape') { setMenu(false); const b = document.getElementById('sd-export'); if (b) b.focus(); } };
+      const t = setTimeout(() => { const f = xpRef.current && xpRef.current.querySelector('[role="menu"] button:not(:disabled)'); if (f) f.focus({preventScroll: true}); }, 0);
+      document.addEventListener('mousedown', down); document.addEventListener('keydown', key);
+      return () => { clearTimeout(t); document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
+    }, [menu]);
+    const xpKeys = e => { const items = [...e.currentTarget.querySelectorAll('button:not(:disabled)')]; const i = items.indexOf(document.activeElement); let j = -1; if (e.key === 'ArrowDown') j = (i + 1) % items.length; else if (e.key === 'ArrowUp') j = (i - 1 + items.length) % items.length; if (j >= 0) { e.preventDefault(); items[j].focus(); } };
     /* opened from the Materials Library with an export already chosen (runs once, when the pages are laid out) */
     const autoRan = useRef(false); const exportRef = useRef(null);
     useEffect(() => { if (!autoExport || autoRan.current || !laid || !ts || !exportRef.current) return; autoRan.current = true; try { history.replaceState(history.state, '', location.href.replace(/([?&])export=[^&]*&?/, '$1').replace(/[?&]$/, '')); } catch (e) {} exportRef.current(autoExport); }, [autoExport, laid, ts]);
@@ -637,8 +647,8 @@ export function createStudioUI(ui){
           ${r && isAdmin && (status === 'draft' || status === 'in_review') ? html`<button className="btn btn-quiet btn-sm" id="sd-approve" disabled=${!!busy || errs.length > 0} title=${errs.length ? 'Resolve the errors first' : ''} onClick=${approve}><${Icon} name="check" size=${16} /> Approve</button>` : null}
           ${r && readOnly ? html`<button className="btn btn-ghost btn-sm" id="sd-copy" onClick=${editCopy}><${Icon} name="copy" size=${16} /> Edit a copy</button>` : null}
           <button className="btn btn-ghost btn-sm" id="sd-preview-btn" disabled=${!laid} onClick=${() => openPreview()}><${Icon} name="eye" size=${16} /> Preview</button>
-          <div className="cr-menu"><button className="btn btn-primary btn-sm" id="sd-export" aria-haspopup="menu" aria-expanded=${menu} disabled=${!laid || !!busy} onClick=${() => setMenu(m => !m)}>Export <${Icon} name="download" size=${16} /></button>
-            ${menu ? html`<div className="cr-menu-pop sd-export-menu xp-menu" role="menu" aria-label="Export"><${EX.ExportItems} onPick=${k => { setMenu(false); exportAs(k); }} /></div>` : null}</div>
+          <div className="cr-menu" ref=${xpRef}><button className="btn btn-primary btn-sm" id="sd-export" aria-haspopup="menu" aria-expanded=${menu} disabled=${!laid || !!busy} onClick=${() => setMenu(m => !m)}>Export <${Icon} name="download" size=${16} /></button>
+            ${menu ? html`<div className="cr-menu-pop sd-export-menu xp-menu" role="menu" aria-label="Export" onKeyDown=${xpKeys}><${EX.ExportItems} onPick=${k => { setMenu(false); exportAs(k); }} /></div>` : null}</div>
         </div>
       </header>
       ${readOnly ? html`<p className="notice small sd-ro">${status === 'approved' ? 'Approved materials are preserved exactly as they are. Edit a copy to make changes; the copy is a draft until it is approved again.' : 'In review. Return it to draft from the Materials Library to keep editing.'}</p>` : null}

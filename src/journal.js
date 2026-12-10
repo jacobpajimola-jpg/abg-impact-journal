@@ -1,8 +1,9 @@
 import { DEMO_STORIES, DEMO_VERSION } from './demoData.js';
-import qrcode from 'qrcode-generator';
 import { PALETTE_ART, PALETTE_ART_VIEWBOX } from './ui/art.js';
 import { createMarks } from './ui/marks.js';
 import * as CL from './journal/checklist.js';
+import { isEventStory, eventNameOf, eventAttendance, eventStats } from './journal/events.js';
+import { purgeable as trashPurgeable, daysLeft as trashDaysLeft } from './materials/trash.js';
 import { createMaterialsUI } from './materials/views.js';
 import { createBrandUI } from './brand/views.js';
 import { createCreativeUI } from './creative/views.js';
@@ -13,7 +14,7 @@ import { kindById } from './creative/brief.js';
 import { catById, categoryOfCreative, categoryOfType, CATEGORIES as CREATIVE_CATS } from './creative/categories.js';
 import { buildModel } from './materials/model.js';
 import { storyUse } from './materials/content.js';
-import { CATEGORIES, THEMES, AUDIENCES, DOMAIN_GROUPS, DOMAINS, STAFF_DOMAINS, OBSERVERS, LINK_TYPES, METRIC_FIELDS, METRIC_STATUS, STORY_TYPES, STAFF_STATUS, EMPLOYMENT_TYPES, FORMER_STUDENT, STAFF_FIELDS, STAFF_STAGES, JOURNEY_STAGES, ABG_CONTEXT, INTERVIEW_STAGES, LISTEN_FOR, STAFF_LISTEN_FOR, ANALYSIS_SHAPE, STAFF_ANALYSIS_SHAPE, RELATIONSHIPS, SUBJECTS, communityAnalysisPrompt, communityContextText } from './core/shared.js';
+import { CATEGORIES, THEMES, AUDIENCES, DOMAIN_GROUPS, DOMAINS, STAFF_DOMAINS, OBSERVERS, LINK_TYPES, METRIC_FIELDS, METRIC_STATUS, STORY_TYPES, STORY_SUBJECTS, STAFF_STATUS, EMPLOYMENT_TYPES, FORMER_STUDENT, STAFF_FIELDS, STAFF_STAGES, JOURNEY_STAGES, ABG_CONTEXT, INTERVIEW_STAGES, LISTEN_FOR, STAFF_LISTEN_FOR, ANALYSIS_SHAPE, STAFF_ANALYSIS_SHAPE, RELATIONSHIPS, SUBJECTS, communityAnalysisPrompt, communityContextText } from './core/shared.js';
 (function(){
 'use strict';
 if (window.__journalLoaded) return; window.__journalLoaded = true;
@@ -350,9 +351,10 @@ function comparisonText(e){ if (!e || (!asStr(e.before) && !asStr(e.after))) ret
 function isMeasurable(e){ return e.kind === 'numeric' && e.status !== 'future'; }
 function isQualitative(e){ return e.kind !== 'numeric' && e.status !== 'future'; }
 const STATUS_LEGEND = 'Reported means Kyle saw it or someone told him. Estimate means approximate. Anecdotal means an impression. Verified is only for items ABG later confirms against school or program records.';
-function isStudentStory(s){ return !!(s && s.storyType !== 'staff' && (s.studentId || asStr(s.alias))); }
-function storyTypeOf(s){ return isStaffStory(s) ? 'staff' : isStudentStory(s) ? 'student' : 'general'; }
-function storyTypeLabel(s){ const t = storyTypeOf(s); return t === 'general' ? 'General story' : labelOf(STORY_TYPES, t); }
+function isStudentStory(s){ return !!(s && s.storyType !== 'staff' && s.storyType !== 'event' && (s.studentId || asStr(s.alias))); }
+/* student | staff | event; 'general' only for older program-level stories recorded before events had their own type */
+function storyTypeOf(s){ return isStaffStory(s) ? 'staff' : isEventStory(s) ? 'event' : isStudentStory(s) ? 'student' : 'general'; }
+function storyTypeLabel(s){ const t = storyTypeOf(s); return t === 'general' ? 'Other story' : labelOf(STORY_TYPES, t); }
 
 /* ================= community sources =================
    A story is either an internal interview (Kyle or other ABG staff; no "source" field, so every older story)
@@ -655,7 +657,7 @@ function questionOverlap(a, b){
 }
 
 
-function analysisPrompt({mode, story, items, others, whenHint, studentName, memo, studentInfo}){
+function analysisPrompt({mode, story, items, others, whenHint, studentName, memo, studentInfo, eventName}){
   const entriesText = items.map((it, i) => '--- Entry ' + (i + 1) + ' (recorded ' + (fmtDate(it.recordedAt) || 'today') + ') ---\n' + it.text).join('\n\n');
   const existing = story ? {
     title: story.title, story: story.story || story.summary, student: story.alias || null, overview: story.overview || {}, when: fmtEventDate(story.eventDate) || null,
@@ -668,6 +670,7 @@ function analysisPrompt({mode, story, items, others, whenHint, studentName, memo
   return [
     ABG_CONTEXT + " Kyle (or another ABG adult) narrated the journal " + (items.length > 1 ? 'entries' : 'entry') + " below, usually by voice dictation, often as interview answers (Q/A), so expect missing punctuation and small transcription slips. Turn it into a structured Student Impact Report. Today is " + todayLocal() + ".",
     studentName ? "The student's first name is " + studentName + ". Use only the first name." : '',
+    eventName ? "This is an EVENT story, not one student's story: it is about the ABG event \"" + eventName + "\". Write the story about the event: what happened, who took part as a group, and what changed for participants. Set \"alias\" to null and never single out or name a student unless the entries do. If the entries state how many people attended, add one numeric evidence item with domain \"participation\", metric \"Event attendance\" and the stated number in \"value\"; if no number is stated, leave attendance out and list it under missingMetrics. Never estimate or invent attendance." : '',
     mode === 'update' ? "This is an UPDATE to a story already in the journal. Treat the existing record as true context and keep its facts.\nEXISTING RECORD:\n" + JSON.stringify(existing) : '',
     whenHint ? "Kyle says the experience happened: " + whenHint : '',
     memo ? "Kyle's one-line note from his student list (context only, not a source for evidence excerpts): " + memo : '',
@@ -836,14 +839,14 @@ function normalizeAnalysis(raw, ctx){
   };
 }
 
-async function runAnalysis({sample, mode, story, stories, items, whenHint, studentName, memo, studentInfo, staffInfo, kind, signal}){
+async function runAnalysis({sample, mode, story, stories, items, whenHint, studentName, memo, studentInfo, staffInfo, kind, signal, eventName}){
   const k = kind || (isStaffStory(story) ? 'staff' : 'student');
   const others = stories.filter(s => (!story || s.id !== story.id) && (!s.demo || (story && story.demo)))
     .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')).slice(0, 80)
     .map(s => ({id: s.id, type: storyTypeLabel(s), title: s.title || null, person: s.alias || null, program: s.program || null, community: s.community || null, summary: trunc(s.summary, 220) || null}));
   const name = studentName || (story && story.alias) || '';
   const prompt = k === 'staff' ? staffAnalysisPrompt({mode, story, items, others, whenHint, name, staffInfo})
-    : analysisPrompt({mode, story, items, others, whenHint, memo: asStr(memo), studentInfo, studentName: name});
+    : analysisPrompt({mode, story, items, others, whenHint, memo: asStr(memo), studentInfo, studentName: eventName ? '' : name, eventName: asStr(eventName) || (story && isEventStory(story) ? eventNameOf(story) : '')});
   let raw;
   try { raw = await sample.json(prompt, {modelTier: 'default', signal}); }
   catch (e) {
@@ -884,7 +887,7 @@ function adaptPrompt(s, audId, fmtId){
   const staff = isStaffStory(s);
   const who = staff ? 'staff member' : 'student';
   const record = {
-    title: s.title, impactStory: s.story || s.summary, storyType: storyTypeLabel(s), [staff ? 'staffMember' : 'student']: name || 'a ' + who + ' (do not use any name)', ageOrGrade: staff ? undefined : ((s.overview || {}).ageOrGrade || null),
+    title: s.title, impactStory: s.story || s.summary, storyType: storyTypeLabel(s), [staff ? 'staffMember' : isEventStory(s) ? 'event' : 'student']: isEventStory(s) ? (eventNameOf(s) || 'an ABG event') : name || 'a ' + who + ' (do not use any name)', ageOrGrade: staff ? undefined : ((s.overview || {}).ageOrGrade || null),
     role: staff ? ((staffVal(s, 'role') || {}).value || null) : undefined, formerAbgStudent: staff ? isFormerStudent(s) : undefined, studentToStaffJourney: staff && s.journeySummary ? s.journeySummary : undefined,
     employmentFacts: staff ? STAFF_FIELDS.filter(f => staffVal(s, f.id)).map(f => f.label + ': ' + staffVal(s, f.id).value + ' (' + labelOf(METRIC_STATUS, staffVal(s, f.id).status).toLowerCase() + ')') : undefined,
     when: fmtEventDate(s.eventDate) || null, program: s.program || null, community: needsRedaction(s) ? null : (s.community || null), takeaways: s.takeaways || [],
@@ -919,7 +922,7 @@ function reportPrompt(stories, metrics){
   const S = approved.map((s, i) => {
     const name = externalName(s);
     const obj = {
-      ref: 'S' + (i + 1), storyType: storyTypeLabel(s), source: isCommunity(s) ? 'Community submission: ' + sourceLabel(s) : 'ABG staff interview', title: s.title, [isStaffStory(s) ? 'staffMember' : 'student']: name || (isStaffStory(s) ? 'a staff member (no name)' : 'a student (no name)'), when: fmtEventDate(s.eventDate) || null, program: s.program || null,
+      ref: 'S' + (i + 1), storyType: storyTypeLabel(s), source: isCommunity(s) ? 'Community submission: ' + sourceLabel(s) : 'ABG staff interview', title: s.title, [isStaffStory(s) ? 'staffMember' : isEventStory(s) ? 'event' : 'student']: isEventStory(s) ? (eventNameOf(s) || 'an ABG event') : name || (isStaffStory(s) ? 'a staff member (no name)' : 'a student (no name)'), recordedAttendance: isEventStory(s) && eventAttendance(s) ? eventAttendance(s) : undefined, when: fmtEventDate(s.eventDate) || null, program: s.program || null,
       formerAbgStudent: isStaffStory(s) ? isFormerStudent(s) : undefined, studentToStaffJourney: isStaffStory(s) && s.journeySummary ? s.journeySummary : undefined,
       employmentFacts: isStaffStory(s) ? STAFF_FIELDS.filter(f => staffVal(s, f.id)).map(f => f.label + ': ' + staffVal(s, f.id).value + ' (' + staffVal(s, f.id).status + ')') : undefined,
       community: needsRedaction(s) ? null : (s.community || null), impactStory: trunc(s.story || s.summary, 1800), takeaways: s.takeaways || [],
@@ -1744,6 +1747,7 @@ const ICONS = {
   check: '<path d="M5 12l5 5 9-10"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  send: '<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
@@ -1881,10 +1885,6 @@ const NAV_GROUPS = [
     {id: 'analytics', label: 'Program Analytics', to: ['analytics']},
     {id: 'compare', label: 'Evidence & Verification', to: ['compare']},
     {id: 'pilot-results', label: 'Pilot Results', to: ['pilot-results']}]},
-  {id: 'community', land: 'submissions', label: 'Community', icon: 'users', items: [
-    {id: 'submissions', label: 'Community Submissions', to: ['submissions'], badge: 'subs'},
-    {id: 'invite', label: 'Invite Contributors', to: ['invite']},
-    {id: 'review', label: 'Submission Review', to: ['submissions', {tab: 'pending_review'}]}]},
   /* Settings: one link; its five areas are the page's own tabs (listed here for search) */
   {id: 'settings', land: 'settings', label: 'Settings', icon: 'cog', flat: true, items: [
     {id: 'settings', label: 'My Profile', to: ['settings', {tab: 'account'}]},
@@ -1907,7 +1907,6 @@ function navItemOf(route){
   if (STORIES_ROUTES.includes(n)) return 'library';
   if (n === 'interview' || n === 'record' || n === 'review' || n === 'capture-review' || n === 'captured') return 'interview';
   if (n === 'insights' || n === 'reports') return 'insights';
-  if (n === 'submissions' || n === 'submission') return p.tab === 'pending_review' ? 'review' : 'submissions';
   if (n === 'settings') return 'settings';
   return n;
 }
@@ -1917,14 +1916,13 @@ function initialsOf(name){ const p = asStr(name).split(/[\s._-]+/).filter(Boolea
 /* the five working areas plus Settings, as in the Hub design; sub-pages open under the area you're in */
 const NAV_SHORT = {materials: 'Materials', insights: 'Impact'};
 function NavTree({onGo}){
-  const {route, nav, readOnly, stories, subs} = useApp();
+  const {route, nav, readOnly, stories} = useApp();
   const due = countDue(stories);
-  const pending = subs.filter(x => !x.is_test && (x.status === 'pending_review' || x.status === 'removal_requested')).length;
   const curItem = navItemOf(route); const curGroup = groupOf(curItem);
   const [open, setOpen] = useState(() => new Set(curGroup ? [curGroup] : []));
   useEffect(() => { setOpen(o => curGroup ? (onGo ? (o.has(curGroup) ? o : new Set([...o, curGroup])) : new Set([curGroup])) : (onGo ? o : new Set())); }, [curGroup]);
   const go = to => { nav(to[0], to[1]); if (onGo) onGo(); };
-  const badgeN = b => b === 'due' ? due : b === 'subs' ? pending : 0;
+  const badgeN = b => b === 'due' ? due : 0;
   const badge = b => { const n = badgeN(b); return n > 0 ? html`<span className="badge" title=${n + (b === 'due' ? ' follow-ups due' : ' waiting for review')}>${n}</span>` : null; };
   const group = g => {
     const label = NAV_SHORT[g.id] || g.label;
@@ -1965,14 +1963,23 @@ function Avatar({name, photo, big}){
   const cls = 'avatar ' + (big ? 'avatar-xl tone-peach' : 'tone-teal');
   return photo ? html`<img className=${cls + ' avatar-img'} src=${photo} alt="" />` : html`<span className=${cls} aria-hidden="true">${initialsOf(name) || '?'}</span>`;
 }
+/* arrow keys, Home and End move through a menu's actions */
+function menuKeys(e){
+  const items = [...e.currentTarget.querySelectorAll('[role="menuitem"]:not(:disabled),[role="menuitemradio"]:not(:disabled)')]; if (!items.length) return;
+  const i = items.indexOf(document.activeElement); let j = -1;
+  if (e.key === 'ArrowDown') j = (i + 1) % items.length; else if (e.key === 'ArrowUp') j = (i - 1 + items.length) % items.length; else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = items.length - 1;
+  if (j >= 0) { e.preventDefault(); items[j].focus(); }
+}
 /* closes a popover on an outside click or Escape */
 function useDismiss(ref, open, close){
   useEffect(() => {
     if (!open) return;
     const down = e => { if (ref.current && !ref.current.contains(e.target)) close(); };
-    const key = e => { if (e.key === 'Escape') close(); };
+    const key = e => { if (e.key === 'Escape') { close(); const t = ref.current && ref.current.querySelector('button'); if (t) t.focus(); } };
+    /* a menu's first action takes focus when it opens */
+    const f = setTimeout(() => { const m = ref.current && ref.current.querySelector('[role="menu"] [role="menuitem"]:not(:disabled)'); if (m) m.focus({preventScroll: true}); }, 0);
     document.addEventListener('mousedown', down); document.addEventListener('touchstart', down); document.addEventListener('keydown', key);
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('touchstart', down); document.removeEventListener('keydown', key); };
+    return () => { clearTimeout(f); document.removeEventListener('mousedown', down); document.removeEventListener('touchstart', down); document.removeEventListener('keydown', key); };
   }, [open]);
 }
 function AccountMenu(){
@@ -1981,34 +1988,18 @@ function AccountMenu(){
   const email = (window.__platform && window.__platform.email) || me.email || '';
   const shown = asStr(me.name) || firstNameOf(email) || 'Signed in';
   const [open, setOpen] = useState(false); const ref = useRef(null);
-  const portalOk = usePortalAccess();
   useDismiss(ref, open, () => setOpen(false));
   const go = (r, p) => { setOpen(false); nav(r, p); };
-  const preview = () => { setOpen(false); const f = window.__platform && window.__platform.openCommunityPreview; if (f) f(); };
   return html`<div className="acct" ref=${ref}>
     <button className="acct-btn" id="acct-btn" aria-haspopup="menu" aria-expanded=${open} aria-label=${'Account menu for ' + shown} onClick=${() => setOpen(o => !o)}><${Avatar} name=${shown} photo=${me.photo} /><${Icon} name="chev" size=${20} /></button>
-    ${open ? html`<div className="pop-menu acct-menu" role="menu">
+    ${open ? html`<div className="pop-menu acct-menu" role="menu" onKeyDown=${menuKeys}>
       <div className="acct-who"><strong>${shown}</strong>${email ? html`<small>${email}</small>` : null}${me.role ? html`<small>${me.role}</small>` : null}</div>
       <button role="menuitem" id="acct-settings" onClick=${() => go('settings', {tab: 'account'})}><${Icon} name="user" size=${18} /> My Profile</button>
       ${isAdmin ? html`<button role="menuitem" id="acct-team" onClick=${() => go('settings', {tab: 'team'})}><${Icon} name="users" size=${18} /> Team & Access</button>` : null}
       <button role="menuitem" id="acct-help" onClick=${() => go('help')}><${Icon} name="info" size=${18} /> Help & Resources</button>
-      ${portalOk ? html`<div className="acct-portal" role="group" aria-label="Portal"><span className="acct-portal-label">Portal</span>
-        <button role="menuitemradio" aria-checked="true" className="acct-portal-on"><${Icon} name="home" size=${18} /> Staff Dashboard <${Icon} name="check" size=${16} /></button>
-        <button role="menuitemradio" aria-checked="false" id="acct-portal-community" onClick=${preview}><${Icon} name="share" size=${18} /> Community Story Portal <small>Preview</small></button></div>` : null}
       ${window.__platform ? html`<button role="menuitem" id="acct-logout" onClick=${() => { setOpen(false); confirmLogout(openSheet); }}><${Icon} name="logout" size=${18} /> Log out</button>` : null}
     </div>` : null}
   </div>`;
-}
-/* Portal switching is offered only when the server says this account may preview the Share Your Story page */
-let portalAccessCache = null;
-function usePortalAccess(){
-  const [ok, setOk] = useState(portalAccessCache === true);
-  useEffect(() => {
-    if (portalAccessCache != null) { setOk(portalAccessCache); return; }
-    const f = window.__platform && window.__platform.canPreviewPortal; if (!f) return;
-    f().then(v => { portalAccessCache = !!v; setOk(!!v); }, () => setOk(false));
-  }, []);
-  return ok;
 }
 /* search across stories, materials and pages */
 function SearchSheet({close}){
@@ -2045,7 +2036,7 @@ function NoticeSheet({close}){
         : html`<p className="muted small">You're all caught up.</p>`}</section>
     <section><h3 className="eyebrow">Recent activity</h3>
       ${!storiesLoaded ? html`<div className="skeleton"></div>` : sig.recent.length ? html`<div className="act-list">${sig.recent.map((a, i) => html`<button key=${i} className="act-row" onClick=${() => go(a.to)}><span className=${'attn-ic tone-' + (a.icon === 'openbook' ? 'purple' : 'teal')}><${Icon} name=${a.icon} size=${20} /></span><span className="act-main"><strong>${a.title}</strong><small className="muted">${a.sub}</small></span>${a.pill ? html`<span className=${'pill tone-' + a.pill[1]}>${a.pill[0]}</span>` : html`<span></span>`}<small className="muted act-when">${sig.when(a.at)}</small></button>`)}</div>`
-        : html`<p className="muted small">New stories, submissions and materials will show up here.</p>`}</section>
+        : html`<p className="muted small">New stories and materials will show up here.</p>`}</section>
   </div>`;
 }
 function HubTools({compact}){
@@ -2078,7 +2069,7 @@ function TabBar(){
     ${tab('materials', 'Materials', 'layers', ['materials', {tab: 'library'}], grp === 'materials')}
     <button className="tab tab-rec" onClick=${() => nav('interview')} disabled=${readOnly} aria-label="Capture a Story"><span className="tab-blob"><${Icon} name="plus" size=${26} /></span><span>Capture</span></button>
     ${tab('library', 'Stories', 'openbook', ['library'], grp === 'stories' && cur !== 'interview')}
-    ${tab('insights', 'Insights', 'chart', ['insights'], grp === 'insights')}
+    ${tab('insights', 'Impact', 'chart', ['insights'], grp === 'insights')}
   </nav>`;
 }
 /* segmented tabs used to combine pages */
@@ -2257,7 +2248,7 @@ function insPeriod(id){
 function insFilter(stories, f, P){
   const hasClass = (s, c) => (s.evidence || []).some(e => e.status !== 'future' && evidenceClass(e) === c);
   return stories.filter(reportable).filter(s => (!P.since || (s.createdAt || '') >= P.since) && (!P.until || (s.createdAt || '') < P.until))
-    .filter(s => (!f.type || storyTypeOf(s) === f.type) && (!f.source || (f.source === 'community') === isCommunity(s)) && (!f.contributor || relationshipOf(s) === f.contributor)
+    .filter(s => (!f.type || storyTypeOf(s) === f.type)
       && (!f.evidence || hasClass(s, f.evidence)) && (!f.verified || (f.verified === 'yes') === hasClass(s, 'verified')) && (!f.program || s.program === f.program) && (!f.school || s.community === f.school)
       && (!f.grade || gradeBucket(s) === f.grade) && (!f.outcome || storyOutcomes(s).has(f.outcome)));
 }
@@ -2275,8 +2266,6 @@ function useImpactFilters(){
   return {f, setF, range, setRange, P, list, allTime, programs, schools, demoN: stories.filter(s => s.demo).length};
 }
 const INS_MORE = () => [
-  ['source', 'Source', [['internal', 'Internal interviews'], ['community', 'Approved community stories']]],
-  ['contributor', 'Contributor', CONTRIBUTOR_TYPES.map(c => [c.id, c.label])],
   ['evidence', 'Evidence type', EVIDENCE_CLASSES.map(c => [c.id, c.label])],
   ['verified', 'Verification', [['yes', 'Has independently verified outcomes'], ['no', 'No verified outcomes yet']]],
   ['grade', 'Grade level', GRADE_BUCKETS.map(g => [g.id, g.label])],
@@ -2287,7 +2276,7 @@ function ImpactToolbar({F}){
   const [more, setMore] = useState(false);
   const set = (k, v) => setF(x => Object.assign({}, x, {[k]: v}));
   const MORE = INS_MORE();
-  const primary = [['type', 'All story types', [['student', 'Student impact'], ['staff', 'Staff impact']]], ['program', 'All programs', programs.map(p => [p, p])], ['school', 'All schools', schools.map(p => [p, p])]];
+  const primary = [['type', 'All story types', [['student', 'Student'], ['staff', 'Staff'], ['event', 'Event']]], ['program', 'All programs', programs.map(p => [p, p])], ['school', 'All schools', schools.map(p => [p, p])]];
   const chips = primary.concat(MORE).filter(([k]) => f[k]).map(([k, label, opts]) => ({k, text: (MORE.some(m => m[0] === k) ? label + ': ' : '') + ((opts.find(o => o[0] === f[k]) || [])[1] || f[k])}));
   const nMore = MORE.filter(([k]) => f[k]).length;
   const changed = chips.length > 0 || range !== INS_DEFAULT_RANGE;
@@ -2403,7 +2392,7 @@ function ImpactOverview(){
   const complete = ix.records.filter(r => isComplete(r.e));
   const verified = ix.records.filter(r => evidenceClass(r.e) === 'verified');
   const staffN = useMemo(() => staffImpactStats(list).N, [list]);
-  const com = list.filter(isCommunity);
+  const evs = useMemo(() => eventStats(list), [list]);
   const matches = useMemo(() => possibleMatches(list), [list]);
   const conflicts = useMemo(() => sourceStats(list).conflicts, [list]);
   const missing = list.filter(s => (s.evidence || []).some(e => e.status !== 'future' && !isComplete(e)) || (s.missingMetrics || []).length);
@@ -2432,7 +2421,7 @@ function ImpactOverview(){
       <${Kpi} id="kpi-students" tone="teal" icon="users" value=${N} label="Students documented" info=${'Unique students in this view (' + P.text + '). Each student counts once, however many stories they have. Staff Impact stories are counted separately, never as students.'} onClick=${() => show('Students documented', N + ' unique students in this view, one per student record.', ix.profiles.map(p => ({story: p.latest, lines: p.stories.length > 1 ? [{text: p.stories.length + ' stories about this student'}] : []})))} />
       <${Kpi} id="kpi-outcomes" tone="purple" icon="check" value=${N ? withOutcomes.length + '/' + N : '0'} label="Students with outcomes" sub=${N ? pct(withOutcomes.length, N) + ' of documented students' : ''} info="Students with at least one counted outcome in any area. No-change, declines and planned outcomes are not counted." onClick=${() => show('Students with documented outcomes', withOutcomes.length + ' of ' + N + ' students. At least one counted outcome in any area.', withOutcomes.map(st => ({story: st.p.latest, lines: Object.keys(st.cats).filter(k => st.cats[k].counted).map(k => ({text: labelOf(ACTIVE_OUTCOMES, k), tag: (byId(EVIDENCE_CLASSES, st.cats[k].cls) || {}).short}))})))} />
       <${Kpi} id="kpi-records" tone="orange" icon="bars" value=${R} label="Outcome records" sub=${ix.planned.length ? ix.planned.length + ' planned, not counted' : ''} info="Individual outcomes recorded across these stories, as told. Planned or hoped-for outcomes are tracked separately and never counted." onClick=${() => show('Outcome records', R + ' outcome records in this view.', groupRows(ix.records.map(r => ({s: r.s, line: insLine(r.e)}))))} />
-      <${Kpi} id="kpi-stories" tone="blue" icon="openbook" value=${list.length} label="Stories captured" sub=${staffN || com.length ? [staffN ? staffN + ' staff' : '', com.length ? com.length + ' community' : ''].filter(Boolean).join(' · ') : ''} info=${'Stories first recorded ' + P.text + ': internal interviews and approved community stories. Test stories and pending submissions are never counted.'} onClick=${() => show('Stories captured', list.length + ' stories recorded ' + P.text + '.', list.map(s => ({story: s, lines: []})))} />
+      <${Kpi} id="kpi-stories" tone="blue" icon="openbook" value=${list.length} label="Stories captured" sub=${[list.filter(isStudentStory).length ? list.filter(isStudentStory).length + ' student' : '', list.filter(isStaffStory).length ? list.filter(isStaffStory).length + ' staff' : '', evs.stories ? evs.stories + ' event' : ''].filter(Boolean).join(' · ')} info=${'Stories first recorded ' + P.text + '. Test and demo-only records are never counted in reports.'} onClick=${() => show('Stories captured', list.length + ' stories recorded ' + P.text + '.', list.map(s => ({story: s, lines: []})))} />
     </div>
 
     <${IxCard} id="ix-outcomes" title="Student outcomes" sub=${N ? 'Students with documented outcomes in each area, out of ' + N + ' student' + (N === 1 ? '' : 's') + '. A student can count in several areas.' : 'Students with documented outcomes in each area.'}
@@ -2440,6 +2429,13 @@ function ImpactOverview(){
       action=${html`<button className="link-btn small" onClick=${() => nav('compare')}>How these are supported →</button>`}>
       <${HBars} rows=${outcomeRows} d=${N} unit="students" empty="No students in this view yet. Outcomes appear once student stories are recorded." />
       <${SampleNote} n=${N} />
+    <//>
+
+    <${IxCard} id="ix-events" title="Events" sub=${evs.events ? evs.events + ' event' + (evs.events === 1 ? '' : 's') + ' documented in this view' : 'Events documented in this view'}
+      info="Each event counts once, however many stories describe it. Attendance is the figure recorded on the event's stories (the largest one if they differ), and is never added to the count of individual students.">
+      ${evs.events ? html`<div className="ix-evrow"><div><p className="ix-big tnum" id="ix-ev-n">${evs.events}</p><p className="muted small">events</p></div><div><p className="ix-big tnum" id="ix-ev-att">${evs.attendance ? evs.attendance.toLocaleString() : '–'}</p><p className="muted small">recorded attendance${evs.withCount < evs.events ? ' (' + evs.withCount + ' of ' + evs.events + ' events have a count)' : ''}</p></div><div><p className="ix-big tnum">${evs.outcomes}</p><p className="muted small">outcomes documented at events</p></div></div>
+        <button className="link-btn small ix-more-link" onClick=${() => show('Events', evs.events + ' events in this view. Attendance is never added to individual student counts.', evs.list.map(e => ({story: e.stories[0], lines: [{text: e.name + (e.attendance ? ': ' + e.attendance.toLocaleString() + ' recorded attendance' : ': attendance not recorded') + (e.stories.length > 1 ? ' · ' + e.stories.length + ' stories' : '')}]})))}>See the events →</button>`
+        : html`<${IxEmpty} icon="calendar" title="No events in this view" text="Choose Event when you capture a story about an ABG event. Its attendance is reported here, separately from individual students." />`}
     <//>
 
     <div className="ix-two">
@@ -2456,7 +2452,7 @@ function ImpactOverview(){
 
     <div className="ix-links">
       <button type="button" className="ix-link" onClick=${() => nav('analytics')}><span className="ix-link-ic tone-teal"><${Icon} name="chart" size=${18} /></span><span><strong>Program Analytics</strong><small>${staffN ? staffN + ' staff member' + (staffN === 1 ? '' : 's') + ' documented · ' : 'No Staff Impact stories in this view · '}participation, milestones and comparisons</small></span><${Icon} name="chev" size=${16} /></button>
-      <button type="button" className="ix-link" onClick=${() => nav('compare')}><span className="ix-link-ic tone-purple"><${Icon} name="shield" size=${18} /></span><span><strong>Evidence & Verification</strong><small>${com.length ? com.length + ' approved community stor' + (com.length === 1 ? 'y' : 'ies') + ' · ' : 'No community perspectives in this view · '}sources, linked accounts and methods</small></span><${Icon} name="chev" size=${16} /></button>
+      <button type="button" className="ix-link" onClick=${() => nav('compare')}><span className="ix-link-ic tone-purple"><${Icon} name="shield" size=${18} /></span><span><strong>Evidence & Verification</strong><small>sources, linked accounts and methods</small></span><${Icon} name="chev" size=${16} /></button>
     </div>
 
     <${IxCard} id="ix-stories" title="Stories behind the numbers" className="ix-card-plain" action=${html`<button className="link-btn small" onClick=${() => nav('library')}>View all →</button>`}>
@@ -2644,7 +2640,6 @@ function EvidenceVerification(){
         <span className="chips">${cmps.map((c, j) => { const cc = byId(COMPARISON, c.link.comparison); return html`<button key=${j} className="chip" onClick=${() => nav('compare', {a: c.a.id, b: c.b.id})}>${cc ? cc.label : 'Not categorized'} · ${sourceLabel(c.a)} / ${sourceLabel(c.b)}</button>`; })}${cmps.length === 0 ? html`<span className="small muted">Linked by a shared participant record.</span>` : null}</span></li>`; })}</ul>
     <//>` : null}
 
-    <${CommunityPerspectivesSection} list=${list} period=${P.text} />
 
     <div className="ix-two">
       <${IxCard} id="ev-followup" title="Verification follow-up" sub="Stories in this view">
@@ -2662,7 +2657,7 @@ function EvidenceVerification(){
 
     <details className="sec ix-details ix-method" id="ev-method"><summary><span>Counting methods and definitions</span><${Icon} name="chev" size=${18} /></summary><div className="sec-body small">
       <p><strong>Reporting period:</strong> stories first recorded ${P.text} (community stories by the date they were submitted). Filters narrow it further and apply to all three Impact pages.</p>
-      <p><strong>Eligible records:</strong> internal interviews, and community stories only after an administrator approves them. Pending, rejected and withdrawn submissions, and Preview Mode test stories, are never counted.</p>
+      <p><strong>Eligible records:</strong> stories recorded by ABG staff. Preview Mode test stories and demo stories are never counted in reports.</p>
       <p><strong>Students:</strong> each student is counted once, by student record; linked accounts of the same person count once. A story without a student record counts once under its first name. General stories count as stories, not students. Staff Impact stories are counted separately, never as students.</p>
       <p><strong>Denominators:</strong> student figures are out of the students documented in this view (${N}); evidence figures are out of the outcome records in this view (${R}).</p>
       <p><strong>Outcomes:</strong> a student counts once per area when an outcome record shows achievement, improvement, or a mixed or unspecified positive change, or when their metrics card says so (source not recorded, so it counts as unconfirmed). No change and declines are shown separately. Planned outcomes are never counted.</p>
@@ -2769,12 +2764,12 @@ function DashboardView({tab}){
 const CARD_TONES = ['teal', 'purple', 'blue', 'orange'];
 function cardTone(story){ let h = 0; String(story.id || '').split('').forEach(c => { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return CARD_TONES[h % CARD_TONES.length]; }
 function storyPerson(story){
-  return asStr(story.alias) || (isStaffStory(story) ? asStr((staffVal(story, 'role') || {}).value || (story.staffInfo || {}).role) : '') || 'Unnamed';
+  return asStr(story.alias) || (isEventStory(story) ? eventNameOf(story) : '') || (isStaffStory(story) ? asStr((staffVal(story, 'role') || {}).value || (story.staffInfo || {}).role) : '') || 'Unnamed';
 }
 function storyKind(story){
   if (isFormerStudent(story)) return 'Former student, now staff';
   const t = storyTypeOf(story);
-  return t === 'staff' ? 'Staff impact' : t === 'student' ? 'Student impact' : 'General story';
+  return t === 'staff' ? 'Staff impact' : t === 'student' ? 'Student impact' : t === 'event' ? 'Event' : 'Other story';
 }
 /* a participant photo is shown only when the story records one with permission to use it */
 function storyPhoto(story){ return story.photo && story.photoApproved === true ? story.photo : ''; }
@@ -2799,7 +2794,7 @@ function StoryStatus({story}){
   const s = story.status || 'draft';
   return html`<span className=${'sc-status st-' + s} title=${(byId(STATUSES, s) || {}).label || ''}>${SHORT_STATUS[s] || 'Draft'}</span>`;
 }
-function storyMarks(story){ return [story.demo ? 'Demo' : '', isTest(story) ? 'Test' : '', isCommunity(story) && !isWithdrawn(story) ? 'Community' : ''].filter(Boolean); }
+function storyMarks(story){ return [story.demo ? 'Demo' : '', isTest(story) ? 'Test' : ''].filter(Boolean); }
 function useOpenStory(story){
   const {nav} = useApp();
   const open = () => nav('story', {id: story.id});
@@ -2899,7 +2894,6 @@ const MAT_STATUS_TEXT = {draft: 'Draft', in_review: 'In review', approved: 'Appr
 function HubMatCard({r}){
   const {nav} = useApp();
   const [open, setOpen] = useState(false); const ref = useRef(null);
-  useDismiss(ref, open, () => setOpen(false));
   const go = to => { setOpen(false); nav(to[0], to[1]); };
   const c = catById(r.cat);
   const to = r.kind === 'creative' ? ['creative', {id: r.id}] : ['material', {id: r.id}];
@@ -2910,8 +2904,7 @@ function HubMatCard({r}){
       <span className="hub-doc-text"><strong>${r.title}</strong><small>${meta}</small></span>
     </button>
     <div className="hub-doc-foot"><${Pill} tone=${MAT_STATUS_TONE[r.status] || 'neutral'} dot=${true}>${MAT_STATUS_TEXT[r.status] || 'Draft'}<//><small className="hub-doc-date">Edited ${fmtDate(r.at)}</small>
-      <button className="hub-mat-more" aria-label=${'More options for ' + r.title} aria-haspopup="menu" aria-expanded=${open} onClick=${() => setOpen(o => !o)}><${Icon} name="dots" size=${20} /></button></div>
-    ${open ? html`<div className="pop-menu hub-mat-menu" role="menu"><button role="menuitem" onClick=${() => go(to)}><${Icon} name="eye" size=${18} /> Open</button><button role="menuitem" onClick=${() => go(['materials', {tab: 'library'}])}><${Icon} name="layers" size=${18} /> Show in Materials Library</button></div>` : null}
+      ${M && M.MenuButton ? html`<${M.MenuButton} r=${r} open=${open} setOpen=${setOpen} />` : null}</div>
   </article>`;
 }
 function HomeView({tour}){
@@ -2971,7 +2964,7 @@ function HomeView({tour}){
       <section className="hub-sec" aria-labelledby="home-attn-h">
         <div className="hub-sec-head"><h2 id="home-attn-h">Needs your attention</h2></div>
         ${sig.items.length ? html`<div className="set-panel hub-list">${sig.items.slice(0, 4).map(i => html`<button key=${i.id} className="hub-list-row" data-attn=${i.id} onClick=${() => nav(i.to[0], i.to[1])}><span className=${'attn-ic tone-' + i.tone}><${Icon} name=${i.icon} size=${18} /></span><span className="hub-list-text"><strong>${i.text}</strong></span><b className="hub-list-n tnum">${i.n}</b></button>`)}</div>`
-          : html`<div className="set-panel hub-list"><p className="hub-caught">You're all caught up. New submissions, approvals and drafts will show up here.</p></div>`}
+          : html`<div className="set-panel hub-list"><p className="hub-caught">You're all caught up. Approvals, follow-ups and drafts will show up here.</p></div>`}
       </section>
     </div>
     <section className="hub-sec hub-work" aria-label="Your creative work">
@@ -2996,7 +2989,7 @@ const HELP_TOPICS = [
   {id: 'find', section: 'Stories', q: 'How do I find a story again?', a: 'Use Search at the top of any page (first name, program, school or title), or Stories › Impact Journal with its filters.'},
   {id: 'delete', section: 'Stories', q: 'Can a deleted story be recovered?', a: 'Yes, for 30 days. Administrators delete stories; a deleted story moves to Settings › Data & Privacy › Recently deleted, where an administrator can restore it. After 30 days it is removed for good, with its recordings.'},
   {id: 'metrics', section: 'Impact Insights', q: 'How are the impact numbers counted?', a: "Youth engaged: each young person featured in an approved story, counted once however many stories mention them. Artist opportunities: paid roles recorded in staff stories. Outcomes recorded: each outcome found in approved stories, with its evidence. Staff are counted separately from students. Periods follow ABG's program year, July 1 to June 30."},
-  {id: 'excluded', section: 'Impact Insights', q: "Why doesn't a story count in Impact Insights?", a: "Demo stories, test submissions and stories that aren't approved for reporting are always kept out. Check the story's status, and whether it was recorded inside the period you selected."},
+  {id: 'excluded', section: 'Impact Insights', q: "Why doesn't a story count in Impact Insights?", a: "Demo stories, Preview Mode tests and stories that aren't approved for reporting are always kept out. Check the story's status, and whether it was recorded inside the period you selected."},
   {id: 'records', section: 'Impact Insights', q: 'Which stories make up a number?', a: 'Select a figure in Impact Insights to see the stories behind it. Evidence & Verification lists each outcome with where it came from and how it was confirmed.'},
   {id: 'verified', section: 'Impact Insights', q: "What's the difference between verified data and AI interpretation?", a: 'Figures come from approved stories and the Content Bank, with their sources. AI-written summaries and narratives are labeled, and need a person to approve them before external use.'},
   {id: 'create', section: 'Materials', q: 'How do I create a material?', a: 'Open Materials › Creative Studio and describe what you need, for example: "A one-page overview of our mural program for Malibu Elementary teachers." The Studio chooses the format, gathers approved information and lays out a draft you can edit.'},
@@ -3103,7 +3096,7 @@ function GuideContent({compact, kind}){
         <div className="guide-card"><h3>How stories become evidence</h3><p>The journal pulls out the changes you describe and how you know them. Those add up in Impact Insights and reports for donors, grants and schools.</p></div>
         <div className="guide-card"><h3>Just talk</h3><p>Speak naturally, the way you'd tell a colleague. You don't need every answer. "I don't know" is a perfectly good answer.</p></div>
         <div className="guide-card"><h3>Protect privacy</h3><p>Use first names only. Stories stay internal until someone approves them, and names are shared outside ABG only with permission.</p></div>
-        <div className="guide-card"><h3>Two kinds of story</h3><p>A Student Impact Story is about a student's growth. A Staff Impact Story is about how ABG has shaped someone's work and career, including staff who were once ABG students.</p></div>
+        <div className="guide-card"><h3>Three kinds of story</h3><p>A Student story is about a student's growth. A Staff story is about how ABG has shaped someone's work and career, including staff who were once ABG students. An Event story is about an ABG event as a whole, with its attendance if someone counted it.</p></div>
       </div>
     <//>
     <${GuideSec} id="staff" title="Staff Impact Stories" sub="before, during, after" open=${!!compact && kind === 'staff'}>
@@ -3117,39 +3110,6 @@ function GuideContent({compact, kind}){
       <details className="guide-step"><summary><span className="step-title">Optional prompts for a staff story</span><${Icon} name="chev" size=${16} /></summary>
         <div className="step-body">${GUIDE_STAFF.prompts.map(x => html`<div key=${x.title} className="gs-prompt"><p className="eyebrow">${x.title}</p><blockquote className="guide-prompt">${x.prompt}</blockquote><div className="row-btns"><${CopyButton} text=${x.prompt} label="Copy prompt" /></div></div>`)}</div>
       </details>
-    <//>
-    <${GuideSec} id="community" title="Community stories: review and compare" sub="for ABG staff" open=${false}>
-      <p className="small">Students, alumni, staff, parents, volunteers and friends can share their own stories on the Share Your Story page. Their interviews go through the same outcome extraction as yours, then wait for an administrator.</p>
-      <div className="guide-cards guide-staff">
-        <div className="guide-card"><h3>Review a submission</h3><ol className="small guide-list"><li>Open Community Submissions and pick one under Pending review.</li><li>Read the contributor's answers in the transcript.</li><li>Check each outcome Claude found against their words. Remove anything they didn't really say, and fix the story type if needed.</li><li>Approve it for internal reporting, ask the contributor a question, or exclude it (for example as a duplicate).</li></ol></div>
-        <div className="guide-card"><h3>Evidence and sharing</h3><ul className="small guide-list"><li>Someone describing their own experience is a <strong>self-reported</strong> outcome. A parent, volunteer or friend describing what they saw is <strong>community-observed</strong>.</li><li>Nothing is <strong>independently verified</strong> until someone at ABG checks a record.</li><li>Internal approval is not permission to publish. Public use follows the contributor's own choice, and never names someone under 18.</li></ul></div>
-        <div className="guide-card"><h3>Evidence & Verification</h3><ul className="small guide-list"><li>When your interview and a community story may describe the same person, the journal lists them as a possible match. It never links them for you.</li><li>Compare the accounts, then link them only if you know it's the same person. Mark them consistent, complementary, conflicting or insufficient evidence.</li><li>Linked accounts count as one person. Conflicting accounts stay visible as told.</li></ul></div>
-      </div>
-      <p className="notice small guide-warn"><strong>Don't overstate the evidence.</strong> Count people, not stories. Several people saying the same thing makes a story stronger but doesn't verify it. Journal figures describe the people who shared stories, not all ABG participants.</p>
-    <//>
-    <${GuideSec} id="portal" title="The Share Your Story page" sub="what contributors see" open=${false}>
-      <p className="small">Plain-language answers you can pass on to anyone you invite. The same points appear on the page itself.</p>
-      <ul className="small guide-list">
-        <li><strong>What it is:</strong> a short, guided conversation about how ABG has made a difference, for students, alumni, staff, parents, volunteers and friends. No account is needed.</li>
-        <li><strong>Why ABG asks:</strong> to understand and show funders, schools and partners the difference its programs make.</li>
-        <li><strong>How to begin:</strong> open the link or scan the QR code, press Share My Story, and answer a few questions about how you know ABG.</li>
-        <li><strong>Talk or type:</strong> answer out loud (your words become text and the recording is deleted) or type in a chat. Both work the same way.</li>
-        <li><strong>Skip anything:</strong> every question can be skipped, and "I don't know" is a fine answer.</li>
-        <li><strong>How it's used:</strong> ABG staff read every story. It's only shared publicly if the contributor says yes, and never with the name of anyone under 18.</li>
-        <li><strong>Changes later:</strong> after sending, contributors get a private link to check the status, answer ABG's questions, correct their story or ask for it to be removed.</li>
-        <li><strong>Under 18:</strong> students under 18 need a personal invitation from ABG, created after a parent or guardian gives permission.</li>
-        <li><strong>Looks the same everywhere:</strong> the page always uses ABG's light cream design, even on phones set to dark mode.</li>
-      </ul>
-    <//>
-    <${GuideSec} id="preview" title="Preview Mode and Portal Access" sub="authorized consultants" open=${false}>
-      <p className="small">Accounts on the server's preview list (currently Jacob Pajimola, who must also be an active administrator) see <strong>Settings › Portal Access</strong>. Nobody else sees it, and the server checks again before it accepts any test story.</p>
-      <ol className="small guide-list">
-        <li>Open Settings › Portal Access, choose Community Story Portal and press <strong>Switch Portal</strong>. You stay signed in.</li>
-        <li>The Share Your Story page opens in <strong>Preview Mode</strong>, with a Preview menu at the top. Complete the interview by voice or typing, exactly as a contributor would.</li>
-        <li>Stories you send are tests. They appear under <strong>Community Submissions › Test submissions</strong>, labeled Test, where you can review and even approve them to check the result.</li>
-        <li>Test stories never count in Impact Insights, home totals or exports, can't be shared, and are deleted automatically after 30 days.</li>
-        <li>To send a real story from the same browser, choose <strong>Exit Preview Mode</strong> in the Preview menu and confirm. To go back, choose <strong>Return to Staff Dashboard</strong>.</li>
-      </ol>
     <//>
     <${GuideSec} id="script" title=${'Guided storytelling script' + (kind === 'staff' ? ' (student stories)' : '')} sub="5 prompts, optional" open=${!!compact && kind !== 'staff'}>
       <p className="small muted">Use these as a guide if it helps. You don't need to read them word for word, follow the order, or fill every blank.</p>
@@ -3411,7 +3371,7 @@ async function markBacklogRecorded(db, backlogId, storyId, studentId){
   if (!backlogId) return;
   try { await db.collection('backlog').doc(backlogId).update({status: 'recorded', storyId: storyId, studentId: studentId || null, recordedAt: nowISO()}); } catch (e) { /* the list item was removed; the story is still saved */ }
 }
-async function saveRawEntry({caps, safeWrite, story, entry, title, whenText, approx, newStudent, studentId, studentName, followupId, backlogId, studentInfo, kind, newStaff, staffId, staffInfo}){
+async function saveRawEntry({caps, safeWrite, story, entry, title, whenText, approx, newStudent, studentId, studentName, followupId, backlogId, studentInfo, kind, newStaff, staffId, staffInfo, eventName}){
   const db = caps.db; const me = caps.me || {};
   const sid = story ? story.id : uid('s');
   const ed = Object.assign({}, entry, {storyId: sid}); delete ed.id;
@@ -3427,7 +3387,8 @@ async function saveRawEntry({caps, safeWrite, story, entry, title, whenText, app
       const s = blankStory(me);
       s.title = title; s.alias = studentName || ''; s.studentId = kind === 'staff' ? null : (studentId || null);
       s.eventDate = {text: whenText || '', iso: '', approximate: !!approx};
-      if (kind === 'staff') { s.storyType = 'staff'; s.staffId = staffId || null; s.staffInfo = cleanStaffInfo(staffInfo); s.staffCard = intakeCard(s.staffInfo); s.journey = []; s.journeySummary = ''; }
+      if (kind === 'event') { s.storyType = 'event'; s.eventName = asStr(eventName); s.eventInfo = {name: asStr(eventName), attendance: null}; s.alias = ''; s.studentId = null; }
+      else if (kind === 'staff') { s.storyType = 'staff'; s.staffId = staffId || null; s.staffInfo = cleanStaffInfo(staffInfo); s.staffCard = intakeCard(s.staffInfo); s.journey = []; s.journeySummary = ''; }
       else if (studentInfo) { s.overview = Object.assign({}, s.overview, {gender: studentInfo.gender || '', demographics: studentInfo.demographics || ''}); if (studentInfo.school) s.community = studentInfo.school; }
       const sd = Object.assign({}, s); delete sd.id;
       await db.collection('stories').doc(sid).set(sd);
@@ -3578,10 +3539,10 @@ function MetricChecklist({defs, states, suggestions, status, onRetry, open, onTo
         <ul className="ck-list">${g.items.map(i => { const st = states[i.id] || {}; const s = S(i.id); const isOpen = openItem === i.id; return html`<li key=${i.id} className=${'ck-item s-' + s}>
           <button type="button" className="ck-row" aria-expanded=${isOpen} onClick=${() => setOpenItem(isOpen ? '' : i.id)}>
             <span className=${'ck-dot s-' + s} aria-hidden="true">${STATE_ICON[s] ? html`<${Icon} name=${STATE_ICON[s]} size=${12} />` : null}</span>
-            <span className="ck-label">${i.label}</span><span className="ck-state">${st.source === 'record' ? 'On file' : CL.STATES[s].short}</span></button>
+            <span className="ck-label">${i.label}</span><span className="ck-state">${st.source === 'record' ? 'On file' : st.source === 'subject' ? 'Entered' : CL.STATES[s].short}</span></button>
           ${isOpen ? html`<div className="ck-more small">
             ${i.def ? html`<p className="muted">${i.def}</p>` : null}
-            <p><strong>${st.source === 'record' ? 'Already on file' : CL.STATES[s].label}</strong>${s === 'captured' || s === 'partial' ? ' in the transcript. Detected, not yet confirmed.' : s === 'confirm' ? ': an interpretation you’ll confirm in review.' : ''}</p>
+            <p><strong>${st.source === 'record' ? 'Already on file' : st.source === 'subject' ? 'Entered when you started this story' : CL.STATES[s].label}</strong>${st.source === 'subject' ? '' : s === 'captured' || s === 'partial' ? ' in the transcript. Detected, not yet confirmed.' : s === 'confirm' ? ': an interpretation you’ll confirm in review.' : ''}</p>
             ${st.excerpt ? html`<blockquote className="ck-quote">“${st.excerpt}”${st.at != null ? html` <span className="ck-at">at ${CL.clock(st.at)}</span>` : null}</blockquote>` : null}
           </div>` : null}
         </li>`; })}</ul></details>`; })}
@@ -3591,6 +3552,46 @@ function MetricChecklist({defs, states, suggestions, status, onRetry, open, onTo
   </section>`;
 }
 
+/* Capture a Story, first screen: who or what is this story about? One choice and one name, then the journal. */
+function SubjectStep({init, onDone, onCancel, preType, after}){
+  const {students, staffPeople, stories} = useApp();
+  const [type, setType] = useState((init && init.type) || preType || '');
+  const [name, setName] = useState((init && init.name) || '');
+  const inRef = useRef(null);
+  const opt = STORY_SUBJECTS.find(o => o.id === type);
+  useEffect(() => { if (type && inRef.current) inRef.current.focus(); }, [type]);
+  const key = norm(name);
+  const pool = type === 'staff' ? (staffPeople || []) : type === 'student' ? (students || []) : [];
+  const same = key ? pool.filter(x => !x.demo && x.nameKey === key) : [];
+  const evSame = type === 'event' && key ? (stories || []).filter(x => isEventStory(x) && norm(eventNameOf(x)) === key) : [];
+  const nStories = pid => (stories || []).filter(x => type === 'staff' ? x.staffId === pid : x.studentId === pid).length;
+  const ok = !!(type && asStr(name));
+  const go = e => { if (e) e.preventDefault(); if (!ok) return; onDone({type, name: type === 'event' ? asStr(name).slice(0, 120) : cleanFirstName(name) || asStr(name)}); };
+  const pick = (id, i, list) => e => { if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) { e.preventDefault(); const n = list[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length]; setType(n.id); const b = document.getElementById('subj-' + n.id); if (b) b.focus(); } };
+  return html`<div className="view cap cap-subject">
+    <header className="cap-hero cap-hero-sm">
+      <${MK.Blob} v=${2} color="orange" className="cap-art-blob" />
+      <p className="cap-crumb">Impact Journal / Capture a Story</p>
+      <h1 className="cap-h1">Every story matters.</h1>
+    </header>
+    <form className="card subj-card" onSubmit=${go} aria-labelledby="subj-q">
+      <h2 className="subj-q" id="subj-q">Who or what is this story about?</h2>
+      <div className="subj-opts" role="radiogroup" aria-labelledby="subj-q">
+        ${STORY_SUBJECTS.map((o, i) => html`<button key=${o.id} type="button" role="radio" id=${'subj-' + o.id} aria-checked=${type === o.id} tabIndex=${type ? (type === o.id ? 0 : -1) : (i === 0 ? 0 : -1)} className=${'subj-opt' + (type === o.id ? ' on' : '')} onClick=${() => setType(o.id)} onKeyDown=${pick(o.id, i, STORY_SUBJECTS)}><${Icon} name=${o.icon} size=${26} /><span>${o.label}</span></button>`)}
+      </div>
+      ${opt ? html`<label className="field subj-field"><span className="field-label">${opt.field}</span>
+        <input ref=${inRef} id="subj-name" className="input" autoComplete="off" maxLength=${type === 'event' ? 120 : 40} value=${name} placeholder=${type === 'event' ? 'e.g. Spring Mural Unveiling' : type === 'staff' ? 'e.g. Andre' : 'e.g. Maya'} onChange=${e => setName(e.target.value)} />
+        ${type !== 'event' ? html`<small className="field-hint">First name only, never a last name.</small>` : null}</label>` : null}
+      ${same.length ? html`<p className="subj-match small" id="subj-match" role="status"><${Icon} name="users" size=${16} /><span>${same.length === 1 ? 'A ' + type + ' named ' + same[0].firstName + ' is already in the journal (' + nStories(same[0].id) + ' stor' + (nStories(same[0].id) === 1 ? 'y' : 'ies') + ').' : same.length + ' ' + type + 's named ' + same[0].firstName + ' are already in the journal.'} When you review, you choose whether this is the same person or someone new. Nobody is combined automatically.</span></p>`
+        : evSame.length ? html`<p className="subj-match small" id="subj-match" role="status"><${Icon} name="calendar" size=${16} /><span>${evSame.length} stor${evSame.length === 1 ? 'y is' : 'ies are'} already recorded for this event. It is counted as one event, and its attendance is never added twice.</span></p>` : null}
+      <div className="subj-btns">
+        ${onCancel ? html`<button type="button" className="btn btn-ghost" onClick=${onCancel}>Cancel</button>` : null}
+        <button type="submit" className="btn btn-primary subj-go" id="subj-continue" disabled=${!ok}>Continue <${Icon} name="arrow" size=${18} /></button>
+      </div>
+    </form>
+    ${after || null}
+  </div>`;
+}
 function CaptureView({params}){
   const {caps, stories, students, staffPeople, storyById, nav, readOnly, showToast, openSheet, safeWrite} = useApp();
   const P = window.__platform;
@@ -3606,7 +3607,11 @@ function CaptureView({params}){
   const kindOfStory = story ? (isStaffStory(story) ? 'staff' : isStudentStory(story) ? 'student' : 'program') : null;
   const [text, setText] = useState(R0.text || '');
   const [segments, setSegments] = useState(R0.segments || []);
-  const [ctxChoice, setCtxChoice] = useState(R0.ctxChoice || (params.context && ['student', 'staff', 'program'].includes(params.context) ? params.context : ''));
+  /* who or what the story is about: chosen first, carried into the journal and the review, and editable from the header */
+  const [subject, setSubject] = useState(() => story ? null : (R0.subject && R0.subject.type ? R0.subject : null));
+  const [subjEdit, setSubjEdit] = useState(false);
+  const preType = params.context === 'staff' ? 'staff' : params.context === 'program' || params.context === 'event' ? 'event' : params.context === 'student' ? 'student' : '';
+  const [ctxChoice, setCtxChoice] = useState(R0.ctxChoice || (subject ? (subject.type === 'event' ? 'program' : subject.type) : ''));
   const [ctxDetected, setCtxDetected] = useState(R0.ctxDetected || '');
   const [live, setLive] = useState(R0.live || {states: {}, suggestions: [], status: 'idle'});
   const [materials, setMaterials] = useState(R0.materials || []);
@@ -3636,24 +3641,24 @@ function CaptureView({params}){
   const defs = useMemo(() => CL.checklistFor(effCtx, {kind: kindOfStory}), [effCtx, kindOfStory]);
   /* in an update, what the record already holds is shown as on file and never asked for again */
   const onFile = useMemo(() => {
-    if (!story) return {};
+    if (!story) { const o = {}; if (subject && asStr(subject.name)) o[subject.type === 'event' ? 'p:program' : 'p:name'] = {state: 'captured', source: 'subject', excerpt: ''}; return o; }
     const o = {}; const put = id => { o[id] = {state: 'captured', source: 'record', excerpt: ''}; };
     if (story.alias) put('p:name'); if (story.community) put('p:school'); if (story.program) put('p:program'); if ((story.overview || {}).ageOrGrade) put('p:age'); if ((story.overview || {}).gender) put('p:gender');
     if (isStaffStory(story)) { STAFF_FIELDS.forEach(f => { if (staffVal(story, f.id)) put('scard:' + f.id); }); if ((story.staffInfo || {}).formerStudent) put('p:former'); }
     else METRIC_FIELDS.forEach(f => { if (metricVal(story, f.id)) put('card:' + f.id); });
     return o;
-  }, [story && story.id]);
-  const states = Object.assign({}, onFile, live.states);
+  }, [story && story.id, subject && subject.type, subject && subject.name]);
+  const states = Object.assign({}, live.states, onFile);
 
   /* ---- autosave: the transcript, segments and checklist stay on this device until the story is saved ---- */
   useEffect(() => {
     if (ended.current) return;
     const t = setTimeout(() => {
       if (!asStr(text) && !segments.length && !materials.length) { ivDel(cid); return; }
-      ivPut(cid, {at: Date.now(), state: {capture: true, storyId, followupId, text, segments: segments.map(s => Object.assign({}, s, {status: s.status === 'uploading' || s.status === 'transcribing' ? (s.path ? 'failed' : 'upload_failed') : s.status})), ctxChoice, ctxDetected, live: {states: live.states, suggestions: live.suggestions, status: 'idle'}, materials, when, secs, first: (story && story.alias) || ''}});
+      ivPut(cid, {at: Date.now(), state: {capture: true, storyId, followupId, text, segments: segments.map(s => Object.assign({}, s, {status: s.status === 'uploading' || s.status === 'transcribing' ? (s.path ? 'failed' : 'upload_failed') : s.status})), ctxChoice, ctxDetected, live: {states: live.states, suggestions: live.suggestions, status: 'idle'}, materials, when, secs, subject, first: (story && story.alias) || (subject && subject.name) || ''}});
     }, 400);
     return () => clearTimeout(t);
-  }, [text, segments, ctxChoice, ctxDetected, live, materials, when, secs]);
+  }, [text, segments, ctxChoice, ctxDetected, live, materials, when, secs, subject]);
 
   /* ---- recording in segments, so the transcript grows while Kyle speaks ---- */
   useEffect(() => {
@@ -3805,9 +3810,10 @@ function CaptureView({params}){
     const k = kind === 'staff' ? 'staff' : 'student';
     try {
       if (!caps.sample) throw {code: 'no_ai'};
-      const analysis = await runAnalysis({sample: caps.sample, mode: story ? 'update' : 'new', story, stories, items, whenHint: asStr(when), studentName: story ? (story.alias || '') : '', kind: k, signal: ctl.signal});
+      const ev = !story && subject && subject.type === 'event';
+      const analysis = await runAnalysis({sample: caps.sample, mode: story ? 'update' : 'new', story, stories, items, whenHint: asStr(when), studentName: story ? (story.alias || '') : (subject && !ev ? asStr(subject.name) : ''), eventName: ev ? asStr(subject.name) : '', kind: k, signal: ctl.signal});
       aCtl.current = null;
-      const rp = {cid, mode: story ? 'update' : 'new', storyId: story ? story.id : null, analysis, entry, items, context: effCtx || 'student', kind: story ? kindOfStory : (kind || 'student'), live: states, segments: segments.map(s => ({start: s.start, text: s.text})), materials, followupId, whenHint: asStr(when)};
+      const rp = {cid, mode: story ? 'update' : 'new', storyId: story ? story.id : null, analysis, entry, items, context: effCtx || 'student', kind: story ? kindOfStory : (kind || 'student'), live: states, segments: segments.map(s => ({start: s.start, text: s.text})), materials, followupId, whenHint: asStr(when), subject: story ? null : subject};
       ivPut(cid, {at: Date.now(), state: Object.assign({}, (ivDrafts().find(d => d.id === cid) || {}).state || {}, {capture: true, review: rp, entryId: entry.id})});
       ended.current = true;
       nav('capture-review', rp);
@@ -3822,7 +3828,8 @@ function CaptureView({params}){
     setBusy('save');
     const entry = {id: uid('e'), storyId: story ? story.id : null, recordedAt: (segments[0] && segments[0].at) || nowISO(), eventDateText: asStr(when), eventApprox: false, prompt: 'Capture a Story', transcript: text.trim(),
       audio: segments.filter(s => s.path).map(s => ({path: s.path, seconds: s.seconds || null, at: s.at, start: s.start})), transcriptEdited: null, summary: '', takeaways: [], source: story ? 'capture-update' : 'capture', analyzed: false, createdBy: me.id || null};
-    const sid = await saveRawEntry({caps, safeWrite, story, entry, title: titleFromText(text), whenText: asStr(when), followupId});
+    const sj = !story && subject ? subject : null;
+    const sid = await saveRawEntry({caps, safeWrite, story, entry, title: titleFromText(text), whenText: asStr(when), followupId, kind: sj ? (sj.type === 'event' ? 'event' : sj.type) : undefined, studentName: sj && sj.type !== 'event' ? asStr(sj.name) : '', eventName: sj && sj.type === 'event' ? asStr(sj.name) : ''});
     setBusy(null);
     if (sid) { ended.current = true; ivDel(cid); showToast('Saved without analysis. You can analyze it from the story page.'); nav('story', {id: sid}); }
   }
@@ -3837,14 +3844,22 @@ function CaptureView({params}){
   if (busy === 'analyze') return html`<div className="view cap"><header className="cap-hero cap-hero-sm"><p className="cap-crumb">Impact Journal / Capture a Story</p><h1 className="cap-h1">Bringing it together.</h1></header><${Analyzing} title="Claude is reading the whole transcript" body="Writing the story and identifying participants, outcomes, evidence and anything worth confirming. This usually takes 20 to 60 seconds. Your transcript stays saved in the draft." onStop=${() => aCtl.current && aCtl.current.abort()} /></div>`;
 
   const segIssues = segments.filter(s => ['failed', 'upload_failed', 'lost'].includes(s.status));
-  const ctxChips = story ? null : html`<div className="cap-ctx" role="group" aria-label="What is this story about? (optional)">
+  const draftList = (drafts.length || legacy) && !asStr(text) && !segments.length ? html`<section className="cap-drafts"><h2 className="cap-sub-h">Pick up where you left off</h2>
+          ${legacy ? html`<div className="cap-draft"><span><strong>${trunc(asStr(legacy.text), 70) || 'Recorded story'}</strong><small>Earlier story draft</small></span><span className="row-btns"><button type="button" className="btn btn-primary btn-sm cap-resume" onClick=${() => nav('record', {legacy: true, resume: true})}>Resume</button></span></div>` : null}
+          ${drafts.slice(0, 4).map(d => !d.state.capture ? html`<div className="cap-draft" key=${d.id}><span><strong>${asStr(d.state.first) ? 'Guided interview with ' + d.state.first : 'Guided interview'}</strong><small>${(d.state.turns || []).filter(t => t.status === 'answered').length} answers · ${fmtDate(new Date(d.at || Date.now()).toISOString())}</small></span><span className="row-btns"><button type="button" className="btn btn-primary btn-sm cap-resume" onClick=${() => nav('interview', {resume: d.id})}>Resume</button></span></div>` : html`<div className="cap-draft" key=${d.id}><span><strong>${d.state.subject && asStr(d.state.subject.name) ? labelOf(STORY_SUBJECTS, d.state.subject.type) + ' · ' + d.state.subject.name + ': ' : ''}${trunc(asStr(d.state.text), 60) || 'Untitled draft'}</strong><small>${d.state.review ? 'Ready to review · ' : ''}${fmtDate(new Date(d.at || Date.now()).toISOString())}</small></span>
+          <span className="row-btns"><button type="button" className="btn btn-primary btn-sm cap-resume" onClick=${() => d.state.review ? nav('capture-review', d.state.review) : nav('interview', {resume: d.id})}>Resume</button><button type="button" className="btn btn-quiet btn-sm danger" onClick=${() => { ivDel(d.id); setDrafts(l => l.filter(x => x.id !== d.id)); }}>Delete</button></span></div>`)}</section>` : null;
+  if (!story && (!subject || subjEdit)) return html`<${SubjectStep} init=${subject} preType=${preType} after=${subject ? null : draftList}
+    onCancel=${subject ? () => setSubjEdit(false) : null}
+    onDone=${v => { setSubject(v); setSubjEdit(false); setCtxChoice(v.type === 'event' ? 'program' : v.type); setCtxDetected(''); setTimeout(() => { if (taRef.current) taRef.current.focus(); }, 60); }} />`;
+  const subjChip = subject ? html`<p className="cap-subj"><span className="cap-subj-t">${labelOf(STORY_SUBJECTS, subject.type)} · <strong>${subject.name}</strong></span><button type="button" className="icon-btn cap-subj-edit" id="cap-subj-edit" aria-label=${'Change who or what this story is about (' + labelOf(STORY_SUBJECTS, subject.type) + ', ' + subject.name + ')'} title="Edit" onClick=${() => setSubjEdit(true)}><${Icon} name="edit" size=${16} /></button></p>` : null;
+  const ctxChips = story || subject ? null : html`<div className="cap-ctx" role="group" aria-label="What is this story about? (optional)">
     <span className="small muted">About:</span>
     ${CL.CONTEXTS.map(c => html`<button key=${c.id} type="button" className=${'cap-chip' + ((ctxChoice || ctxDetected) === c.id ? ' on' : '') + (!ctxChoice && ctxDetected === c.id ? ' auto' : '')} aria-pressed=${ctxChoice === c.id} onClick=${() => setCtxChoice(ctxChoice === c.id ? '' : c.id)}>${c.label}${!ctxChoice && ctxDetected === c.id ? html`<small> · suggested</small>` : null}</button>`)}
   </div>`;
   return html`<div className="view cap">
     <header className="cap-hero">
       <${MK.Blob} v=${2} color="orange" className="cap-art-blob" /><${MK.Burst} color="magenta" className="cap-art-burst" />
-      <p className="cap-crumb">Impact Journal / ${story ? 'Story update' : 'Capture a Story'}</p>
+      <p className="cap-crumb">Impact Journal / ${story ? 'Story update' : 'Capture a Story'}</p>${subjChip}
       <h1 className="cap-h1">${story ? 'What’s new with ' + name + '?' : 'Every story matters.'}</h1>
       <p className="cap-lede">${story ? 'Tell the latest developments in your own words. What’s already on file won’t be asked for again.' : 'Tell us about a person, experience, or meaningful moment from ABG’s work.'}</p>
       ${params.prompt ? html`<p className="memo-note"><${Icon} name="flag" size=${16} /><span><strong>Follow-up:</strong> ${params.prompt}</span></p>` : null}
@@ -3896,10 +3911,6 @@ function CaptureView({params}){
             ${!story ? html`<p className="small">Prefer to be asked one question at a time? <button type="button" className="link-btn" id="cap-guided" onClick=${() => nav('interview', {guided: true, fresh: Date.now()})}>Help me tell the story (guided interview)</button></p>` : null}</div>` : null}
         </section>
         ${err ? html`<div className="error" role="alert">${err}<div className="row-btns" style=${{marginTop: '8px'}}>${caps.sample ? html`<button className="btn btn-ghost btn-sm" id="cap-retry" onClick=${finish}>Try the analysis again</button>` : null}<button className="btn btn-ghost btn-sm" onClick=${saveRaw}>Save without analysis</button></div></div>` : null}
-        ${(drafts.length || legacy) && !asStr(text) && !segments.length ? html`<section className="cap-drafts"><h2 className="cap-sub-h">Pick up where you left off</h2>
-          ${legacy ? html`<div className="cap-draft"><span><strong>${trunc(asStr(legacy.text), 70) || 'Recorded story'}</strong><small>Earlier story draft</small></span><span className="row-btns"><button type="button" className="btn btn-primary btn-sm cap-resume" onClick=${() => nav('record', {legacy: true, resume: true})}>Resume</button></span></div>` : null}
-          ${drafts.slice(0, 4).map(d => !d.state.capture ? html`<div className="cap-draft" key=${d.id}><span><strong>${asStr(d.state.first) ? 'Guided interview with ' + d.state.first : 'Guided interview'}</strong><small>${(d.state.turns || []).filter(t => t.status === 'answered').length} answers · ${fmtDate(new Date(d.at || Date.now()).toISOString())}</small></span><span className="row-btns"><button type="button" className="btn btn-primary btn-sm cap-resume" onClick=${() => nav('interview', {resume: d.id})}>Resume</button></span></div>` : html`<div className="cap-draft" key=${d.id}><span><strong>${trunc(asStr(d.state.text), 70) || 'Untitled draft'}</strong><small>${d.state.review ? 'Ready to review · ' : ''}${fmtDate(new Date(d.at || Date.now()).toISOString())}</small></span>
-          <span className="row-btns"><button type="button" className="btn btn-primary btn-sm cap-resume" onClick=${() => d.state.review ? nav('capture-review', d.state.review) : nav('interview', {resume: d.id})}>Resume</button><button type="button" className="btn btn-quiet btn-sm danger" onClick=${() => { ivDel(d.id); setDrafts(l => l.filter(x => x.id !== d.id)); }}>Delete</button></span></div>`)}</section>` : null}
       </div>
       <aside className="cap-side">
         <${MetricChecklist} defs=${defs} states=${states} suggestions=${live.suggestions} status=${live.status} onRetry=${() => scheduleLive(true)} open=${listOpen} onToggle=${() => setListOpen(o => !o)} compact=${true} />
@@ -3919,14 +3930,22 @@ function CaptureReview({params}){
   const {caps, stories, students, staffPeople, storyById, nav, safeWrite, showToast, openSheet, settings} = useApp();
   const me = caps.me || {};
   const {cid, mode, storyId, entry, items: items0, context, live, segments, followupId, whenHint} = params;
+  const subj = mode !== 'update' && params.subject && params.subject.type ? params.subject : null;
   const base = storyId ? storyById(storyId) : null;
   const [analysis, setAnalysis] = useState(params.analysis);
   const [kind, setKind] = useState(params.kind || 'student');
-  const [cls, setCls] = useState(() => mode === 'update' ? (base ? storyTypeOf(base) === 'general' ? 'program' : storyTypeOf(base) : 'student') : context === 'program' ? 'program' : (params.kind === 'staff' ? 'staff' : 'student'));
+  const [cls, setCls] = useState(() => mode === 'update' ? (base ? ['general', 'event'].includes(storyTypeOf(base)) ? 'program' : storyTypeOf(base) : 'student') : subj ? (subj.type === 'event' ? 'program' : subj.type) : context === 'program' ? 'program' : (params.kind === 'staff' ? 'staff' : 'student'));
   const build = (a, k) => {
     const d = buildReviewDraft({mode, base, analysis: a, whenHint, approx: false, me, entry, studentId: null, studentName: '', studentInfo: null, kind: k === 'staff' ? 'staff' : 'student', staffId: null, staffInfo: null});
     if (!d) return d;
     if (mode !== 'update') { d.materials = (d.materials || []).concat((params.materials || []).map(m => Object.assign({}, m))); d.overview = Object.assign({gender: '', demographics: ''}, d.overview || {}); }
+    /* the name Kyle gave on the first screen wins over anything the analysis guessed */
+    if (subj && subj.type !== 'event' && asStr(subj.name)) d.alias = subj.name;
+    if (mode !== 'update') {
+      const att = (d.evidence || []).find(e => e.kind === 'numeric' && e.status !== 'future' && /attend/i.test(String(e.metric || '') + ' ' + String(e.statement || '')) && Number(e.value) > 0);
+      d.eventName = subj && subj.type === 'event' ? asStr(subj.name) : (d.eventName || '');
+      d.eventInfo = {name: d.eventName, attendance: att ? Math.round(Number(att.value)) : null, attendanceFrom: att ? 'story' : ''};
+    }
     if (followupId && mode !== 'update') d.followUps = d.followUps || [];
     return d;
   };
@@ -3948,7 +3967,7 @@ function CaptureReview({params}){
   const transcript = (entry && entry.transcript) || '';
   const defs = useMemo(() => CL.checklistFor(mode === 'update' ? 'update' : cls, {kind: mode === 'update' ? (base && isStaffStory(base) ? 'staff' : 'student') : cls}), [cls, mode]);
   const finalStates = useMemo(() => CL.finalChecklist(analysis, defs, {transcript: items.map(i => i.text).join('\n\n'), segments, details: {name: D.alias, school: D.community, program: D.program, gender: (D.overview || {}).gender, materials: (D.materials || []).length > 0}}), [analysis, defs, items]);
-  const changes = useMemo(() => CL.diffChecklists(live || {}, finalStates, defs).filter(c => !(live || {})[c.id] || (live || {})[c.id].source !== 'record'), [finalStates]);
+  const changes = useMemo(() => CL.diffChecklists(live || {}, finalStates, defs).filter(c => !(live || {})[c.id] || !['record', 'subject'].includes((live || {})[c.id].source)), [finalStates]);
 
   /* participant: suggested matches by first name, never merged automatically */
   const person = cls === 'staff' ? 'staff' : cls === 'student' ? 'student' : null;
@@ -3973,7 +3992,8 @@ function CaptureReview({params}){
   const privacy = draft.privacy || {};
   /* everything that needs attention, by kind */
   const integrity = [];
-  if (person && !asStr(draft.alias)) integrity.push({id: 'name', text: 'Add the ' + (person === 'staff' ? 'staff member' : 'participant') + '’s first name, or treat this as a program-level story.', go: 'rv-b'});
+  if (person && !asStr(draft.alias)) integrity.push({id: 'name', text: 'Add the ' + (person === 'staff' ? 'staff member' : 'student') + '’s first name, or choose Event.', go: 'rv-b'});
+  if (mode !== 'update' && cls === 'program' && !asStr(draft.eventName)) integrity.push({id: 'event', text: 'Add the event’s name.', go: 'rv-b'});
   if (person && matches.length && !pick) integrity.push({id: 'match', text: 'Choose whether this is ' + (matches.length === 1 ? 'the ' + person + ' already in the journal named ' + draft.alias : 'one of the ' + person + 's already named ' + draft.alias) + ', or someone new.', go: 'rv-b'});
   const consent = [];
   if (privacy.minor !== 'no' && privacy.permission !== 'yes' && person) consent.push({id: 'perm', text: 'Publication permission isn’t documented: internal use only until it is.', go: 'rv-e'});
@@ -4029,12 +4049,16 @@ function CaptureReview({params}){
     d.evidence = (d.evidence || []).map(e => { const y = Object.assign({}, e); if (y.status !== 'future' && (mode !== 'update' || y._new) && !y._ok) { if (y.status !== 'unverified') y.proposedStatus = y.status; y.status = 'unverified'; } delete y._ok; return y; });
     let newStudent = null, newStaff = null;
     if (mode !== 'update') {
-      if (cls === 'program') { d.studentId = null; d.staffId = null; if (d.storyType === 'staff') delete d.storyType; d.mentioned = d.alias || ''; d.alias = ''; }
+      if (cls === 'program') {
+        d.studentId = null; d.staffId = null; d.storyType = 'event'; d.mentioned = d.alias || ''; d.alias = ''; d.staffCard = undefined;
+        const att = Number((d.eventInfo || {}).attendance);
+        d.eventName = asStr(d.eventName); d.eventInfo = {name: d.eventName, attendance: isFinite(att) && att > 0 ? Math.round(att) : null, attendanceFrom: (d.eventInfo || {}).attendanceFrom || (att > 0 ? 'staff' : '')};
+      }
       else if (cls === 'staff') {
-        d.storyType = 'staff'; d.studentId = null;
+        d.storyType = 'staff'; d.studentId = null; delete d.eventName; delete d.eventInfo;
         if (chosen) d.staffId = chosen.id; else { newStaff = {id: ids.current.sf, firstName: d.alias, nameKey: norm(d.alias), note: '', createdAt: nowISO(), createdBy: me.id || null}; d.staffId = newStaff.id; }
       } else {
-        delete d.storyType; d.staffId = null;
+        delete d.storyType; d.staffId = null; delete d.eventName; delete d.eventInfo;
         const ov = d.overview || {};
         if (chosen) { d.studentId = chosen.id; if (!ov.gender && chosen.gender) ov.gender = chosen.gender; if (!d.community && chosen.school) d.community = chosen.school; if (!ov.demographics && chosen.demographics) ov.demographics = chosen.demographics; d.overview = ov; }
         else { newStudent = {id: ids.current.st, firstName: d.alias, nameKey: norm(d.alias), note: '', createdAt: nowISO(), createdBy: me.id || null, gender: ov.gender || '', school: d.community || '', demographics: ov.demographics || ''}; d.studentId = newStudent.id; }
@@ -4115,12 +4139,16 @@ function CaptureReview({params}){
       ${(draft.materials || []).length ? html`<div className="rv-obs"><p className="field-label">Supporting materials</p><ul>${draft.materials.map(m => html`<li key=${m.id}>${labelOf(MATERIAL_TYPES, m.type)}: ${m.description}</li>`)}</ul></div>` : null}
     `)}
 
-    ${sec('rv-b', 'Participant information', mode === 'update' ? 'On file' : cls === 'program' ? 'Program-level story' : 'Who the story is about', mode !== 'update' && (blocking.length > 0 || !!dupOf), html`
-      ${mode !== 'update' ? html`<div className="field"><span className="field-label">This story is about</span><div className="seg seg-wrap" role="group" aria-label="Participant classification">${[['student', 'A student'], ['staff', 'A staff member or teaching artist'], ['program', 'A program, mural or event']].map(([v, l]) => html`<button type="button" key=${v} id=${'rv-cls-' + v} className="seg-btn" aria-pressed=${cls === v} disabled=${!!busy} onClick=${() => setClass(v)}>${l}</button>`)}</div></div>` : null}
+    ${sec('rv-b', cls === 'program' ? 'Event information' : 'Participant information', mode === 'update' ? 'On file' : cls === 'program' ? 'The event this story is about' : 'Who the story is about', mode !== 'update' && (blocking.length > 0 || !!dupOf), html`
+      ${mode !== 'update' ? html`<div className="field"><span className="field-label">This story is about</span><div className="seg seg-wrap" role="group" aria-label="Participant classification">${[['student', 'Student'], ['staff', 'Staff'], ['program', 'Event']].map(([v, l]) => html`<button type="button" key=${v} id=${'rv-cls-' + v} className="seg-btn" aria-pressed=${cls === v} disabled=${!!busy} onClick=${() => setClass(v)}>${l}</button>`)}</div></div>` : null}
       ${person ? html`<div className="row">
         <${Field} label=${person === 'staff' ? 'Staff member’s first name' : 'First name or identifier'} hint="First name only, never a last name."><input id="rv-alias" className="input" disabled=${mode === 'update'} value=${draft.alias || ''} onChange=${e => { const v = e.target.value; setPick(''); upd(n => { n.alias = v; }); }} /><//>
         <${Field} label="School or community">${on(onFile.school && !draft.community)}<input id="rv-community" className="input" placeholder=${onFile.school || 'Not stated'} value=${draft.community || ''} onChange=${e => { const v = e.target.value; upd(n => { n.community = v; }); }} /><//>
-      </div>` : html`<${Field} label="School or community"><input id="rv-community" className="input" placeholder="Not stated" value=${draft.community || ''} onChange=${e => { const v = e.target.value; upd(n => { n.community = v; }); }} /><//>`}
+      </div>` : html`<div className="row">
+        <${Field} label="Event name"><input id="rv-event" className="input" disabled=${mode === 'update'} value=${draft.eventName || (base && eventNameOf(base)) || ''} onChange=${e => { const v = e.target.value; upd(n => { n.eventName = v; }); }} /><//>
+        <${Field} label="School or community"><input id="rv-community" className="input" placeholder="Not stated" value=${draft.community || ''} onChange=${e => { const v = e.target.value; upd(n => { n.community = v; }); }} /><//></div>
+        ${mode !== 'update' ? html`<${Field} label="Recorded attendance (optional)" hint=${(draft.eventInfo || {}).attendanceFrom === 'story' ? 'Taken from the number stated in the story. Change it only if someone counted differently.' : 'Only a number someone counted or stated. Leave it blank if it isn’t known: the Hub never estimates attendance.'}><input id="rv-attendance" className="input tnum" type="number" min="0" step="1" inputMode="numeric" placeholder="Not recorded" value=${(draft.eventInfo || {}).attendance == null ? '' : draft.eventInfo.attendance} onChange=${e => { const v = e.target.value; upd(n => { n.eventInfo = Object.assign({}, n.eventInfo, {attendance: v === '' ? null : Math.max(0, Math.round(Number(v) || 0)), attendanceFrom: v === '' ? '' : 'staff'}); }); }} /><//>
+          <p className="small muted">Attendance is reported as event attendance. It is never added to the count of individual students.</p>` : null}`}
       ${person === 'student' ? html`<div className="row">
         <${Field} label="Grade or age"><input className="input" id="rv-age" placeholder="Not stated" value=${(draft.overview || {}).ageOrGrade || ''} onChange=${e => { const v = e.target.value; upd(n => { n.overview = Object.assign({}, n.overview, {ageOrGrade: v}); }); }} /><//>
         <div className="field"><span className="field-label">Gender ${on(onFile.gender && !(draft.overview || {}).gender)}</span><div className="seg" role="group" aria-label="Gender">${GENDERS.map(g => html`<button type="button" key=${g.id} className="seg-btn" aria-pressed=${((draft.overview || {}).gender || onFile.gender) === g.id} onClick=${() => upd(n => { n.overview = Object.assign({}, n.overview, {gender: (n.overview || {}).gender === g.id ? '' : g.id}); })}>${g.label}</button>`)}</div><p className="small muted">Only if it was stated or is on file. Never assumed.</p></div>
@@ -4133,7 +4161,7 @@ function CaptureReview({params}){
         ${chosen ? html`<p className="small muted">They’ll be counted once in Impact Insights, however many stories they have.${chosen.gender || chosen.school ? ' Details on file are reused.' : ''}</p>` : null}</div>` : null}
       ${dupOf ? html`<p className="small warn-note" id="rv-dup">Similar to “${dupOf.title}”, already in the journal. If it’s the same experience, add anything new to that story instead.</p>` : null}
       ${person && !matches.length && mode !== 'update' && asStr(draft.alias) ? html`<p className="small muted">No one named ${draft.alias} is in the journal yet, so a new participant record is created.</p>` : null}
-      ${cls === 'program' && asStr(draft.alias) ? html`<p className="small muted">The story mentions ${draft.alias}. As a program-level story it isn’t tied to a participant record.</p>` : null}
+      ${cls === 'program' && asStr(draft.alias) ? html`<p className="small muted">The story mentions ${draft.alias}. As an event story it isn’t tied to a participant record.</p>` : null}
       ${person === 'staff' ? html`<${MetricsCardEdit} metrics=${draft.staffCard} fields=${STAFF_FIELDS} only=${STAFF_FIELDS.filter(f => (draft.staffCard || {})[f.id] && asStr(draft.staffCard[f.id].value)).map(f => f.id)} onChange=${m => upd(n => { n.staffCard = m; })} />` : null}
     `, blocking.length ? html`<span className="rv-badge bad">${blocking.length} to settle</span>` : null)}
 
@@ -5540,7 +5568,7 @@ function StoryView({id, tab: tab0}){
       () => setEntries([]));
     return () => unsub();
   }, [id]);
-  useEffect(() => { if (!more) return; const h = e => { if (moreRef.current && !moreRef.current.contains(e.target)) setMore(false); }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h); }, [more]);
+  useDismiss(moreRef, more, () => setMore(false));
   const names = useNames((entries || []).map(e => e.createdBy));
   const setTab = t => { setTabRaw(t); const el = document.getElementById('st-tabs'); if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({block: 'start'}); };
   if (!story) return html`<div className="view">${storiesLoaded ? html`<div className="empty"><h3>This story isn't in the journal</h3><p className="muted">It may have been deleted.</p><button className="btn btn-primary" onClick=${() => nav('library')}>Go to Story Library</button></div>` : html`<div className="skeleton"></div><div className="skeleton"></div>`}</div>`;
@@ -5574,7 +5602,7 @@ function StoryView({id, tab: tab0}){
   const samePerson = linked.filter(l => l.type === 'same_person');
   const ext = externalState(story);
   const role0 = (staffVal(story, 'role') || {}).value || si.role;
-  const name = story.alias || 'Unnamed';
+  const name = story.alias || (isEventStory(story) ? eventNameOf(story) || 'Event' : 'Unnamed');
   const firstYear = staff ? (si.firstParticipatedYear || si.startYear || '') : ((ov.involvementDate || '').match(/\b(19|20)\d{2}\b/) || [(story.eventDate && story.eventDate.iso || '').slice(0, 4)])[0];
   const profileRows = (staff ? [
     ['Role at ABG', role0], ['Current or former', si.status ? labelOf(STAFF_STATUS, si.status) : ''], ['Started with ABG', si.startYear || (staffVal(story, 'startYear') || {}).value], ['Employment type', si.employmentType ? labelOf(EMPLOYMENT_TYPES, si.employmentType) : ''],
@@ -5739,15 +5767,15 @@ function StoryView({id, tab: tab0}){
     <header className="st-head">
       <p className="st-kicker"><span className=${'st-type ' + (staff ? 'is-staff' : '')}>${staff ? (isFormerStudent(story) ? 'Staff Impact · former student' : 'Staff Impact') : storyTypeOf(story) === 'student' ? 'Student Impact' : 'Story'}</span>
         <span className=${'st-status tone-' + ext.tone} id="st-ext-pill" title=${ext.reasons.join(' ')}>${ext.label}</span>
-        ${story.demo ? html`<${DemoPill} />` : null}${isCommunity(story) ? html`<span className="st-flag">Community · ${sourceLabel(story)}</span>` : null}${story.period === 'past' ? html`<span className="st-flag">Historical</span>` : null}${yearSpan(story) >= 1 ? html`<span className="st-flag">${yearRange(story)}</span>` : null}</p>
+        ${story.demo ? html`<${DemoPill} />` : null}${story.period === 'past' ? html`<span className="st-flag">Historical</span>` : null}${yearSpan(story) >= 1 ? html`<span className="st-flag">${yearRange(story)}</span>` : null}</p>
       <h1>${story.title || 'Untitled story'}</h1>
-      <div className="st-person"><${Avatar} name=${name} photo=${storyPhoto(story)} /><div><strong>${name}${student && student.note ? html` <small className="muted">(${student.note})</small>` : null}</strong><span>${[staff ? role0 : story.community, story.program].filter(Boolean).join(' · ') || (staff ? 'ABG staff' : 'ABG participant')}</span><small>${[firstYear ? 'First connected in ' + firstYear : '', 'Updated ' + fmtDate(story.updatedAt || story.createdAt)].filter(Boolean).join(' · ')}</small></div></div>
+      <div className="st-person"><${Avatar} name=${name} photo=${storyPhoto(story)} /><div><strong>${name}${student && student.note ? html` <small className="muted">(${student.note})</small>` : null}</strong><span>${[staff ? role0 : story.community, story.program, isEventStory(story) && eventAttendance(story) ? eventAttendance(story).toLocaleString() + ' recorded attendance' : ''].filter(Boolean).join(' · ') || (staff ? 'ABG staff' : isEventStory(story) ? 'ABG event' : 'ABG participant')}</span><small>${[firstYear ? 'First connected in ' + firstYear : '', 'Updated ' + fmtDate(story.updatedAt || story.createdAt)].filter(Boolean).join(' · ')}</small></div></div>
       ${!readOnly ? html`<div className="st-actions">
         <button className="btn btn-primary" id="st-add-update" onClick=${() => nav(updateTarget, {storyId: id})}><${Icon} name="plus" size=${18} /> Add Story Update</button>
         <button className="btn btn-ghost" id="st-edit" onClick=${editStory}><${Icon} name="edit" size=${17} /> Edit</button>
         ${!isTest(story) ? html`<button className="btn btn-ghost" id="st-create-material" onClick=${() => openSheet(close => html`<${CreateMaterialSheet} story=${story} close=${close} onPrivacy=${() => setTab('privacy')} />`)}><${Icon} name="palette" size=${17} /> Create material</button>` : null}
         <div className="cr-menu" ref=${moreRef}><button className="btn btn-ghost" id="st-more" aria-expanded=${more} onClick=${() => setMore(m => !m)}><${Icon} name="dots" size=${18} /> More</button>
-          ${more ? html`<div className="cr-menu-pop st-menu" role="menu">
+          ${more ? html`<div className="cr-menu-pop st-menu" role="menu" onKeyDown=${menuKeys}>
             <button role="menuitem" onClick=${() => { setMore(false); adapt(); }}><${Icon} name="spark" size=${16} /> Adapt for audience</button>
             ${caps.downloads ? html`<button role="menuitem" onClick=${() => { setMore(false); exportStory(); }}><${Icon} name="download" size=${16} /> Export</button>` : null}
             ${caps.sample && entries && entries.length ? html`<button role="menuitem" onClick=${() => { setMore(false); startAnalysis(); }}><${Icon} name="refresh" size=${16} /> ${never ? 'Analyze' : 'Analyze new entries'}</button>` : null}
@@ -5809,196 +5837,6 @@ function MetricsCardView({story, readOnly, onEdit, embedded}){
    approves them; approval turns the submission into an ordinary journal story (source "community") built with
    the same draft, review and evidence model as Kyle's interviews. The database only lets administrators change
    a submission, and every status change is recorded in its history. */
-function SubStatusPill({status}){ const s = byId(SUB_STATUS, status) || {label: status, tone: 'neutral'}; return html`<${Pill} tone=${s.tone} dot=${true}>${s.label}<//>`; }
-function SubmissionsView({tab: initialTab}){
-  const {subs, subsState, reloadSubs, nav, isAdmin} = useApp();
-  const [tab, setTab] = useState(initialTab || 'pending_review');
-  useEffect(() => { reloadSubs(); }, []);
-  const real = subs.filter(x => !x.is_test), tests = subs.filter(x => x.is_test);
-  const count = id => real.filter(x => x.status === id).length;
-  const list = (tab === 'test' ? tests : real.filter(x => x.status === tab)).sort((a, b) => (b.submitted_at || '').localeCompare(a.submitted_at || ''));
-  const tabs = SUB_STATUS.map(x => ({id: x.id, label: x.label, badge: count(x.id) || null})).concat(tests.length || tab === 'test' ? [{id: 'test', label: 'Test submissions', badge: tests.length || null}] : []);
-  return html`<div className="view subs">
-    <header className="page-head row-between"><div><h1>Community Submissions</h1><p className="muted">Stories shared through the Share Your Story page. They count in Impact Insights only after an administrator approves them.</p></div>
-      <button className="btn btn-ghost btn-sm" onClick=${() => nav('invite')}><${Icon} name="share" size=${16} /> Invite contributors</button></header>
-    ${!isAdmin ? html`<p className="notice small">You can read submissions. Only administrators can approve, reject or ask contributors questions.</p>` : null}
-    ${subsState === 'missing' ? html`<p className="notice">Community submissions aren't set up on the server yet. An administrator needs to run <code>supabase/community.sql</code> in Supabase (see the README).</p>` : null}
-    ${subsState === 'error' ? html`<p className="error">Couldn't load submissions. Check your connection. <button className="btn btn-quiet btn-sm" onClick=${reloadSubs}>Try again</button></p>` : null}
-    <${PageTabs} label="Submission status" value=${tab} onChange=${setTab} tabs=${tabs} />
-    ${tab === 'test' ? html`<p className="notice small test-note"><${TestPill} /> <span>Stories sent from Preview Mode while testing the Share Your Story page. They're kept out of every count, chart, comparison and export, even if approved, and are deleted automatically after 30 days.</span></p>` : null}
-    ${subsState === 'loading' ? html`<div className="skeleton"></div>`
-      : list.length === 0 ? html`<div className="empty"><h3>Nothing here</h3><p className="muted">${tab === 'pending_review' ? 'New community stories will appear here for review.' : tab === 'test' ? 'No test submissions.' : 'No submissions with this status.'}</p></div>`
-      : html`<div className="sub-list">${list.map(x => { const i = x.intake || {}; const nm = subName(x); return html`<button className="card sub-row" key=${x.id} onClick=${() => nav('submission', {id: x.id})}>
-        <span className="sub-main">
-          <span className="chips">${x.is_test ? html`<${TestPill} />` : null}<${Pill} tone=${x.story_type === 'staff' ? 'purple' : x.story_type === 'student' ? 'teal' : 'neutral'}>${x.story_type === 'staff' ? 'Staff Impact' : x.story_type === 'student' ? 'Student Impact' : 'General'}<//>${x.is_minor ? html`<${Pill} tone="warn">Involves a minor<//>` : null}${i.formerStudent === 'yes' && x.story_type === 'staff' ? html`<span className="pill tone-path">Student → Staff</span>` : null}</span>
-          <strong>${subTitle(x)}</strong>
-          <small className="muted">${labelOf(RELATIONSHIPS, x.relationship)}${i.firstName ? ' ' + i.firstName : ''} · ${x.perspective === 'self' ? 'own experience' : 'witnessed' + (nm ? ': about ' + nm : '')} · ${i.method === 'voice' ? 'voice' : 'written'} · submitted ${fmtDate(x.submitted_at)}</small>
-        </span>
-        <span className="sub-side"><${SubStatusPill} status=${x.status} /><${Icon} name="chev" size=${18} /></span>
-      </button>`; })}</div>`}
-  </div>`;
-}
-const REJECT_REASONS = [{id: 'duplicate', label: 'Duplicate of a story already in the journal'}, {id: 'not_abg', label: "Not about ABG's programs"}, {id: 'unsupported', label: "Can't be used as evidence"}, {id: 'inappropriate', label: 'Inappropriate or unsafe content'}, {id: 'other', label: 'Other'}];
-function SubmissionView({id}){
-  const {caps, stories, subs, reloadSubs, nav, isAdmin, safeWrite, showToast, openSheet, storyById} = useApp();
-  const [sub, setSub] = useState(() => subs.find(x => x.id === id) || null);
-  const [events, setEvents] = useState([]);
-  const [type, setType] = useState('');
-  const [draft, setDraft] = useState(null);
-  const [mode, setMode] = useState('');
-  const [text, setText] = useState('');
-  const [reason, setReason] = useState('');
-  const [pubOk, setPubOk] = useState(false);
-  const [busy, setBusy] = useState('');
-  const [err, setErr] = useState('');
-  const me = caps.me || {};
-  const email = (window.__platform && window.__platform.email) || me.email || '';
-  const api = window.__platform && window.__platform.community;
-  const load = async () => { if (!api) return; try { const x = await api.get(id); setSub(x); try { setEvents(await api.events(id)); } catch (e) {} } catch (e) { setErr(e.message); } };
-  useEffect(() => { load(); }, [id]);
-  useEffect(() => { if (sub && isAdmin && !draft && sub.analysis) { const t = type || sub.story_type; setType(t); setDraft(draftFromSubmission(sub, me, t)); } }, [sub && sub.id, sub && !!sub.analysis]);
-  if (!sub) return html`<div className="view"><div className="crumbs"><button className="btn btn-quiet btn-sm" onClick=${() => nav('submissions')}><${Icon} name="back" size=${16} /> Community Submissions</button></div>${err ? html`<p className="error">${err}</p>` : html`<div className="skeleton"></div>`}</div>`;
-  const i = sub.intake || {};
-  const nm = subName(sub);
-  const open = ['pending_review', 'needs_clarification'].includes(sub.status);
-  const story = sub.story_id ? storyById(sub.story_id) : null;
-  const matches = nm && !sub.is_test ? stories.filter(s => norm(s.alias) === norm(nm) && s.id !== sub.story_id && !s.demo).slice(0, 6) : [];
-  const ed = sub.contributor_edits || {};
-  const update = async (patch, msg) => { setBusy('save'); setErr(''); try { await api.update(sub.id, patch); showToast(msg || 'Saved'); await load(); reloadSubs(); setMode(''); setText(''); } catch (e) { setErr(e.message); } setBusy(''); };
-  const changeType = t => { setType(t); setDraft(draftFromSubmission(sub, me, t)); };
-  async function analyze(){
-    if (!caps.sample) return;
-    setBusy('analyze'); setErr('');
-    try {
-      const raw = await caps.sample.json(communityAnalysisPrompt({intake: i, transcript: subTranscript(sub), type: type || sub.story_type, today: todayLocal()}), {modelTier: 'default'});
-      await api.update(sub.id, {analysis: raw, data: Object.assign({}, sub.data || {}, {analysisFailed: false})});
-      const fresh = Object.assign({}, sub, {analysis: raw}); setSub(fresh); setDraft(draftFromSubmission(fresh, me, type || sub.story_type));
-    } catch (e) { setErr(e && e.message ? e.message : aiErrorMessage(e)); }
-    setBusy('');
-  }
-  async function approve(){
-    if (!draft) return;
-    setBusy('approve'); setErr('');
-    const fin = finalizeStory(draft, me);
-    const s = fin.story;
-    const now = nowISO();
-    const pub = sub.publication_consent;
-    const privacy = Object.assign({}, s.privacy, {minor: sub.is_minor ? 'yes' : (s.privacy || {}).minor || 'unknown'});
-    if (pub === 'internal') Object.assign(privacy, {external: 'no', permission: 'no'});
-    else if (pubOk && pub === 'anonymous') Object.assign(privacy, {external: 'yes', permission: 'no', redact: 'yes'});
-    else if (pubOk && pub === 'public_name') Object.assign(privacy, {external: 'yes', permission: 'yes', redact: 'no'});
-    /* a Preview Mode test becomes a test story: labeled Test, never counted, never shared */
-    if (sub.is_test) Object.assign(privacy, {external: 'no', permission: 'no'});
-    Object.assign(s, {source: 'community', submissionId: sub.id, status: 'internal', privacy, createdAt: sub.submitted_at || now, entryCount: 1, test: !!sub.is_test,
-      contributor: {relationship: sub.relationship, perspective: sub.perspective, firstName: i.firstName || '', subject: i.subject || '', isMinor: !!sub.is_minor, method: i.method || 'written', guardianConsent: i.adult === false},
-      publication: {choice: sub.is_test ? 'internal' : pub, confirmed: !sub.is_test && pub !== 'internal' && pubOk},
-      review: Object.assign({status: 'approved', by: email, at: now, note: asStr(text)}, sub.is_test ? {test: true, testBy: sub.test_by || ''} : {})});
-    const entry = {storyId: s.id, recordedAt: sub.submitted_at || now, eventDateText: i.yearsInvolved || '', eventApprox: true, prompt: (sub.turns[0] || {}).q || '',
-      transcript: subTranscript(sub), turns: (sub.turns || []).map(t => ({q: t.q, kind: t.kind || 'followup', a: t.a || '', status: t.status || 'answered', at: t.at || now, audio: []})), audio: [],
-      transcriptEdited: null, summary: 'Community submission from a ' + (labelOf(RELATIONSHIPS, sub.relationship) || 'community member').toLowerCase(), takeaways: [], source: 'community', analyzed: true, createdBy: null};
-    const ok = await safeWrite(async () => {
-      await caps.db.collection('entries').doc(uid('e')).set(entry);
-      const d = Object.assign({}, s); delete d.id;
-      await caps.db.collection('stories').doc(s.id).set(d);
-    });
-    if (!ok) { setBusy(''); return; }
-    try { await api.update(sub.id, {status: 'approved', story_id: s.id, review: Object.assign({}, sub.review || {}, {note: asStr(text), by: email, at: now, publicationConfirmed: pubOk, type: type || sub.story_type})}); }
-    catch (e) { setErr('The story was saved, but the submission status could not be updated: ' + e.message); setBusy(''); return; }
-    setBusy(''); reloadSubs(); showToast(sub.is_test ? 'Test approved. The test story is never counted.' : 'Approved for internal reporting'); nav('story', {id: s.id});
-  }
-  const askQuestion = () => update({status: 'needs_clarification', clarifications: (sub.clarifications || []).concat([{from: 'abg', text: asStr(text), at: nowISO(), by: email}]), review: Object.assign({}, sub.review || {}, {note: 'Asked: ' + asStr(text)})}, 'Question sent to the contributor');
-  const reject = () => update({status: 'rejected', review: Object.assign({}, sub.review || {}, {note: asStr(text), reason, by: email, at: nowISO()})}, 'Excluded from reporting');
-  const removeAll = () => openSheet(close => html`<${ConfirmSheet} close=${close} title="Delete this submission?" body=${'This permanently deletes the submission' + (story ? ' and the journal story made from it, with its transcript' : '') + '. Its review history stays. This can\'t be undone.'} confirmLabel="Delete" onConfirm=${async () => {
-    setErr('');
-    if (story) { const ok = await safeWrite(async () => { const snap = await caps.db.collection('entries').where('storyId', '==', story.id).get(); for (const d of snap.docs) await caps.db.collection('entries').doc(d.id).delete(); for (const o of stories.filter(x => x.id !== story.id && (x.links || []).some(l => l.storyId === story.id))) await caps.db.collection('stories').doc(o.id).update({links: (o.links || []).filter(l => l.storyId !== story.id)}); await caps.db.collection('stories').doc(story.id).delete(); }); if (!ok) return; }
-    try { await api.remove(sub.id); showToast('Submission deleted'); reloadSubs(); nav('submissions'); } catch (e) { setErr(e.message); }
-  }} />`);
-  const rows = [
-    ['Connection to ABG', labelOf(RELATIONSHIPS, sub.relationship)], ['Perspective', sub.perspective === 'self' ? 'Their own experience (self-reported)' : 'An experience they witnessed (community-observed)'],
-    ["Contributor's first name", i.firstName], ['Age', i.adult === true ? '18 or older' : i.adult === false ? 'Under 18 (guardian consent recorded on a personal invitation)' : ''],
-    ['About', sub.perspective === 'witnessed' ? ((SUBJECTS.find(x => x.id === i.subject) || {}).label || '') + (i.subjectFirstName ? ': ' + i.subjectFirstName : '') + (i.subjectMinor === 'yes' ? ' (under 18)' : '') : ''],
-    ['Do they know it was shared?', sub.perspective === 'witnessed' && i.subject !== 'general' ? ({yes: 'Yes', no: 'No', unknown: 'Not sure'}[i.subjectAware] || '') : ''],
-    ['ABG programs', i.programs], ['Years involved', i.yearsInvolved], ['Background', i.background],
-    ['Role at ABG', i.staffRole], ['Current or former staff', i.staffStatus ? labelOf(STAFF_STATUS, i.staffStatus) : ''],
-    ['Former ABG student', sub.relationship === 'staff' && sub.perspective === 'self' ? labelOf(FORMER_STUDENT, i.formerStudent) + (i.formerStudent === 'yes' ? [i.firstParticipatedYear ? ' · first participated ' + i.firstParticipatedYear : '', i.studentPrograms ? ' · ' + i.studentPrograms : '', i.transitionYear ? ' · began working ' + i.transitionYear : ''].join('') : '') : ''],
-    ['Interview', (i.method === 'voice' ? 'Voice (recording transcribed, audio not kept)' : 'Written')], ['Public sharing choice', PUBLICATION[sub.publication_consent]],
-    ['Submitted', fmtDate(sub.submitted_at)], ['Personal invitation', sub.invite_id ? 'Yes' : 'No (public link)'],
-  ].filter(r => r[1]);
-  return html`<div className="view submission">
-    <div className="crumbs"><button className="btn btn-quiet btn-sm" onClick=${() => nav('submissions')}><${Icon} name="back" size=${16} /> Community Submissions</button></div>
-    <header className="story-head">
-      <div className="chips">${sub.is_test ? html`<${TestPill} />` : null}<${SubStatusPill} status=${sub.status} /><${Pill} tone=${sub.story_type === 'staff' ? 'purple' : sub.story_type === 'student' ? 'teal' : 'neutral'}>${sub.story_type === 'staff' ? 'Staff Impact' : sub.story_type === 'student' ? 'Student Impact' : 'General'}<//>${sub.is_minor ? html`<${Pill} tone="warn">Involves a minor<//>` : null}</div>
-      <p className="eyebrow">Community submission · ${labelOf(RELATIONSHIPS, sub.relationship)}</p>
-      <h1>${subTitle(sub)}</h1>
-    </header>
-    ${sub.is_test ? html`<div className="banner banner-test" id="sub-test-banner"><${Icon} name="eye" size=${22} /><div><strong>Test submission from Preview Mode.</strong><p className="small">${sub.test_by ? 'Sent by ' + sub.test_by + ' while testing the Share Your Story page. ' : ''}You can review it like a real one. If you approve it, the journal story is labeled Test and is never counted in Impact Insights, totals or exports. Deleted automatically after 30 days.</p></div></div>` : null}
-    ${sub.status === 'removal_requested' ? html`<div className="banner banner-bad"><${Icon} name="trash" size=${22} /><div><strong>The contributor asked ABG to remove this story.</strong><p className="small">${story ? 'Its journal story is already left out of all reporting. ' : ''}Please delete it.</p></div>${isAdmin ? html`<button className="btn btn-primary btn-sm" onClick=${removeAll}>Delete now</button>` : null}</div>` : null}
-    ${story ? html`<p className="notice small">Approved ${fmtDate((sub.review || {}).at)}${(sub.review || {}).by ? ' by ' + sub.review.by : ''}. <button className="link-btn" onClick=${() => nav('story', {id: story.id})}>Open the journal story</button></p>` : null}
-    ${err ? html`<p className="error" role="alert">${err}</p>` : null}
-    <section className="card"><h2>Contributor</h2><dl className="overview">${rows.map(r => html`<div key=${r[0]}><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`)}</dl></section>
-    ${ed.note || (sub.clarifications || []).length ? html`<section className="card"><h2>Notes and questions</h2>
-      ${ed.note ? html`<p><strong>Contributor's note:</strong> ${ed.note}</p>` : null}
-      ${(sub.clarifications || []).map((c, k) => html`<p key=${k} className=${'clar clar-' + c.from}><strong>${c.from === 'abg' ? 'ABG asked' : 'Contributor replied'}</strong> <small className="muted">${fmtDate(c.at)}</small><br />${c.text}</p>`)}
-    </section>` : null}
-    <${Sec} title="Interview transcript" count=${(sub.turns || []).filter(t => t.status === 'answered').length + ' answers'} open=${!sub.analysis}>
-      <${TurnsView} turns=${(sub.turns || []).map(t => Object.assign({}, t, {audio: []}))} />
-      <p className="small muted">The contributor's original words, kept exactly as sent. ${ed.story ? 'They edited the summary before sending it; the edited version is used below.' : ''}</p>
-    <//>
-    ${matches.length ? html`<section className="card"><h2>Stories that may be about the same person</h2>
-      <p className="small muted">Same first name only, so this is not a match by itself. ${story ? 'Compare and link confirmed matches in Impact › Evidence & Verification.' : 'After approval, compare and link confirmed matches in Impact › Evidence & Verification so one person is never counted twice. If it repeats a story already in the journal, exclude it as a duplicate.'}</p>
-      ${matches.map(m => html`<div className="linked" key=${m.id}><div style=${{minWidth: 0}}><${Pill} tone="neutral">${sourceLabel(m)}<//> <button className="btn btn-quiet btn-sm" onClick=${() => nav('story', {id: m.id})}>${m.alias ? m.alias + ': ' : ''}${m.title}</button></div>${story ? html`<button className="btn btn-ghost btn-sm" onClick=${() => nav('compare', {a: story.id, b: m.id})}><${Icon} name="scale" size=${16} /> Compare</button>` : null}</div>`)}
-    </section>` : null}
-    ${isAdmin && open ? html`<section className="card">
-      <div className="sec-head"><h2>Review the story</h2>
-        <label className="ins-filter"><span className="small muted">Story type </span><select id="sub-type" className="select select-sm" value=${type || sub.story_type} onChange=${e => changeType(e.target.value)}><option value="student">Student Impact</option><option value="staff">Staff Impact</option><option value="general">General community story</option></select></label></div>
-      ${!sub.analysis ? html`<p className="notice small">There's no summary yet${(sub.data || {}).analysisFailed ? " (writing it failed when the contributor finished)" : ''}. Claude can write one from the transcript, with the same outcome extraction as Kyle's interviews.</p>
-        <div><button className="btn btn-primary" id="sub-analyze" disabled=${!caps.sample || busy === 'analyze'} onClick=${analyze}><${Icon} name="spark" size=${18} /> ${busy === 'analyze' ? 'Writing…' : 'Write the summary'}</button></div>`
-      : draft ? html`<p className="small muted">Claude drafted this from the contributor's words. Check each outcome against the transcript, correct anything that's wrong, and remove what isn't supported. Own-experience outcomes are self-reported; witnessed ones are community-observed. Nothing is verified until someone at ABG checks a record.</p>
-        <${QuickReview} draft=${draft} setDraft=${setDraft} mode="new" />
-        <details className="sec all-details"><summary><span>All details (optional)<span className="count">metrics card, timeline, stakeholder value</span></span><${Icon} name="chev" size=${18} /></summary>
-          <div className="sec-body"><${StoryEditor} draft=${draft} setDraft=${setDraft} items=${[{id: 'sub-' + sub.id, text: subTranscript(sub), recordedAt: sub.submitted_at}]} mode="new" /></div></details>` : null}
-    </section>` : sub.analysis && !story ? html`<section className="card prose"><h2>Summary</h2><p>${ed.story || sub.analysis.story || ''}</p>
-      ${(sub.analysis.evidence || []).filter((e, k) => !(ed.removed || []).includes(k)).length ? html`<h3>Outcomes found</h3><ul>${(sub.analysis.evidence || []).filter((e, k) => !(ed.removed || []).includes(k)).map((e, k) => html`<li key=${k}>${e.statement}</li>`)}</ul>` : null}</section>` : null}
-    ${isAdmin && open ? html`<section className="card review-actions">
-      <h2>Decision</h2>
-      <div className="row-btns">
-        <button className=${'btn ' + (mode === 'approve' ? 'btn-primary' : 'btn-ghost')} id="sub-approve-open" disabled=${!draft} onClick=${() => { setMode('approve'); setText(''); }}><${Icon} name="check" size=${18} /> Approve for internal reporting</button>
-        <button className=${'btn ' + (mode === 'ask' ? 'btn-primary' : 'btn-ghost')} id="sub-ask-open" onClick=${() => { setMode('ask'); setText(''); }}>Ask the contributor a question</button>
-        <button className=${'btn ' + (mode === 'reject' ? 'btn-primary' : 'btn-ghost')} id="sub-reject-open" onClick=${() => { setMode('reject'); setText(''); setReason(''); }}>Reject / exclude</button>
-      </div>
-      ${mode === 'approve' ? html`<div className="approve-check">
-        ${sub.is_test ? html`<p className="small"><strong>This is a test.</strong> Approval creates a journal story labeled Test so you can check the result. It is never counted anywhere and can't be shared.</p>`
-          : html`<p className="small">Approval adds this story to the Impact Journal and its outcomes to Impact Insights, labeled as a community ${sub.perspective === 'self' ? 'self-report' : 'observation'}. It stays internal: public sharing is a separate decision.</p>`}
-        <p className="small"><strong>Contributor's sharing choice:</strong> ${PUBLICATION[sub.publication_consent]}${sub.is_minor ? '. Involves a minor: never share it publicly without documented parent or guardian permission.' : ''}</p>
-        ${sub.publication_consent !== 'internal' && !sub.is_test ? html`<label className="check"><input type="checkbox" id="sub-pub-ok" checked=${pubOk} onChange=${e => setPubOk(e.target.checked)} /> I've checked this sharing choice${sub.is_minor ? ' and the guardian permission' : ''}, so the story may later be approved for external use</label>` : null}
-        <${Field} label="Review note (optional, internal)"><input id="sub-note" className="input" value=${text} onChange=${e => setText(e.target.value)} /><//>
-        <div className="row-btns"><button className="btn btn-primary" id="sub-approve" disabled=${busy === 'approve'} onClick=${approve}>${busy === 'approve' ? 'Approving…' : 'Approve and add to the journal'}</button><button className="btn btn-ghost" onClick=${() => setMode('')}>Cancel</button></div>
-      </div>` : null}
-      ${mode === 'ask' ? html`<div className="approve-check">
-        <p className="small">The contributor sees this question when they open their private link. Keep it short and friendly. It doesn't email them.</p>
-        <${Field} label="Your question"><textarea id="sub-question" className="textarea" rows="3" value=${text} onChange=${e => setText(e.target.value)}></textarea><//>
-        <div className="row-btns"><button className="btn btn-primary" id="sub-ask" disabled=${!asStr(text) || busy === 'save'} onClick=${askQuestion}>Send question</button><button className="btn btn-ghost" onClick=${() => setMode('')}>Cancel</button></div>
-      </div>` : null}
-      ${mode === 'reject' ? html`<div className="approve-check">
-        <${Field} label="Reason"><select id="sub-reason" className="select" value=${reason} onChange=${e => setReason(e.target.value)}><option value="">Choose a reason</option>${REJECT_REASONS.map(r => html`<option key=${r.id} value=${r.id}>${r.label}</option>`)}</select><//>
-        <${Field} label="Note (internal)" hint=${reason === 'duplicate' ? 'Say which story it duplicates.' : ''}><input id="sub-reject-note" className="input" value=${text} onChange=${e => setText(e.target.value)} /><//>
-        <p className="small muted">Excluded submissions never count in reporting. The contributor sees that it won't be used. They're deleted automatically after 180 days.</p>
-        <div className="row-btns"><button className="btn btn-primary" id="sub-reject" disabled=${!reason || busy === 'save'} onClick=${reject}>Exclude from reporting</button><button className="btn btn-ghost" onClick=${() => setMode('')}>Cancel</button></div>
-      </div>` : null}
-    </section>` : null}
-    <${Sec} title="Review history" count=${events.length}>
-      ${events.length === 0 ? html`<p className="empty-note small">No changes recorded yet.</p>` : html`<ul className="audit-list">${events.map((ev, k) => html`<li key=${k}><span>${ev.actor === 'contributor' ? 'The contributor' : ev.actor} · ${ev.action.replace('status:', 'status → ').replace(/_/g, ' ')}${ev.details && ev.details.note ? ': ' + ev.details.note : ''}</span><small className="muted">${fmtDate(ev.at)}</small></li>`)}</ul>`}
-    <//>
-    ${isAdmin && !['removal_requested'].includes(sub.status) ? html`<div><button className="btn btn-ghost danger" onClick=${removeAll}><${Icon} name="trash" size=${18} /> Delete submission${story ? ' and story' : ''}</button></div>` : null}
-  </div>`;
-}
-
-/* ================= Source Comparison =================
-   Connects accounts of the same person from different perspectives (Kyle's interview, the student's own story,
-   a parent's observation...). Nothing is ever merged automatically: the journal only suggests possible matches,
-   and an administrator confirms each link. A confirmed link gives the stories one participant record, so the
-   person is counted once; every original account is kept as it was. Agreement between accounts strengthens a
-   story but never makes an outcome "independently verified". */
 const COMPARISON = [
   {id: 'consistent', label: 'Consistent', tone: 'good', desc: 'The accounts describe compatible experiences or outcomes.'},
   {id: 'complementary', label: 'Complementary', tone: 'blue', desc: 'The accounts add different, relevant details.'},
@@ -6175,141 +6013,11 @@ function sourceStats(list){
     unverifiedLinked: [].concat.apply([], multi.map(g => [].concat.apply([], g.map(s => (s.evidence || []).filter(e => e.status !== 'future' && evidenceClass(e) !== 'verified').map(e => ({s, e}))))))};
 }
 
-/* ================= Invite Contributors ================= */
-const INVITE_MESSAGE = "ABG is collecting stories about how our programs have impacted students, staff, and the community. We'd love to hear about your experience! You can share your story through a short, guided interview using our Impact Journal.";
-function QrCode({text, label}){
-  const svg = useMemo(() => { try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({cellSize: 6, margin: 2, scalable: true, alt: label || 'QR code'}); } catch (e) { return ''; } }, [text]);
-  return svg ? html`<div className="qr" role="img" aria-label=${label || 'QR code'} dangerouslySetInnerHTML=${{__html: svg}}></div>` : null;
-}
-function qrSvg(text){ const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({cellSize: 10, margin: 4}); }
-function InviteView(){
-  const {caps, subs, subsState, reloadSubs, isAdmin, showToast, nav} = useApp();
-  const api = window.__platform && window.__platform.community;
-  const url = location.origin + '/share';
-  const [msg, setMsg] = useState(INVITE_MESSAGE + '\n\n' + url);
-  const [invites, setInvites] = useState(null);
-  const [form, setForm] = useState({label: '', relationship: '', maxUses: 1, days: 30, note: '', minorConsent: false});
-  const [made, setMade] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const loadInv = async () => { if (!api) return; try { setInvites(await api.invites()); } catch (e) { setInvites([]); setErr(e.message); } };
-  useEffect(() => { loadInv(); reloadSubs(); }, []);
-  const set = (k, v) => setForm(f => Object.assign({}, f, {[k]: v}));
-  async function create(){
-    setBusy(true); setErr('');
-    try {
-      const token = await api.createInvite({label: asStr(form.label).split(/\s+/)[0] || '', relationship: form.relationship, maxUses: +form.maxUses, days: +form.days, note: asStr(form.note), minorConsent: isAdmin && form.minorConsent, email: window.__platform.email});
-      const link = url + '#i=' + token;
-      setMade({link, label: form.label, msg: (form.label ? 'Hi ' + asStr(form.label).split(/\s+/)[0] + '! ' : '') + INVITE_MESSAGE + '\n\nYour personal link: ' + link});
-      setForm({label: '', relationship: '', maxUses: 1, days: 30, note: '', minorConsent: false});
-      loadInv();
-    } catch (e) { setErr(e.message); }
-    setBusy(false);
-  }
-  const revoke = async id => { try { await api.revokeInvite(id); showToast('Invitation link turned off'); loadInv(); } catch (e) { setErr(e.message); } };
-  const invState = v => v.revoked_at ? ['Turned off', 'neutral'] : new Date(v.expires_at) < new Date() ? ['Expired', 'neutral'] : v.uses >= v.max_uses ? ['Used', 'good'] : ['Active', 'blue'];
-  const since = Date.now() - 30 * 864e5;
-  const realSubs = subs.filter(x => !x.is_test);
-  const recent = realSubs.filter(x => Date.parse(x.submitted_at || 0) >= since);
-  const byRel = RELATIONSHIPS.map(r => [r.label, realSubs.filter(x => x.relationship === r.id).length]).filter(r => r[1]);
-  const mail = 'mailto:?subject=' + encodeURIComponent('Share your ABG story') + '&body=' + encodeURIComponent(msg);
-  const sms = 'sms:?&body=' + encodeURIComponent(msg);
-  return html`<div className="view invite">
-    <header className="page-head"><h1>Invite Contributors</h1><p className="muted">Ask students, alumni, staff, parents, volunteers and friends to share their own stories. The link opens the Share Your Story page only: it never gives access to the journal.</p></header>
-    ${err ? html`<p className="error" role="alert">${err}</p>` : null}
-    <section className="card inv-link">
-      <div><h2>Community link</h2>
-        <p className="small muted">Anyone with this link can share a story. Put it on ABG's website, in emails and texts, or print the QR code on flyers. Adults only: students under 18 need a personal invitation (below).</p>
-        <div className="linkbox"><input id="inv-url" className="input" readOnly=${true} value=${url} onFocus=${e => e.target.select()} /><${CopyButton} text=${url} label="Copy link" /></div>
-        <div className="row-btns"><a className="btn btn-ghost btn-sm" href="/share" target="_blank" rel="noopener">Open the page</a>${caps.downloads ? html`<button className="btn btn-ghost btn-sm" onClick=${() => saveFile(caps, showToast, 'abg-share-your-story-qr.svg', qrSvg(url))}><${Icon} name="download" size=${16} /> Download QR code</button>` : null}</div>
-      </div>
-      <${QrCode} text=${url} label="QR code for the Share Your Story page" />
-    </section>
-    <section className="card">
-      <h2>Invitation message</h2>
-      <p className="small muted">Edit it if you like, then copy it into an email, text or post.</p>
-      <textarea id="inv-msg" className="textarea" rows="5" value=${msg} onChange=${e => setMsg(e.target.value)}></textarea>
-      <div className="row-btns"><${CopyButton} text=${msg} label="Copy message" /><a className="btn btn-ghost btn-sm" href=${mail}>Email it</a><a className="btn btn-ghost btn-sm" href=${sms}>Text it</a></div>
-    </section>
-    <section className="card">
-      <h2>Personal invitation links</h2>
-      <p className="small muted">A private link for one person (or a small group), shown once. It greets them by first name, can preset how they know ABG, and stops working after its uses or expiry date.</p>
-      <div className="row">
-        <${Field} label="Their first name (optional)"><input id="inv-label" className="input" maxLength="40" value=${form.label} onChange=${e => set('label', e.target.value)} /><//>
-        <${Field} label="How they know ABG (optional)"><select id="inv-rel" className="select" value=${form.relationship} onChange=${e => set('relationship', e.target.value)}><option value="">Let them choose</option>${RELATIONSHIPS.map(r => html`<option key=${r.id} value=${r.id}>${r.label}</option>`)}</select><//>
-      </div>
-      <div className="row">
-        <${Field} label="Can be used"><select id="inv-uses" className="select" value=${form.maxUses} onChange=${e => set('maxUses', e.target.value)}><option value="1">Once</option><option value="5">Up to 5 times</option><option value="25">Up to 25 times</option></select><//>
-        <${Field} label="Expires after"><select id="inv-days" className="select" value=${form.days} onChange=${e => set('days', e.target.value)}><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select><//>
-      </div>
-      <${Field} label="Internal note (optional)" hint="Only ABG staff see this."><input id="inv-note" className="input" value=${form.note} onChange=${e => set('note', e.target.value)} /><//>
-      ${isAdmin ? html`<label className="check inv-minor"><input type="checkbox" id="inv-minor" checked=${form.minorConsent} onChange=${e => set('minorConsent', e.target.checked)} /> <span><strong>For a student under 18:</strong> I have documented permission from their parent or guardian for them to share their story with ABG. <span className="muted">Students under 18 can only take part through a link like this.</span></span></label>` : html`<p className="small muted">Inviting a student under 18? Ask an administrator: they record the parent or guardian's permission on the invitation.</p>`}
-      ${form.minorConsent ? html`<p className="notice small">Use "Once" and send the link to the parent or guardian. Stories by students under 18 are never shared publicly with names.</p>` : null}
-      <div><button className="btn btn-primary" id="inv-create" disabled=${busy || !api} onClick=${create}><${Icon} name="plus" size=${18} /> ${busy ? 'Creating…' : 'Create personal link'}</button></div>
-      ${made ? html`<div className="inv-made" id="inv-made">
-        <p className="small"><strong>Here's the link${made.label ? ' for ' + made.label : ''}.</strong> Copy it now: for privacy it isn't stored and can't be shown again.</p>
-        <div className="linkbox"><input id="inv-made-link" className="input" readOnly=${true} value=${made.link} onFocus=${e => e.target.select()} /><${CopyButton} text=${made.link} label="Copy link" /></div>
-        <div className="row-btns"><${CopyButton} text=${made.msg} label="Copy invitation message" /><a className="btn btn-ghost btn-sm" href=${'mailto:?subject=' + encodeURIComponent('Share your ABG story') + '&body=' + encodeURIComponent(made.msg)}>Email it</a><a className="btn btn-ghost btn-sm" href=${'sms:?&body=' + encodeURIComponent(made.msg)}>Text it</a></div>
-        <${QrCode} text=${made.link} label="QR code for this personal link" />
-      </div>` : null}
-      ${invites && invites.length ? html`<div className="inv-list">${invites.map(v => { const [label, tone] = invState(v); return html`<div className="linked" key=${v.id}>
-        <div style=${{minWidth: 0}}><${Pill} tone=${tone}>${label}<//> <strong>${v.label || 'No name'}</strong>${v.relationship ? ' · ' + labelOf(RELATIONSHIPS, v.relationship) : ''}${v.minor_consent ? html` <${Pill} tone="warn">Guardian permission on file<//>` : null}<br />
-          <span className="small muted">Used ${v.uses} of ${v.max_uses} · expires ${fmtDate(v.expires_at)} · by ${v.created_by}${v.note ? ' · ' + v.note : ''}</span></div>
-        ${label === 'Active' ? html`<button className="btn btn-quiet btn-sm" onClick=${() => revoke(v.id)}>Turn off</button>` : null}
-      </div>`; })}</div>` : invites ? html`<p className="empty-note small">No personal links yet.</p>` : null}
-    </section>
-    <section className="card">
-      <h2>Submission activity</h2>
-      ${subsState === 'missing' ? html`<p className="notice small">Community submissions aren't set up on the server yet.</p>` : html`
-      <div className="stats stats-3">
-        <div className="stat"><b>${realSubs.length}</b><span>Stories submitted</span></div>
-        <div className="stat"><b>${recent.length}</b><span>In the last 30 days</span></div>
-        <div className="stat"><b>${realSubs.filter(x => x.status === 'pending_review').length}</b><span>Waiting for review</span></div>
-      </div>
-      ${byRel.length ? html`<p className="small muted">By connection: ${byRel.map(r => r[0] + ' ' + r[1]).join(' · ')}</p>` : null}
-      <div><button className="btn btn-ghost btn-sm" onClick=${() => nav('submissions')}><${Icon} name="inbox" size=${16} /> Open Community Submissions</button></div>`}
-    </section>
-  </div>`;
-}
-
-/* ---------- Impact Insights: Community Perspectives and Source Comparison ---------- */
-const LONG_TERM_DOMAINS = ['graduation', 'higher_ed', 'career', 'returned', 'arts_continued', 'pathways', 'next_employment', 'further_ed', 'role_growth', 'mentoring_students'];
-function CommunityPerspectivesSection({list, period}){
-  const {nav, openSheet} = useApp();
-  const show = (title, rule, rows) => openSheet(close => html`<${BehindSheet} title=${title} rule=${rule} rows=${rows} close=${close} />`);
-  const com = list.filter(isCommunity);
-  const kinds = [['alumni_self', 'Alumni experiences'], ['parent_obs', 'Parent observations'], ['volunteer_obs', 'Volunteer observations'], ['community', 'Community testimonials'], ['student_self', 'Student self-reports'], ['staff_self', 'Staff self-reports']];
-  const ofKind = k => com.filter(s => k === 'community' ? ['community_obs', 'community_self'].includes(sourceKind(s)) : sourceKind(s) === k);
-  const themes = THEMES.map(t => ({t, n: com.filter(s => (s.themes || []).includes(t.id))})).filter(x => x.n.length).sort((a, b) => b.n.length - a.n.length).slice(0, 6);
-  const areas = ACTIVE_OUTCOMES.map(o => ({o, n: com.filter(s => storyOutcomes(s).has(o.id))})).filter(x => x.n.length).sort((a, b) => b.n.length - a.n.length);
-  const longTerm = com.filter(s => (s.evidence || []).some(e => e.status !== 'future' && LONG_TERM_DOMAINS.includes(domainOf(e)) && POSITIVE(e.direction)));
-  const voices = com.slice().sort((a, b) => ((b.status === 'approved') - (a.status === 'approved')) || (outcomeCount(b) - outcomeCount(a))).slice(0, 3);
-  if (com.length === 0) return html`<${IxCard} id="ev-community" title="Community perspectives" className="ix-card-compact"><${IxEmpty} icon="users" title="No community perspectives in this view" text="Stories from parents, alumni, teachers and volunteers appear here after an administrator approves them." action=${html`<button className="btn btn-ghost btn-sm" onClick=${() => nav('invite')}><${Icon} name="share" size=${16} /> Invite contributors</button>`} /><//>`;
-  return html`<section className="ins-section" aria-labelledby="h-community">
-    <h2 id="h-community" className="ins-h">Community Perspectives</h2>
-    <p className="tiny muted ins-hint">Stories shared through the Share Your Story page and approved by an administrator (${com.length} in this view, ${period}). Self-reports and observations, not verified records.</p>
-    ${html`
-    <div className="ins-charts">
-      <section className="card ins-card"><div><h3>Who shared</h3><p className="small muted">Approved community stories by perspective</p></div>
-        <ul className="ms-list">${kinds.filter(([k]) => ofKind(k).length).map(([k, label]) => { const rows = ofKind(k); return html`<li key=${k}><button className="ms-btn" onClick=${() => show(label, rows.length + ' approved community stories.', rows.map(s => ({story: s, lines: [{text: contributorText(s)}]})))}><span>${label}</span><b className="tnum">${rows.length}</b></button></li>`; })}</ul>
-      </section>
-      <section className="card ins-card"><div><h3>Recurring themes and outcomes</h3><p className="small muted">Number of community stories mentioning each</p></div>
-        <ul className="ms-list">${areas.slice(0, 5).map(x => html`<li key=${x.o.id}><button className="ms-btn" onClick=${() => show(x.o.label, x.n.length + ' of ' + com.length + ' community stories.', x.n.map(s => ({story: s, lines: (s.evidence || []).filter(e => evidenceCategories(e).includes(x.o.id)).map(insLine)})))}><span>${x.o.label}</span><b className="tnum">${x.n.length}<small className="muted"> of ${com.length}</small></b></button></li>`)}
-          ${themes.slice(0, 3).map(x => html`<li key=${x.t.id}><button className="ms-btn" onClick=${() => show('Theme: ' + x.t.label, x.n.length + ' community stories.', x.n.map(s => ({story: s, lines: []})))}><span>Theme: ${x.t.label}</span><b className="tnum">${x.n.length}</b></button></li>`)}
-          <li><button className="ms-btn" onClick=${() => show('Long-term outcomes', 'Community stories describing graduation, college, careers, returning to ABG, continued art or professional growth.', longTerm.map(s => ({story: s, lines: (s.evidence || []).filter(e => e.status !== 'future' && LONG_TERM_DOMAINS.includes(domainOf(e))).map(insLine)})))}><span>Long-term outcomes described</span><b className="tnum">${longTerm.length}</b></button></li>
-        </ul>
-      </section>
-    </div>
-    <section className="card ins-card"><div><h3>Community voices</h3><p className="small muted">In contributors' own experience. Public use only where the story is approved for external use.</p></div>
-      <div className="ix-stories">${voices.map(s => html`<${IxStory} key=${s.id} story=${s} />`)}</div>
-    </section>`}
-  </section>`;
-}
 /* ================= staff story pieces ================= */
 function TypePill({story}){
   const t = storyTypeOf(story);
   if (t === 'general') return null;
-  return html`${t === 'staff' ? html`<${Pill} tone="purple">Staff Impact<//>` : html`<${Pill} tone="teal">Student Impact<//>`}${isFormerStudent(story) ? html`<span className="pill tone-path" title="This staff member was an ABG student first">Student → Staff</span>` : null}`;
+  return html`${t === 'staff' ? html`<${Pill} tone="purple">Staff Impact<//>` : t === 'event' ? html`<${Pill} tone="orange">Event<//>` : html`<${Pill} tone="teal">Student Impact<//>`}${isFormerStudent(story) ? html`<span className="pill tone-path" title="This staff member was an ABG student first">Student → Staff</span>` : null}`;
 }
 const STAFF_CARD_GROUPS = [{id: 'employment', label: 'Employment'}, {id: 'development', label: 'Professional development'}, {id: 'community', label: 'Community contribution'}, {id: 'career', label: 'Career'}];
 function StaffCardView({story, readOnly, onEdit}){
@@ -6556,10 +6264,7 @@ function applyFilters(stories, f, q){
   const toks = norm(q).split(' ').filter(Boolean);
   return stories.filter(s => {
     if (f.type && storyTypeOf(s) !== f.type) return false;
-    if (f.source && f.source !== 'test' && (f.source === 'community') !== isCommunity(s)) return false;
-    if (f.contributor && relationshipOf(s) !== f.contributor) return false;
     if (f.evclass && !(s.evidence || []).some(e => e.status !== 'future' && evidenceClass(e) === f.evclass)) return false;
-    if (f.review === 'withdrawn' && !isWithdrawn(s)) return false;
     if (f.former === 'yes' && !isFormerStudent(s)) return false;
     if (f.status && s.status !== f.status) return false;
     if (f.category && !(s.categories || []).includes(f.category)) return false;
@@ -6581,7 +6286,7 @@ function applyFilters(stories, f, q){
     if (f.from && (!y || y < +f.from)) return false;
     if (f.to && (!y || y > +f.to)) return false;
     if (toks.length) {
-      const hay = norm([s.title, s.summary, s.story, s.alias, s.program, s.community, fmtEventDate(s.eventDate), storyTypeLabel(s), isStaffStory(s) ? (s.staffInfo || {}).role : '', isFormerStudent(s) ? 'former student student to staff' : ''].concat(s.takeaways || [], (s.themes || []).map(t => labelOf(THEMES, t)), (s.categories || []).map(c => labelOf(CATEGORIES, c)), (s.evidence || []).map(e => e.statement)).join(' '));
+      const hay = norm([s.title, s.summary, s.story, s.alias, eventNameOf(s), s.program, s.community, fmtEventDate(s.eventDate), storyTypeLabel(s), isStaffStory(s) ? (s.staffInfo || {}).role : '', isFormerStudent(s) ? 'former student student to staff' : ''].concat(s.takeaways || [], (s.themes || []).map(t => labelOf(THEMES, t)), (s.categories || []).map(c => labelOf(CATEGORIES, c)), (s.evidence || []).map(e => e.statement)).join(' '));
       if (!toks.every(t => hay.includes(t))) return false;
     }
     return true;
@@ -6597,24 +6302,22 @@ function sortStories(list, sort){
   return a;
 }
 /* ---------- Story Library: one toolbar (search + Ask AI, type, status, More filters, view), curated cards ---------- */
-const LIB_TYPE_OPTS = [['', 'All story types'], ['student', 'Student impact'], ['staff', 'Staff impact'], ['former', 'Former students, now staff']];
+const LIB_TYPE_OPTS = [['', 'All story types'], ['student', 'Student'], ['staff', 'Staff'], ['event', 'Event'], ['former', 'Former students, now staff'], ['general', 'Other (older stories)']];
 const LIB_STATUS_OPTS = [['', 'Any status'], ['draft', 'Draft'], ['internal', 'Internal use only'], ['needs_verification', 'Needs verification'], ['approved', 'Approved']];
 const LIB_SORTS = [['updated', 'Recently updated'], ['recorded', 'Newest recorded'], ['event_new', 'Event date, newest'], ['event_old', 'Event date, oldest']];
 const LIB_PAGE = 48;
 /* the secondary filters, shown in the More filters panel; each [key, label, options] */
 function libMoreFields({programs, communities, students, hasTest}){
   return [
-    ['source', 'Source', [['internal', 'Internal interviews'], ['community', 'Community submissions']].concat(hasTest ? [['test', 'Test (Preview Mode)']] : [])],
+    ...(hasTest ? [['source', 'Source', [['test', 'Test (Preview Mode)']]]] : []),
     ['evidence', 'Measurable evidence', [['measurable', 'Has measurable evidence'], ['verified', 'Has verified numbers']]],
     ['period', 'Historical or recent', [['past', 'Historical'], ['recent', 'Recent'], ['ongoing', 'Ongoing (has updates)'], ['longterm', 'Long-term (followed over time)']]],
     ['horizon', 'Impact', [['short', 'Short-term impact'], ['long', 'Long-term impact']]],
     ['need', 'Follow-up', [['yes', 'Needs follow-up or information']]],
-    ['review', 'Contributor consent', [['withdrawn', 'Withdrawn by contributor']]],
     ['category', 'Impact category', CATEGORIES.map(c => [c.id, c.label])],
     ['theme', 'Theme', THEMES.map(c => [c.id, c.label])],
     ['audience', 'Useful for', AUDIENCES.map(c => [c.id, c.label])],
     ['evclass', 'Evidence classification', EVIDENCE_CLASSES.map(c => [c.id, c.label])],
-    ['contributor', 'Contributor relationship', CONTRIBUTOR_TYPES.map(c => [c.id, c.label])],
     ['program', 'Program', programs.map(p => [p, p])],
     ['community', 'School or community', communities.map(p => [p, p])],
     ['student', 'Student', students.slice().sort((a, b) => a.firstName.localeCompare(b.firstName)).map(x => [x.id, x.firstName + (x.note ? ' (' + x.note + ')' : '')])],
@@ -6634,7 +6337,7 @@ function MoreFilters({f, setF, fields, close}){
 function LibraryView({embedded}){
   const {caps, stories: realStories, testStories, students, storiesLoaded, settings, nav, readOnly} = useApp();
   const [q, setQ] = useState('');
-  const [f, setF] = useState(() => { try { return JSON.parse(lsGet('abg-lib-f') || '{}') || {}; } catch (e) { return {}; } });
+  const [f, setF] = useState(() => { try { const o = JSON.parse(lsGet('abg-lib-f') || '{}') || {}; if (o.source && o.source !== 'test') delete o.source; delete o.contributor; delete o.review; return o; } catch (e) { return {}; } });
   const [sort, setSort] = useState(() => lsGet('abg-lib-sort') || 'updated');
   const [view, setView] = useState(() => lsGet('abg-lib-view') === 'list' ? 'list' : 'grid');
   const [more, setMore] = useState(false);
@@ -7197,12 +6900,28 @@ function RecentlyDeleted(){
   const restore = async x => { const ok = await safeWrite(() => restoreTrash(caps, x)); if (ok) { showToast('"' + x.title + '" is back in the journal.'); load(); } };
   const purge = x => openSheet(close => html`<${ConfirmSheet} close=${close} title="Delete permanently?" body=${'"' + x.title + '" and its recordings will be removed for good. This can\'t be undone.'} confirmLabel="Delete permanently" onConfirm=${async () => { const ok = await safeWrite(() => purgeTrash(caps, x)); if (ok) { showToast('Deleted permanently'); load(); } }} />`);
   if (!items) return html`<div className="set-panel"><div className="skeleton"></div></div>`;
-  if (!items.length) return html`<div className="set-panel set-rows"><${SetRow} label="Nothing here" hint=${'Deleted stories appear here for ' + TRASH_DAYS + ' days.'} /></div>`;
+  if (!items.length) return html`<div className="set-panel set-rows"><${SetRow} label="No deleted stories" hint=${'Deleted stories appear here for ' + TRASH_DAYS + ' days.'} /></div>`;
   return html`<div className="set-panel set-rows" id="trash-list">${items.map(x => {
     const left = Math.max(0, Math.ceil((new Date(x.deletedAt).getTime() + TRASH_DAYS * 864e5 - Date.now()) / 864e5));
     return html`<${SetRow} key=${x.id} label=${(x.alias ? x.alias + ': ' : '') + x.title} hint=${'Deleted ' + fmtDate(x.deletedAt) + (x.deletedBy ? ' by ' + x.deletedBy : '') + ' · ' + (x.entries || []).length + ' entr' + ((x.entries || []).length === 1 ? 'y' : 'ies') + ' · removed for good in ' + left + ' day' + (left === 1 ? '' : 's')}>
       <button className="btn btn-ghost btn-sm" onClick=${() => restore(x)}>Restore</button><button className="btn btn-quiet btn-sm danger-text" onClick=${() => purge(x)}>Delete permanently</button><//>`;
   })}</div>`;
+}
+/* deleted materials: restore any time; drafts can be removed for good (automatically after 30 days) */
+function DeletedMaterials(){
+  const app = useApp(); const {mat, brand, openSheet, showToast, isAdmin} = app;
+  const list = M && M.deletedMaterials ? M.deletedMaterials(mat, brand) : [];
+  const days = (M && M.MAT_TRASH_DAYS) || 30;
+  const me = String((window.__platform && window.__platform.email) || '').toLowerCase();
+  const [busy, setBusy] = useState('');
+  const left = x => trashDaysLeft(x.mark);
+  const purgeable = x => trashPurgeable(x.mark) && (x.kind === 'creative' ? (x.x.created_by === me || isAdmin) : isAdmin);
+  useEffect(() => { list.filter(x => purgeable(x) && left(x) === 0).forEach(x => { M.purgeMaterial(app, x.kind, x.x).catch(() => {}); }); }, [list.length]);
+  const restore = async x => { setBusy(x.id); try { await M.restoreMaterial(app, x.kind, x.x); showToast('“' + x.title + '” is back in the Materials Library.'); } catch (e) { showToast((e && e.message) || 'It couldn’t be restored. Try again.'); } setBusy(''); };
+  const purge = x => openSheet(close => html`<${ConfirmSheet} close=${close} title="Delete permanently?" body=${'"' + x.title + '" will be removed for good. The stories, figures and documents it used are not affected. This can\'t be undone.'} confirmLabel="Delete permanently" onConfirm=${async () => { try { await M.purgeMaterial(app, x.kind, x.x); showToast('Deleted permanently'); } catch (e) { showToast((e && e.message) || 'It couldn’t be deleted.'); } }} />`);
+  if (!list.length) return html`<div className="set-panel set-rows"><${SetRow} label="No deleted materials" hint=${'Deleted materials appear here. Drafts can be restored for ' + days + ' days; anything reviewed or approved can always be restored.'} /></div>`;
+  return html`<div className="set-panel set-rows" id="mat-trash-list">${list.map(x => html`<${SetRow} key=${x.kind + x.id} label=${x.title} hint=${'Material · deleted ' + fmtDate(x.mark.at) + (x.mark.by ? ' by ' + x.mark.by : '') + (purgeable(x) ? ' · removed for good in ' + left(x) + ' day' + (left(x) === 1 ? '' : 's') : ' · kept in ABG’s records')}>
+    <button className="btn btn-ghost btn-sm mat-restore" disabled=${busy === x.id} onClick=${() => restore(x)}>${busy === x.id ? 'Restoring…' : 'Restore'}</button>${purgeable(x) ? html`<button className="btn btn-quiet btn-sm danger-text" onClick=${() => purge(x)}>Delete permanently</button>` : null}<//>`)}</div>`;
 }
 function SetBlock({id, title, sub, info, action, children}){
   return html`<section className="set-block" id=${'sec-' + id} data-sec=${id} aria-labelledby=${'sec-' + id + '-h'}>
@@ -7295,8 +7014,6 @@ function SettingsView({section, tab: tab0}){
   };
   /* an older link to a specific section opens its tab and scrolls to it */
   useEffect(() => { if (section && SECTION_TAB[section]) setTimeout(() => { const el = document.getElementById('sec-' + section); if (el) el.scrollIntoView({block: 'start'}); }, 80); }, []);
-  const portalOk = usePortalAccess();
-  const openPortal = () => { const go = window.__platform && window.__platform.openCommunityPreview; if (go) go(); };
 
   /* profile */
   const parts = asStr(me.name).split(/\s+/);
@@ -7418,9 +7135,6 @@ function SettingsView({section, tab: tab0}){
       </div>
       <details className="set-help"><summary>Open a new interview from your phone's home screen</summary><p className="small">Add <strong>#record</strong> to the end of this app's link and save it to your home screen (on iPhone: Share, then Add to Home Screen). It opens straight to a new interview.</p></details>
     <//>
-    ${portalOk ? html`<${SetBlock} id="portal" title="Community Story Portal" info="You stay signed in with the same permissions. In Preview Mode, stories you send are saved as tests: labeled Test, shown only under Community Submissions › Test submissions, and never counted in Impact Insights, totals or exports. Use the Preview menu at the top of the Share Your Story page to come back. You can also switch portals from your profile menu.">
-      <div className="set-panel set-rows"><${SetRow} label="Preview the Share Your Story page" hint="See the public submission process as a community member would."><button type="button" className="btn btn-ghost btn-sm" id="portal-switch" onClick=${openPortal}><${Icon} name="swap" size=${16} /> Open preview</button><//></div>
-    <//>` : null}
     <${SetBlock} id="security" title="Sign-in and security" info="The Impact Hub has no passwords. You sign in with a one-time code or link sent to your work email, and only people an administrator invited can sign in.">
       <div className="set-panel set-rows">
         <${SetRow} label=${email || me.name || 'Signed in'} hint=${labelOf(ROLE_OPTS, myRole) + ' · This device stays signed in. Log out on a shared device.'}>${window.__platform ? html`<button className="btn btn-ghost btn-sm" id="set-logout" onClick=${() => confirmLogout(openSheet)}><${Icon} name="logout" size=${16} /> Log out</button>` : null}<//>
@@ -7455,7 +7169,7 @@ function SettingsView({section, tab: tab0}){
       <div className="set-panel set-rows">
         <${SetRow} label="Program year" hint=${'July 1 to June 30. This program year: ' + programYearRange(0).label + '.'} />
         <${SetRow} label="People" hint="Each young person is counted once, however many stories mention them. Staff are counted separately from students." />
-        <${SetRow} label="Kept out of every total" hint="Demo stories, test submissions and stories that aren't approved for reporting." />
+        <${SetRow} label="Kept out of every total" hint="Demo stories, Preview Mode tests and stories that aren't approved for reporting." />
       </div>
       <p className="small muted">The full definitions are in <button className="link-btn" onClick=${() => nav('help', {topic: 'metrics'})}>Help › Impact metrics</button>.</p>
     <//>`;
@@ -7523,11 +7237,14 @@ function SettingsView({section, tab: tab0}){
       <div className="set-panel set-rows">
         <${SetRow} label="Stories, transcripts and recordings" hint="Kept until someone with permission deletes them. Original transcripts are never overwritten." />
         <${SetRow} label="Deleted stories" hint=${'Kept in Recently deleted for ' + TRASH_DAYS + ' days, then removed with their recordings.'} />
-        <${SetRow} label="Share Your Story drafts" hint="Unfinished community submissions are removed after 14 days; declined ones after 180 days." />
+        
       </div>
     <//>
+    <${SetBlock} id="mat-trash" title="Recently deleted materials" sub="Restore a material deleted by mistake.">
+      <${DeletedMaterials} />
+    <//>
     ${isAdmin ? html`<div className="set-admin-head"><h2>Administration</h2><p>Only administrators see this section.</p></div>
-    <${SetBlock} id="trash" title="Recently deleted" sub="Restore a story deleted by mistake.">
+    <${SetBlock} id="trash" title="Recently deleted stories" sub="Restore a story deleted by mistake.">
       <${RecentlyDeleted} />
     <//>` : null}
     ${isAdmin ? html`<${SetBlock} id="demo" title="Demo stories" info=${DEMO_SUMMARY.charAt(0).toUpperCase() + DEMO_SUMMARY.slice(1) + ', named after famous artists, show how recorded stories turn into Impact Insights. Their schools, programs, jobs and outcomes are invented, and each is labeled Demo.'}>
@@ -7574,7 +7291,7 @@ function AnalyticsView(){ return html`<${ProgramAnalytics} />`; }
    (/#materials?tab=library), so Back/Forward work, a page can be bookmarked or shared with a colleague,
    and a reload stays on the same page. Pages that only make sense mid-task (an interview in progress, the
    legacy builders) aren't linkable and open Home instead. */
-const LINKABLE = new Set(['home', 'library', 'story', 'insights', 'backlog', 'followups', 'reports', 'settings', 'materials', 'material', 'content-bank', 'canva', 'pilot-results', 'brand', 'creative', 'analytics', 'guide', 'submissions', 'submission', 'compare', 'help']);
+const LINKABLE = new Set(['home', 'library', 'story', 'insights', 'backlog', 'followups', 'reports', 'settings', 'materials', 'material', 'content-bank', 'canva', 'pilot-results', 'brand', 'creative', 'analytics', 'guide', 'compare', 'help']);
 function hashFor(name, params){
   const q = Object.entries(params || {}).filter(([, v]) => typeof v === 'string' || typeof v === 'number').map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
   return name === 'home' && !q ? '' : '#' + name + (q ? '?' + q : '');
@@ -7689,21 +7406,8 @@ function App(){
     }
   }, [caps.canWrite, showToast]);
 
-  /* community submissions: read through row-level security (submitted stories only, never unfinished drafts) */
-  const reloadSubs = useCallback(async () => {
-    const api = window.__platform && window.__platform.community;
-    if (!api) { setSubsState('none'); return; }
-    try { setSubs(await api.list()); setSubsState('ready'); }
-    catch (e) { setSubsState(/not set up/.test((e && e.message) || '') ? 'missing' : 'error'); }
-  }, []);
-  useEffect(() => {
-    if (caps.status !== 'ready') return;
-    reloadSubs();
-    const t = setInterval(reloadSubs, 120000);
-    const v = () => { if (!document.hidden) reloadSubs(); };
-    document.addEventListener('visibilitychange', v);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', v); };
-  }, [caps.status]);
+  /* The Hub is an internal tool: community submissions are no longer loaded or shown (the stored records are kept) */
+  const reloadSubs = useCallback(async () => {}, []);
   const updateMe = useCallback(patch => setCaps(c => Object.assign({}, c, {me: Object.assign({}, c.me, patch)})), []);
   /* Impact Materials: categories, templates, materials, activity and the Content Bank (row-level security decides access) */
   const [matRaw, setMatRaw] = useState({state: 'loading'});
@@ -7801,10 +7505,7 @@ function App(){
       case 'creative': content = html`<${SD.StudioEditor} key=${p.id} id=${p.id} autoExport=${p.export} />`; break;
       case 'analytics': content = html`<${AnalyticsView} key=${route.key} />`; break;
       case 'guide': content = html`<${GuideView} key=${route.key} />`; break;
-      case 'submissions': content = html`<${SubmissionsView} key=${route.key} tab=${p.tab} />`; break;
-      case 'submission': content = html`<${SubmissionView} key=${p.id} id=${p.id} />`; break;
       case 'compare': content = html`<${CompareView} key=${route.key} a=${p.a} b=${p.b} />`; break;
-      case 'invite': content = html`<${InviteView} key=${route.key} />`; break;
       default: content = html`<${HomeView} tour=${p.tour} />`;
     }
   }
