@@ -24,6 +24,12 @@
   </style>
 </head>
 <body>
+  <script>
+    /* The Hub moved from abg-impact-journal.pages.dev to abg-impact.pages.dev (December 2026). Old links, bookmarks,
+       printed QR codes and emailed sign-in links still work: they are forwarded here, /app becoming the root. */
+    (function(){ var o = 'abg-impact-journal.pages.dev'; if (location.hostname !== o) return;
+      var p = /^\/app(\/.*)?$/i.test(location.pathname) ? '/' : location.pathname; location.replace('https://abg-impact.pages.dev' + p + location.search + location.hash); })();
+  </script>
   <div id="root"><div class="boot"><div class="boot-mark"></div><p>Opening ABG Impact Hub…</p></div></div>
   <script type="module" src="/src/main.js"></script>
 </body>
