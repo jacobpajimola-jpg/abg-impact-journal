@@ -7,7 +7,7 @@ What ABG needs to own so it can run the Hub without the consulting team. Credent
 | Service | Used for | Currently held by | Action |
 |---|---|---|---|
 | GitHub (`jacobpajimola-jpg/abg-impact-journal`) | Source code, deploy trigger | Consultant (Jacob) | **Transfer the repository** to an ABG GitHub account or organization (Settings › Transfer ownership), or add an ABG owner. |
-| Cloudflare (Pages project `abg-impact-journal`) | Hosting | Consultant | Add an ABG account as a member with Administrator access, or move the project to an ABG Cloudflare account and reconnect GitHub. |
+| Cloudflare (Pages project `abg-impact`, serving abg-impact.pages.dev; the older `abg-impact-journal` project only forwards old links) | Hosting | Consultant | Add an ABG account as a member with Administrator access, or move the project to an ABG Cloudflare account and reconnect GitHub. |
 | Supabase (project `xegdhqyymexidxmsukhj`, org "Seas the Day Consulting") | Database, sign-in, storage, functions | Consultant's organization | **Transfer the project** to an ABG-owned Supabase organization (Project Settings › General › Transfer project), and put billing on ABG's card. |
 | Anthropic Console | Claude API key | Confirm | Create the API key under an ABG-owned account; set a spend limit; replace the `ANTHROPIC_API_KEY` secret. |
 | Groq Console | Transcription and voice key | Confirm | Same as Anthropic: ABG-owned account, then replace `GROQ_API_KEY`. |

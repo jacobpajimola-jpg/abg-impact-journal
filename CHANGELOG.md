@@ -2,6 +2,15 @@
 
 All notable changes to the ABG Impact Hub. Versions follow `src/version.js`.
 
+## 1.5.1 (December 2026)
+
+### Changed: the Hub opens at the root address
+- The Hub is at `/` instead of `/app`, ready for the new address https://abg-impact.pages.dev. Older `/app` links,
+  bookmarks and `/app#…` page links open the same page and are shown as `/` from then on.
+- Visitors without a staff session see the sign-in page, which now links to Share Your Story (the separate landing
+  page is retired). `/share` is unchanged.
+- Canva and invitation defaults, the website reader's identification and the documentation use the new address.
+
 ## 1.5.0 (December 2026)
 
 ### Changed: Capture → Review → Save (→ Create)

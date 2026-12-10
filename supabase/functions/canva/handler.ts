@@ -75,7 +75,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', {headers: CORS});
   const url = new URL(req.url);
   const configured = !!(env.clientId && env.clientSecret && env.tokenKey);
-  const back = (q: string) => new Response(null, {status: 302, headers: {Location: env.siteUrl.replace(/\/+$/, '') + '/app#canva=' + q}});
+  const back = (q: string) => new Response(null, {status: 302, headers: {Location: env.siteUrl.replace(/\/+$/, '') + '/#canva=' + q}});
 
   /* Canva sends the administrator back here after they approve access */
   if (req.method === 'GET' && /\/callback\/?$/.test(url.pathname)) {

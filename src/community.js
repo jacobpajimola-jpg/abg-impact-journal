@@ -75,7 +75,7 @@ function StaffMenu({staff}){
       <${Icon} name=${preview ? 'eye' : 'user'} size=${16} /> ${preview ? 'Preview' : 'Live'} <${Icon} name="chev" size=${14} /></button>
     ${open ? html`<div className="sh-menu" role="menu" aria-label="Staff menu">
       <p>${preview ? "You're in Preview Mode. Test stories never count in ABG's reporting." : "Live mode: a story you send now is a real submission."}</p>
-      <a role="menuitem" href="/app" id="sh-return-staff" onClick=${staff.leave}><${Icon} name="home" size=${18} /> Return to Staff Dashboard</a>
+      <a role="menuitem" href="/" id="sh-return-staff" onClick=${staff.leave}><${Icon} name="home" size=${18} /> Return to Staff Dashboard</a>
       ${preview ? html`<button type="button" role="menuitem" id="sh-exit-preview" onClick=${() => { setOpen(false); staff.ask('live'); }}><${Icon} name="exit" size=${18} /> Exit Preview Mode</button>`
         : html`<button type="button" role="menuitem" id="sh-enter-preview" onClick=${() => { setOpen(false); staff.ask('preview'); }}><${Icon} name="eye" size=${18} /> Back to Preview Mode</button>`}
     </div>` : null}

@@ -7571,7 +7571,7 @@ const SD = createStudioUI({html, useState, useEffect, useMemo, useRef, useCallba
 const M = createMaterialsUI({html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, trunc, h: MAT_HELPERS, EX, Studio: SD.StudioHome, Templates: CR.ManageTemplates, References: CR.CreativeReferences, Resources: SD.ResourcesView, StudioPreview: SD.DocPreview});
 function AnalyticsView(){ return html`<${ProgramAnalytics} />`; }
 /* URLs and browser history. Every page change gets a history entry and a readable hash
-   (/app#materials?tab=library), so Back/Forward work, a page can be bookmarked or shared with a colleague,
+   (/#materials?tab=library), so Back/Forward work, a page can be bookmarked or shared with a colleague,
    and a reload stays on the same page. Pages that only make sense mid-task (an interview in progress, the
    legacy builders) aren't linkable and open Home instead. */
 const LINKABLE = new Set(['home', 'library', 'story', 'insights', 'backlog', 'followups', 'reports', 'settings', 'materials', 'material', 'content-bank', 'canva', 'pilot-results', 'brand', 'creative', 'analytics', 'guide', 'submissions', 'submission', 'compare', 'help']);

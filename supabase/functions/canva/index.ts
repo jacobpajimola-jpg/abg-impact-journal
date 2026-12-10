@@ -65,7 +65,7 @@ async function handle(req, deps) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const url = new URL(req.url);
   const configured = !!(env.clientId && env.clientSecret && env.tokenKey);
-  const back = (q) => new Response(null, { status: 302, headers: { Location: env.siteUrl.replace(/\/+$/, "") + "/app#canva=" + q } });
+  const back = (q) => new Response(null, { status: 302, headers: { Location: env.siteUrl.replace(/\/+$/, "") + "/#canva=" + q } });
   if (req.method === "GET" && /\/callback\/?$/.test(url.pathname)) {
     const state = url.searchParams.get("state") || "";
     if (url.searchParams.get("error")) return back("declined");
@@ -345,7 +345,7 @@ Deno.serve((req) => {
     clientSecret: Deno.env.get("CANVA_CLIENT_SECRET") || "",
     tokenKey: Deno.env.get("CANVA_TOKEN_KEY") || "",
     redirectUri: (Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "") + "/functions/v1/canva/callback",
-    siteUrl: Deno.env.get("SITE_URL") || "https://abg-impact-journal.pages.dev"
+    siteUrl: Deno.env.get("SITE_URL") || "https://abg-impact.pages.dev"
   };
   const getUser = async (jwt) => {
     const { data, error } = await db.auth.getUser(jwt);

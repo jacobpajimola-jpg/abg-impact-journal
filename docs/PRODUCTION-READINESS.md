@@ -33,7 +33,7 @@ Recovery point before this pass: git tag `v0.9-pre-release-audit` (commit `f5ba4
 ## Phase 2–3: Design system, Home, navigation, Settings
 
 - [x] Design tokens centralized (`--ed-*`, `--art-*` in `src/styles.css`); buttons, inputs, tabs, panels share them. *Done (Dec 3–7).*
-- [x] Browser Back/Forward and shareable URLs (`/app#materials?tab=library`). *Done.*
+- [x] Browser Back/Forward and shareable URLs (`/#materials?tab=library`). *Done.*
 - [x] Page titles per page ("Materials · ABG Impact Hub"). *Done.*
 - [x] Settings: five areas per the v1.0 spec, one at a time, admin areas hidden from standard users. *Done.*
 - [x] Home: personal greeting, recent stories, items needing attention. *Done.*

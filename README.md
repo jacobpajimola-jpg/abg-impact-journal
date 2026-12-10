@@ -49,7 +49,7 @@ For each function: **Edge Functions** > **Deploy a new function** > **Via Editor
 4. Under **Environment variables**, add:
    - `VITE_SUPABASE_URL` = the Project URL
    - `VITE_SUPABASE_ANON_KEY` = the anon / publishable key
-5. **Save and Deploy**. When it finishes you get a link like `https://abg-impact-journal.pages.dev`.
+5. **Save and Deploy**. When it finishes you get a link like `https://abg-impact.pages.dev` (the project name becomes the address).
 
 ### 6. Connect sign-in links to the website
 1. In Supabase: **Authentication** > **URL Configuration**.
@@ -111,7 +111,7 @@ One site, one database, two experiences:
 | Address | Who | What |
 |---|---|---|
 | `/` | Everyone | Landing page with **Share Your Story** and **Staff Sign In**. Signed-in staff go straight to the journal (or, for an authorized consultant, back to Preview Mode if that was the last portal they switched to). |
-| `/app` | Invited staff (Kyle, ABG staff, consultants) | The internal journal. Unchanged sign-in: existing users never register again. |
+| `/` | Invited staff (Kyle, ABG staff, consultants) | The Impact Hub. Visitors without a session see the sign-in page, which links to Share Your Story. Older `/app` links still open the Hub. |
 | `/share` | Students, alumni, staff, parents, volunteers, friends | The public **Community Portal**. No account. It never signs anyone in and can't reach the journal. |
 
 **Design.** The community portal uses the staff dashboard's design tokens from `src/styles.css` (cream background, navy headings, ABG purple primary buttons, teal secondary accents, warm gray borders) and the same palette illustration (`src/ui/art.js`). It is always light: the device's dark mode never applies (`color-scheme: light`, no dark rules in `src/community.css`).
@@ -142,7 +142,7 @@ One site, one database, two experiences:
 1. Supabase > SQL Editor: run `supabase/community.sql` (after `admin-roles.sql`). It is safe to run again; re-run it after updates (the Preview Mode update added `is_test`, `test_by`, `portal_preview_users` and `can_preview_portal()`).
 2. Supabase > Edge Functions: create a function named `community` from `supabase/functions/community/index.ts` and turn **Verify JWT off** (the public calls it without signing in; it checks its own tokens). It uses the same `ANTHROPIC_API_KEY` and `GROQ_API_KEY` secrets as the `ai` and `transcribe` functions.
 3. `index.ts` is generated: edit `handler.ts`, `entry.ts` or `src/core/shared.js`, then run `node scripts/build-community.mjs`.
-4. Cloudflare Pages serves the app for `/app` and `/share` automatically (single-page app fallback). Don't add a `_redirects` rule to `/index.html`: Cloudflare turns it into a redirect to `/`.
+4. Cloudflare Pages serves the app for `/`, `/share` (and old `/app` links) automatically (single-page app fallback). Don't add a `_redirects` rule to `/index.html`: Cloudflare turns it into a redirect to `/`.
 
 ## How a story becomes evidence
 

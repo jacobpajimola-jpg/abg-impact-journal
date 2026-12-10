@@ -177,5 +177,5 @@ export async function handle(req: Request, admin: any, site: string): Promise<Re
 }
 
 if (typeof Deno !== 'undefined' && Deno.serve) {
-  Deno.serve(req => handle(req, createClient(Deno.env.get('SUPABASE_URL')!, serverKey(), {auth: {persistSession: false}}), Deno.env.get('SITE_URL') || 'https://abg-impact-journal.pages.dev'));
+  Deno.serve(req => handle(req, createClient(Deno.env.get('SUPABASE_URL')!, serverKey(), {auth: {persistSession: false}}), Deno.env.get('SITE_URL') || 'https://abg-impact.pages.dev'));
 }

@@ -3698,3 +3698,7 @@ h3,h4{font-family:var(--font-body);font-weight:600;letter-spacing:0}
 .rv .seg-btn{white-space:normal}
 .rv-src{min-width:0;flex:1 1 220px}
 .rv-src select{flex:1 1 140px;width:auto}
+
+/* sign-in page: the way to Share Your Story for visitors who are not staff (the Hub now opens at /) */
+.login-share{margin:4px 0 0;text-align:center}
+.login-share a{color:var(--teal);font-weight:600}

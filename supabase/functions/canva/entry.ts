@@ -2,7 +2,7 @@
 // Secrets (Edge Functions > Secrets):
 //   CANVA_CLIENT_ID, CANVA_CLIENT_SECRET   from your Canva integration (canva.com/developers > Your integrations)
 //   CANVA_TOKEN_KEY                        any long random text; used to encrypt the stored Canva tokens
-//   SITE_URL                               the journal's address, e.g. https://abg-impact-journal.pages.dev
+//   SITE_URL                               the journal's address, e.g. https://abg-impact.pages.dev
 // In the Canva integration, set the redirect URL to: <your Supabase project URL>/functions/v1/canva/callback
 // Deploy with "Verify JWT" turned OFF: Canva's redirect arrives without a sign-in token. The function checks the
 // caller's sign-in itself for every other request.
@@ -21,7 +21,7 @@ Deno.serve(req => {
   const env = {
     clientId: Deno.env.get('CANVA_CLIENT_ID') || '', clientSecret: Deno.env.get('CANVA_CLIENT_SECRET') || '', tokenKey: Deno.env.get('CANVA_TOKEN_KEY') || '',
     redirectUri: (Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '') + '/functions/v1/canva/callback',
-    siteUrl: Deno.env.get('SITE_URL') || 'https://abg-impact-journal.pages.dev',
+    siteUrl: Deno.env.get('SITE_URL') || 'https://abg-impact.pages.dev',
   };
   const getUser = async (jwt: string) => {
     const {data, error} = await db.auth.getUser(jwt);

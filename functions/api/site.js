@@ -13,7 +13,7 @@
 
 const HOSTS = ['www.artsbridgingthegap.org', 'artsbridgingthegap.org'];
 const ORIGIN = 'https://www.artsbridgingthegap.org';
-const AGENT = 'ABG-Impact-Hub/1.0 (+https://abg-impact-journal.pages.dev; Arts Bridging the Gap knowledge sync)';
+const AGENT = 'ABG-Impact-Hub/1.0 (+https://abg-impact.pages.dev; Arts Bridging the Gap knowledge sync)';
 const MAX_BYTES = 2_000_000;
 let lastFetch = 0; let robotsCache = null;
 

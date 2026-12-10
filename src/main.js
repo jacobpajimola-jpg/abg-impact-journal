@@ -9,13 +9,14 @@ const root = document.getElementById('root');
 /* read before Supabase consumes it, so an expired invitation or sign-in link can be explained */
 const ARRIVED_HASH = /access_token|error/.test(window.location.hash) ? window.location.hash : '';
 /* Two experiences on one site:
-   /share  Community Story Collection Portal (public, no account; talks only to the community Edge Function)
-   /app    Internal Impact Management Portal (invited staff, signed in)
-   /       Landing page: "Share Your Story" and "Staff Sign In". Signed-in staff go straight to /app
-           (or back to the Share Your Story page in Preview Mode, if that's the portal they last switched to). */
+   /       The Impact Hub (invited staff, signed in). Visitors without a session see the sign-in page, which links
+           to Share Your Story. Older links to /app (and /app/...) open the Hub and are shown as / from then on.
+   /share  Community Story Collection Portal (public, no account; talks only to the community Edge Function) */
 const PATH = (window.location.pathname.replace(/\/+$/, '') || '/').toLowerCase();
-const PORTAL = PATH === '/share' || PATH.startsWith('/share/') ? 'share' : PATH === '/app' || PATH.startsWith('/app/') ? 'app' : 'root';
-const toApp = () => { if (PORTAL !== 'app') history.replaceState(null, '', '/app' + window.location.search + window.location.hash); };
+const PORTAL = PATH === '/share' || PATH.startsWith('/share/') ? 'share'
+  : PATH === '/' || PATH === '/index.html' || PATH === '/app' || PATH.startsWith('/app/') ? 'app' : 'other';
+/* the Hub lives at the root: an /app address is rewritten to / (search and hash kept, so old bookmarks and links work) */
+const toApp = () => { if (window.location.pathname !== '/') history.replaceState(null, '', '/' + window.location.search + window.location.hash); };
 const {React, ReactDOM, htm} = window;
 const html = htm.bind(React.createElement);
 const {useState} = React;
@@ -106,6 +107,7 @@ function Login({sb, notice}){
           <label className="field"><span>Email</span><input id="login-email" className="input" type="email" name="email" autoComplete="email" inputMode="email" value=${email} onChange=${e => setEmail(e.target.value)} required /></label>
           ${msg ? html`<p className="error" role="alert">${msg}</p>` : null}
           <button className="btn btn-primary" type="submit" disabled=${busy}>${busy ? 'Sending…' : 'Email me a sign-in code'}</button>
+          <p className="tiny muted login-share" id="login-share">Not ABG staff? <a href="/share">Share your story</a> instead. No account needed.</p>
         </form>`
       : stage === 'code' ? html`<form className="view" style=${{gap: '12px'}} onSubmit=${verify} noValidate>
           <h1>Check your email</h1>
@@ -177,18 +179,6 @@ function makeKeeper(sb){
   };
 }
 
-function Landing(){
-  return html`<main className="landing">
-    <div className="landing-card">
-      <img className="landing-logo" src="/abg-logo.png" alt="Arts Bridging the Gap" />
-      <h1>ABG Impact Hub</h1>
-      <p className="landing-lede">Stories of how Arts Bridging the Gap makes a difference in students' lives, careers and communities.</p>
-      <a className="btn btn-primary btn-lg landing-share" href="/share" id="landing-share">Share Your Story</a>
-      <p className="small muted">For students, alumni, staff, parents, volunteers and friends of ABG. No account needed.</p>
-      <a className="landing-staff" href="/app" id="landing-staff">Staff Sign In</a>
-    </div>
-  </main>`;
-}
 /* any other address: a branded "page not found" with the two ways in */
 function NotFound(){
   return html`<main className="landing">
@@ -196,7 +186,7 @@ function NotFound(){
       <img className="landing-logo" src="/abg-logo.png" alt="Arts Bridging the Gap" />
       <h1>Page not found</h1>
       <p className="landing-lede">There's nothing at this address. It may have moved, or the link may be incomplete.</p>
-      <a className="btn btn-primary btn-lg landing-share" href="/app" id="nf-app">Go to the Impact Hub</a>
+      <a className="btn btn-primary btn-lg landing-share" href="/" id="nf-app">Go to the Impact Hub</a>
       <a className="landing-staff" href="/share" id="nf-share">Share Your Story</a>
     </div>
   </main>`;
@@ -216,7 +206,6 @@ async function boot(){
   const start = user => {
     if (mounted) return;
     // Portal Access: reopen the portal an authorized consultant last switched to (the portal re-checks on the server)
-    if (PORTAL === 'root' && !ARRIVED_HASH && lsGet('abg-portal') === 'community') { mounted = true; window.location.replace('/share#preview'); return; }
     mounted = true; userId = user.id;
     if (screen) { screen.unmount(); screen = null; }
     const db = makeDb(sb);
@@ -258,8 +247,6 @@ async function boot(){
   const restored = await keeper.restore();
   if (restored.session) { start(restored.session.user); return; }
   if (mounted) return;
-  // the root page: visitors without a staff session choose between sharing a story and signing in
-  if (PORTAL === 'root' && !ARRIVED_HASH) { show(html`<${Landing} />`); return; }
   toApp();
   if (restored.offline && navigator.onLine === false) { show(html`<${Offline} />`); return; }
   const linkProblem = /error_code=otp_expired|error=access_denied/.test(ARRIVED_HASH)
@@ -283,7 +270,7 @@ if (PORTAL === 'share') {
   };
   const leavePortal = () => lsSet('abg-portal', 'staff');
   import('./community.js').then(m => m.mountCommunity(root, {url: URL_, key: KEY, staffToken, leavePortal, wantsPreview: () => lsGet('abg-portal') === 'community'})).catch(() => { root.innerHTML = '<p style="padding:24px;font-family:sans-serif">The page could not load. Check your connection and reload.</p>'; });
-} else if (PORTAL === 'root' && !['/', '/index.html'].includes(PATH)) {
+} else if (PORTAL === 'other') {
   document.title = 'Page not found · ABG Impact Hub';
   ReactDOM.createRoot(root).render(html`<${NotFound} />`);
 } else boot();

@@ -16,9 +16,9 @@ Cloudflare Pages ──────────── Supabase (Postgres + RLS, 
                                                                               └── Canva Connect API (optional)
 ```
 
-- **One site, three entry points** (`src/main.js`): `/` landing page, `/app` staff Hub (signed in), `/share` public Share Your Story portal. Any other path shows a branded 404.
+- **One site, three entry points** (`src/main.js`): `/` the staff Hub (signed in; visitors without a session see sign-in, with a link to Share Your Story), `/share` public Share Your Story portal. Older `/app` links open the Hub and are rewritten to `/`. Any other path shows a branded 404.
 - **Staff Hub** (`src/journal.js` plus feature modules) loads after sign-in as a separate chunk.
-- **Routing** is state-based with browser history: every page change pushes `/app#<page>?<params>`, so Back/Forward, bookmarks and reloads work. `LINKABLE` lists the pages that can be opened from a URL.
+- **Routing** is state-based with browser history: every page change pushes `/#<page>?<params>`, so Back/Forward, bookmarks and reloads work. `LINKABLE` lists the pages that can be opened from a URL.
 
 ## Technology stack
 
@@ -113,12 +113,22 @@ Never commit values. `.env.example` lists the two browser variables with placeho
 - **Database changes:** run the SQL file in the Supabase SQL Editor. Keep every change in a new file in `supabase/`.
 - **Releases:** update `src/version.js`, `package.json` and `CHANGELOG.md`; tag the commit (`git tag v1.0.0`).
 
+### Addresses
+
+- **https://abg-impact.pages.dev**: the Hub (Cloudflare Pages project `abg-impact`, deployed from `main`).
+- **https://abg-impact-journal.pages.dev**: the original project, kept so old links, bookmarks, printed QR codes and
+  emailed sign-in links keep working. A small script at the top of `index.html` forwards any page on that host to the
+  same page on abg-impact.pages.dev (`/app` becomes `/`). Both projects build from the same repository; the forward
+  only runs on the old host. Delete the old project only once nothing points to it any more.
+- Supabase › Authentication › URL Configuration lists both addresses (`/**`) as redirect URLs; the Site URL and the
+  `SITE_URL` Edge Function secret are the new address.
+
 ### Custom domain (impact.artsbridgingthegap.org)
 
 Needs ABG's approval and access to the DNS for artsbridgingthegap.org (currently managed with the website host).
 1. Cloudflare Pages › the project › Custom domains › Set up a domain › `impact.artsbridgingthegap.org`.
-2. Add the CNAME record Cloudflare shows (`impact` → `abg-impact-journal.pages.dev`) at the DNS provider.
-3. Supabase › Authentication › URL Configuration: set Site URL to `https://impact.artsbridgingthegap.org` and add it (with `/app`) to the redirect URLs. Keep the pages.dev address in the list during the switch.
+2. Add the CNAME record Cloudflare shows (`impact` → `abg-impact.pages.dev`) at the DNS provider.
+3. Supabase › Authentication › URL Configuration: set Site URL to `https://impact.artsbridgingthegap.org` and add it (with `/**`) to the redirect URLs. Keep the pages.dev address in the list during the switch.
 4. Update the `SITE_URL` Edge Function secret, and Canva's redirect URL if Canva is used.
 5. Send staff the new address; old links keep working on pages.dev.
 

@@ -1,7 +1,7 @@
 # ABG Impact Hub: Quick-Start Guide
 
 For ABG staff. Five minutes to read; no technical knowledge needed.
-The Hub is at **https://abg-impact-journal.pages.dev/app** (it will move to ABG's own address when that's set up).
+The Hub is at **https://abg-impact.pages.dev** (older abg-impact-journal.pages.dev links forward there automatically).
 
 ## 1. Sign in
 
