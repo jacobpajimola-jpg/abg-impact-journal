@@ -16,6 +16,14 @@ import { gather, assetUse } from '../creative/brief.js';
 import { storyUse } from '../materials/content.js';
 import { currentGuide, assetResolver, assetSrc } from '../brand/library.js';
 import { retrieveReferences, activeRefs } from '../creative/references.js';
+import { wantsResearch, urlsIn, researchRequest, runResearch, addResearch, citationOps } from './research.js';
+/* the Sources panel separates ABG's own evidence from outside research */
+const SOURCE_GROUPS = [
+  {key: 'journal', label: 'ABG metrics and stories', has: s => s.kind === 'journal' || s.cls === 'internal'},
+  {key: 'abg', label: 'ABG website, documents and brand', has: s => s.kind !== 'web' && s.kind !== 'journal' && s.cls !== 'internal' && s.cls !== 'user'},
+  {key: 'web', label: 'External research', has: s => s.kind === 'web'},
+  {key: 'staff', label: 'Written by staff', has: s => s.cls === 'user'},
+];
 
 const CAT_LABEL = {one_pager: 'One-Pager', impact_report: 'Impact Report', partnership_packet: 'Partnership Packet', slide_deck: 'Slide Deck'};
 const EXAMPLES = [
@@ -209,7 +217,9 @@ export function createStudioUI(ui){
     useEffect(() => { if (p.from && p.keep && src) nav('creative', {id: src.id}); }, [src && src.id]);
     const legacyCount = ((app.mat && app.mat.model && app.mat.model.families) || []).filter(f => f.status === 'active').length;
     const [refs, setRefs] = useState([]);
+    const [researchOn, setResearchOn] = useState(!!(app.aiSettings && app.aiSettings.research_default));
     const [busy, setBusy] = useState(''); const [err, setErr] = useState('');
+    const [steps, setSteps] = useState([]);
     const brandReady = app.brand && app.brand.state === 'ready';
     const recent = (lib.creative || []).filter(x => x.status !== 'archived').slice(0, 6);
     async function create(){
@@ -222,8 +232,11 @@ export function createStudioUI(ui){
         const loadImg = (await import('../creative/engine.js')).imageLoader(apiFor(app));
         const ctx = {caps, guide, site: site.kb, journalFor: b => journalFor(app, lib, b.period), media: site.media, brand, photoOk: src => loadImg(src),
           refsFor: async b => retrieveReferences({brief: Object.assign({focus: {programs: [], keywords: [], projects: []}}, b, {refs: refs.map(id => ({id, use: 'all'}))}), docs: lib.documents || [], api: (app.brand && app.brand.api) || {chunks: async () => []}, picks: refs.map(id => ({id, use: 'all'}))})};
+        const wantRes = caps.sample && wantsResearch(request, researchOn);
+        if (wantRes) ctx.research = (b, step) => runResearch(caps.sample, researchRequest({instruction: asStr(request), brief: b, mission: site.kb && site.kb.org && site.kb.org.mission, names: (app.stories || []).map(s => s.alias).filter(Boolean), urls: urlsIn(request)}), ev => step(ev.text));
         const req = asStr(request) || (src ? 'A ' + (CAT_LABEL[srcCat] || 'material').toLowerCase() + ' like “' + src.title + '”' : '');
-        const out = await generate(req, hint, ctx, setBusy);
+        setSteps([]); const seenSteps = [];
+        const out = await generate(req, hint, ctx, t => { setBusy(t); seenSteps.push(t); setSteps(seenSteps.slice(-6)); });
         let doc = out.doc;
         if (preset) doc = applyOps(doc, [{op: 'theme', theme: {preset}}], {}).doc;
         doc.meta = Object.assign({}, doc.meta, {notes: out.notes, steps: out.steps, siteUpdatedAt: site.kb ? site.kb.updatedAt : null, references: ((out.retrieval.refs || {}).used || []).map(u => ({id: u.id, title: u.title, uses: u.uses, why: u.why, period: u.period})), refConflicts: (out.retrieval.refs || {}).conflicts || [], adaptedFrom: p.adapt || null, regeneratedFrom: p.from || null});
@@ -245,7 +258,7 @@ export function createStudioUI(ui){
     const effCat = cat || seen.cat; const effPages = pages || seen.pages;
     const unit = effCat === 'slide_deck' ? 'slides' : 'pages';
     const lenText = effCat === 'one_pager' ? '1 page' : effPages ? effPages + ' ' + unit + (pages ? '' : ' (from your description)') : 'Automatic';
-    const srcText = ['ABG website', 'Impact Journal', 'brand library'].concat(refs.length ? [refs.length + ' reference' + (refs.length === 1 ? '' : 's')] : []).join(' + ');
+    const srcText = ['ABG website', 'Impact Journal', 'brand library'].concat(refs.length ? [refs.length + ' reference' + (refs.length === 1 ? '' : 's')] : [], researchOn || (asStr(request) && wantsResearch(request, false)) ? ['web research'] : []).join(' + ');
     return html`<div className="sd-home">
       <${ui.MK.StudioArt} />
       <section className="sd-create" aria-labelledby="sd-create-h">
@@ -275,6 +288,7 @@ export function createStudioUI(ui){
           <div className="sd-describe-foot">
             <button type="button" className="sd-attach" id="sd-refs" onClick=${() => openSheet(close => html`<${CR.RefPickerSheet} picks=${refs.map(id => ({id, use: 'all'}))} onSave=${pk => { setRefs(pk.map(x => x.id)); close(); }} close=${close} />`)}><${Icon} name="link" size=${17} /> ${refs.length ? refs.length + ' reference' + (refs.length === 1 ? '' : 's') + ' chosen' : 'Add a reference'}</button>
             <button type="button" className="link-btn small" id="sd-upload-ref" onClick=${() => nav('materials', {tab: 'resources', sub: 'references'})}>Upload a new reference</button>
+            <button type="button" className=${'sd-research' + (researchOn ? ' on' : '')} id="sd-research-new" aria-pressed=${researchOn} title="Research searches the web for outside evidence (studies, statistics) and cites it. It never searches student names or journal content. About 1¢ a search." onClick=${() => setResearchOn(v => !v)}><${Icon} name="globe" size=${17} /> ${researchOn ? 'Research on' : 'Research off'}</button>
             ${asStr(request) && !cat ? html`<span className="sd-detect small" id="sd-detect" role="status">${seen.cat ? html`Reads as a <strong>${CAT_LABEL[seen.cat]}</strong>${seen.pages && seen.cat !== 'one_pager' ? html`, <strong>${seen.pages} ${seen.cat === 'slide_deck' ? 'slides' : 'pages'}</strong>` : null}` : 'The Studio will choose the type from your description'}</span>` : null}
           </div>
         </div>
@@ -297,7 +311,7 @@ export function createStudioUI(ui){
           <label className="small">Audience<select className="select select-sm" id="sd-aud" value=${aud} onChange=${e => setAud(e.target.value)}><option value="">${p.adapt ? 'Choose an audience' : 'Work it out from the request'}</option>${[['schools', 'Schools and teachers'], ['individual_donors', 'Individual donors'], ['major_donors', 'Major donors'], ['foundations', 'Foundations'], ['corporate', 'Corporate partners'], ['community', 'Community councils'], ['artists', 'Artists and volunteers'], ['general', 'General audiences']].map(([v, l]) => html`<option key=${v} value=${v}>${l}</option>`)}</select></label>
           <label className="small">Design reference<select className="select select-sm" id="sd-preset" value=${preset} onChange=${e => setPreset(e.target.value)}><option value="">Automatic (follows the creative direction)</option>${Object.entries(PRESETS).map(([k, v]) => html`<option key=${k} value=${k}>${v.label}</option>`)}</select></label>
         </div>` : null}
-        ${busy ? html`<div className="mt-busy sd-busy" role="status" id="sd-busy"><span className="mt-spin" aria-hidden="true"></span><span>${busy}</span></div>` : null}
+        ${busy ? html`<div className="sd-busy-wrap" role="status" id="sd-busy">${steps.length > 1 ? html`<ul className="sd-steps">${steps.slice(0, -1).map((x, k) => html`<li key=${k}><${Icon} name="check" size=${14} /> ${x}</li>`)}</ul>` : null}<div className="mt-busy sd-busy"><span className="mt-spin" aria-hidden="true"></span><span>${busy}</span></div></div>` : null}
         ${err ? html`<p className="error">${err}</p>` : null}
         ${!caps.sample ? html`<p className="small notice">Claude isn’t available here, so the Studio assembles drafts from ABG’s own words (website, Impact Journal and Brand Library) without rewriting them.</p>` : null}
         ${legacyCount ? html`<p className="small muted">Need an uploaded or Canva design instead? <button className="link-btn" onClick=${() => nav('builder', {})}>Use an uploaded template</button></p>` : null}
@@ -338,6 +352,12 @@ export function createStudioUI(ui){
     const [target, setTarget] = useState('auto');
     const [saveState, setSaveState] = useState('saved');
     const [aiText, setAiText] = useState(''); const [aiBusy, setAiBusy] = useState(''); const [aiResult, setAiResult] = useState(null);
+    /* v1.7: one conversation per material, kept with it; research is off unless staff turn it on or ask for it */
+    const [chat, setChat] = useState(() => ((rowRef.current && rowRef.current.composition) || {}).chat || []);
+    const [researchOn, setResearchOn] = useState(!!(app.aiSettings && app.aiSettings.research_default));
+    const [liveSteps, setLiveSteps] = useState([]);
+    const chatEnd = useRef(null);
+    useEffect(() => { if (chatEnd.current && chatEnd.current.scrollIntoView) chatEnd.current.scrollIntoView({block: 'end'}); }, [chat.length, liveSteps.length, aiBusy]);
     const [busy, setBusy] = useState('');
     const [versions, setVersions] = useState(null);
     const hist = useRef(createHistory()); const [, bump] = useState(0);
@@ -458,22 +478,24 @@ export function createStudioUI(ui){
     }
     /* ---- AI refinement: targeted (selected section) or document-wide ---- */
     async function refine(instruction, scopeId, opts){
-      if (!asStr(instruction)) return;
+      if (!asStr(instruction)) return null;
       const o = opts || {}; const asked = instruction;
       /* a refinement aimed at one page: Claude is told which sections are on it, and changes elsewhere are dropped */
       if (o.pageSecs && o.pageSecs.length) instruction = 'Change only page ' + o.page + ' (the sections ' + o.pageSecs.map(id => '"' + id + '"').join(', ') + '); leave every section on the other pages exactly as it is. ' + instruction;
       /* aimed at one element of the selected section */
       if (scopeId && o.field) instruction = 'Change only the ' + o.field + ' of this section. ' + instruction;
-      if (!caps.sample) { showToast('Claude isn’t available here. Edit the text directly, or use the layout and design controls.'); return; }
+      if (!caps.sample) { showToast('Claude isn’t available here. Edit the text directly, or use the layout and design controls.'); return null; }
       /* "this photo", "this section": staff mean the one they're looking at, so ask them to select it rather than guess */
-      if (!scopeId && /\bthis (photo|photograph|picture|image|section|quote|paragraph|headline)\b/i.test(instruction)) { setAiResult({summary: 'Select it on the page first (click it once), then ask again. Without a selection, the change would apply to the whole document.', changes: [], notes: []}); return; }
-      setAiBusy('Thinking about “' + trunc(instruction, 50) + '”…'); setAiResult(null);
+      if (!scopeId && /\bthis (photo|photograph|picture|image|section|quote|paragraph|headline)\b/i.test(instruction)) { const out = {summary: 'Select it on the page first (click it once), then ask again. Without a selection, the change would apply to the whole document.', changes: [], notes: []}; setAiResult(out); return out; }
+      setAiBusy('Working on “' + trunc(asked, 50) + '”…'); setAiResult(null);
       try {
         const r = retrievalFor(instruction);
-        const raw = await caps.sample.json(refinePrompt(doc, instruction, scopeId, r, laid ? pageMap(laid) : null, laid ? laid.pages.length : null));
+        if (o.onStep) o.onStep('Reviewed ABG’s website, Impact Journal and brand');
+        const webIds = o.research ? addResearch(r, o.research, doc.sources) : [];
+        const raw = await caps.sample.json(refinePrompt(doc, instruction, scopeId, r, laid ? pageMap(laid) : null, laid ? laid.pages.length : null, {chat: o.chat}), {feature: 'chat'});
         const res = checkOps(raw, doc, scopeId, r);
         if (o.pageSecs && o.pageSecs.length) { const keep = new Set(o.pageSecs); const orig = new Map(doc.sections.map(x => [x.id, x])); res.doc = Object.assign({}, res.doc, {sections: res.doc.sections.map(x => orig.has(x.id) && !keep.has(x.id) ? orig.get(x.id) : x)}); res.changes = res.changes.filter(c => !c.section || keep.has(c.section) || !orig.has(c.section)); }
-        if (!res.changes.length && !(!scopeId && requestedCount(instruction, laid ? laid.pages.length : 0))) { setAiResult({summary: res.summary || 'No change was made.', changes: [], notes: res.notes}); setAiBusy(''); return; }
+        if (!res.changes.length && !(!scopeId && requestedCount(instruction, laid ? laid.pages.length : 0))) { const out = {summary: res.summary || 'No change was made.', changes: [], notes: res.notes}; setAiResult(out); setAiBusy(''); return out; }
         /* new sources the change relies on travel with the document */
         const used = new Set(res.doc.sections.flatMap(s => s.sources)); const next = clone(res.doc); used.forEach(sid => { if (!next.sources[sid] && r.sources[sid]) next.sources[sid] = r.sources[sid]; });
         res.changes.forEach(c => { const s = next.sections.find(x => x.id === c.section); if (s) s.ai = 'Changed by Claude: ' + trunc(asked, 120); });
@@ -486,11 +508,48 @@ export function createStudioUI(ui){
            a change to one section only reflows */
         if (ts && !scopeId && !(o.pageSecs && o.pageSecs.length) && final.category !== 'one_pager') { setAiBusy('Balancing the pages…'); const f = await enforcePages(final, {ts, brand, sample: caps.sample, r, onStep: setAiBusy}); final = f.doc; fitNotes = f.notes; }
         else if (ts) { const l = layoutDoc(final, ts, brand, {auto: true}); if (l.fixes.length) final = applyOps(final, l.fixes, {}).doc; }
+        if (o.onStep && fitNotes !== undefined && ts && !scopeId && final.category !== 'one_pager') o.onStep('Balanced the ' + unit + 's');
+        /* outside research the material now cites gets its source notes (kept in step with every change) */
+        const cites = citationOps(final); if (cites.length) final = applyOps(final, cites, {}).doc;
+        const usedWeb = webIds.filter(id => final.sections.some(x => (x.sources || []).includes(id)));
         setDoc(final); persist(final, checks); bump(n => n + 1);
-        if (rowRef.current) saveVersion(app, rowRef.current, final, 'ai', 'Claude: ' + trunc(asked, 120)).catch(() => {});
-        setAiResult({summary: res.summary, changes: res.changes, notes: res.notes.concat(fitNotes), undoable: true}); setAiText('');
-      } catch (e) { setAiResult({summary: 'That didn’t work: ' + (e.message || 'try again.'), changes: [], notes: []}); }
-      setAiBusy('');
+        let version = null;
+        if (rowRef.current) { try { version = await saveVersion(app, rowRef.current, final, 'ai', 'Claude: ' + trunc(asked, 120)); } catch (e) {} }
+        if (o.onStep) o.onStep('Saved' + (version ? ' as version ' + version : ''));
+        const out = {summary: res.summary, changes: res.changes, notes: res.notes.concat(fitNotes), undoable: true, version, webUsed: usedWeb.length};
+        setAiResult(out); setAiText('');
+        setAiBusy(''); return out;
+      } catch (e) { const out = {summary: e && e.code === 'budget_reached' ? e.message : 'That didn’t work: ' + ((e && e.message) || 'try again.'), changes: [], notes: [], error: true}; setAiResult(out); setAiBusy(''); return out; }
+    }
+
+    /* ---- the conversation: each message becomes research (when asked for), edits, a version and a reply ---- */
+    const saveChat = list => { const row = rowRef.current; if (!row || readOnly) return; row.composition = Object.assign({}, row.composition, {chat: list.slice(-80)}); app.brand.api.update('creative_materials', row.id, {composition: row.composition}).catch(() => {}); };
+    async function chatTurn(text, scope){
+      const t = asStr(text); if (!t || aiBusy || readOnly) return;
+      const sc = scope || {};
+      const userMsg = {id: newId('m'), role: 'user', text: t, scope: sc.label || 'Whole document', at: new Date().toISOString(), by: me()};
+      const history = chat.filter(m => !m.error).map(m => ({role: m.role, text: m.role === 'user' ? m.text : m.text + (m.changes && m.changes.length ? ' (' + m.changes.join('; ') + ')' : '')}));
+      let list = chat.concat([userMsg]); setChat(list); saveChat(list); setAiText('');
+      const steps = []; const step = x => { steps.push(x); setLiveSteps(steps.slice()); };
+      setLiveSteps([]);
+      let research = null; let researchNote = '';
+      if (wantsResearch(t, researchOn)) {
+        setAiBusy('Researching…');
+        try {
+          const req = researchRequest({instruction: t, doc, mission: site.kb && site.kb.org && site.kb.org.mission, names: (lib.stories || []).map(s => s.name).concat((app.stories || []).map(s => s.alias)).filter(Boolean), urls: urlsIn(t)});
+          research = await runResearch(caps.sample, req, ev => step(ev.text));
+          step('Kept ' + research.findings.length + ' finding' + (research.findings.length === 1 ? '' : 's') + ' from ' + new Set(research.findings.map(f => f.url)).size + ' source' + (new Set(research.findings.map(f => f.url)).size === 1 ? '' : 's'));
+          if (research.unavailable.length) researchNote = research.unavailable.join(' ');
+        } catch (e) {
+          step(e.code === 'budget_reached' ? 'Research stopped: this month’s AI budget is used up' : 'Research couldn’t run: ' + ((e && e.message) || 'unavailable'));
+          if (e.code === 'budget_reached') { const m = {id: newId('m'), role: 'assistant', text: e.message, steps: steps.slice(), at: new Date().toISOString(), error: true}; list = list.concat([m]); setChat(list); saveChat(list); setLiveSteps([]); setAiBusy(''); return; }
+        }
+      }
+      const res = await refine(t, sc.id || null, Object.assign({}, sc.opts || {}, {chat: history, research, onStep: step}));
+      const out = res || {summary: 'No change was made.', changes: [], notes: []};
+      if (out.changes && out.changes.length) steps.splice(Math.max(0, steps.length - 1), 0, 'Changed ' + out.changes.length + ' thing' + (out.changes.length === 1 ? '' : 's'));
+      const msg = {id: newId('m'), role: 'assistant', text: out.summary || 'Done.', changes: (out.changes || []).map(c => c.label).slice(0, 12), notes: (out.notes || []).concat(researchNote ? [researchNote] : []).slice(0, 6), steps: steps.slice(), version: out.version || null, research: research ? research.findings.map(f => ({title: f.title, publisher: f.publisher, url: f.url})) : [], at: new Date().toISOString(), error: !!out.error, undoable: !!out.undoable};
+      list = list.concat([msg]); setChat(list); saveChat(list); setLiveSteps([]);
     }
     async function fixOverflow(how){
       if (how === 'convert') { change([{op: 'settings', settings: {allowMore: true, maxPages: 2}}], 'Allow a second page', {autofix: false}); showToast('This one-pager may now run to two pages.'); return; }
@@ -621,13 +680,23 @@ export function createStudioUI(ui){
     const r = rowRef.current; const status = r ? r.status : 'unsaved';
     const selChecks = selSec ? checks.filter(c => c.sec === selSec.id) : [];
     const editEl = editing && laid ? (() => { for (let pi = 0; pi < laid.pages.length; pi++) { const e = laid.pages[pi].els.find(x => x.sec === editing.sec && x.field === editing.field && x.type === 'text'); if (e) return {e, pi}; } return null; })() : null;
-    const sourcesOf = s => (s ? s.sources : Object.keys(doc.sources)).map(sid => doc.sources[sid]).filter(Boolean);
+    /* doc-wide: only sources the material actually uses (plus any outside research found for it) */
+    const usedIds = new Set(doc.sections.flatMap(x => (x.sources || []).concat(Object.values(x.fields || {}).flatMap(v => Array.isArray(v) ? v.flatMap(it => (it && it.sources) || []) : []))));
+    const sourcesOf = s => (s ? s.sources : Object.keys(doc.sources).filter(id => usedIds.has(id) || (doc.sources[id] && doc.sources[id].kind === 'web'))).map(sid => doc.sources[sid]).filter(Boolean);
+    const usedIn = id => doc.sections.filter(x => (x.sources || []).includes(id) && x.type !== 'sources').map(x => trunc(asStr(x.fields.title || x.fields.name) || TYPES[x.type].label, 30));
+    const aiSecs = (selSec ? [selSec] : doc.sections).filter(x => x.ai && x.ai !== 'auto-citations' && !Object.keys(x.edited || {}).length);
+    const srcItem = s0 => html`<li key=${s0.id}><span className=${'sd-cls cls-' + s0.cls}>${SOURCE_CLASSES[s0.cls] || s0.cls}</span>
+      <strong>${s0.url && s0.kind === 'web' ? html`<a href=${s0.url} target="_blank" rel="noopener noreferrer">${s0.label}</a>` : s0.label}</strong>
+      ${s0.kind === 'web' ? html`<small>${[s0.publisher, s0.date].filter(Boolean).join(' · ')}${s0.verified ? html` · <span className="sd-verified">Quote checked against the page</span>` : ' · Summarized from the page'}</small>${s0.finding ? html`<small>${trunc(s0.finding, 220)}</small>` : null}${s0.quote ? html`<small>“${trunc(s0.quote, 180)}”</small>` : null}${usedIn(s0.id).length ? html`<small className="muted">Used in: ${usedIn(s0.id).join(', ')}</small>` : html`<small className="muted">Found but not used yet</small>`}`
+        : html`${s0.excerpt ? html`<small>“${trunc(s0.excerpt, 180)}”</small>` : null}${s0.scope ? html`<small>${s0.scope}${s0.period ? ' · ' + s0.period : ''}</small>` : null}${s0.conflict ? html`<small className="warn-note">${s0.conflict}</small>` : null}${s0.url ? html`<a className="small" href=${s0.url} target="_blank" rel="noopener noreferrer">${s0.url.replace('https://', '')}</a>` : null}`}
+      ${s0.retrievedAt ? html`<small className="muted">Read ${fmtDate(s0.retrievedAt)}</small>` : null}</li>`;
     /* what a refinement applies to: the selected element, the selected section, the page in view, or everything */
     const FIELD_NAMES = {title: 'headline', subtitle: 'subheading', kicker: 'kicker', body: 'text', text: 'quotation', items: 'list', photo: 'photo', name: 'name', action: 'call to action'};
     const fieldLabel = field ? (FIELD_NAMES[String(field).split('.')[0]] || String(field).split('.')[0]) : '';
     const tgt = target === 'auto' ? (selSec ? (field ? 'element' : 'section') : 'doc') : target;
     const tgtOk = tgt === 'doc' || tgt === 'page' || (tgt === 'section' && selSec) || (tgt === 'element' && selSec && field);
-    const runRefine = text => { if (tgt === 'element' && selSec && field) return refine(text, selSec.id, {field: fieldLabel}); if ((tgt === 'section' || tgt === 'element') && selSec) return refine(text, selSec.id); if (tgt === 'page' && nPages > 1) return refine(text, null, {page: curPage + 1, pageSecs: laid ? [...new Set(laid.boxes.filter(b => b.page === curPage).map(b => b.sec))] : []}); return refine(text, null); };
+    const secName = x => trunc(asStr(x.fields.title || x.fields.name) || TYPES[x.type].label, 40);
+    const runRefine = text => { if (tgt === 'element' && selSec && field) return chatTurn(text, {id: selSec.id, label: fieldLabel + ' in ' + secName(selSec), opts: {field: fieldLabel}}); if ((tgt === 'section' || tgt === 'element') && selSec) return chatTurn(text, {id: selSec.id, label: secName(selSec)}); if (tgt === 'page' && nPages > 1) return chatTurn(text, {label: unit + ' ' + (curPage + 1), opts: {page: curPage + 1, pageSecs: laid ? [...new Set(laid.boxes.filter(b => b.page === curPage).map(b => b.sec))] : []}}); return chatTurn(text); };
     /* the section list in the Design tab follows the selected section, otherwise the page in view */
     const outPage = sel && laid && laid.boxes.some(b => b.sec === sel) ? laid.boxes.find(b => b.sec === sel).page : curPage;
     const sizeOf = pg => ({width: pg.w * scale + 'px', height: pg.h * scale + 'px'});
@@ -687,31 +756,46 @@ export function createStudioUI(ui){
             <button className="icon-btn sd-panel-toggle" aria-label="Editing panel" aria-pressed=${side} title=${side ? 'Hide the editing panel' : 'Show the editing panel'} onClick=${() => setSide(o => !o)}><${Icon} name="spark" size=${17} /></button>
           </div>` : null}
         </main>
-        ${side ? html`<aside className="sd-side" aria-label="Refine, design and details">
-          <div className="sd-tabs" role="tablist">${[['ai', 'Refine'], ['design', 'Design'], ['details', 'Details' + (errs.length ? ' · ' + errs.length : '')]].map(([k, l]) => html`<button key=${k} role="tab" aria-selected=${panel === k} id=${'sd-tab-' + k} className=${'sd-tab' + (k === 'details' && errs.length ? ' bad' : '')} onClick=${() => k === 'details' ? openVersions() : setPanel(k)}>${l}</button>`)}</div>
-          ${panel === 'ai' ? html`<section className="sd-panel sd-refine">
-            <h3 className="sd-ph">Make it yours.</h3>
-            <p className="small muted">What would you like to change?</p>
-            <label className="sd-target"><span className="sr-only">Apply to</span><${Icon} name="target" size=${17} /><select className="select" id="sd-target" value=${target} onChange=${e => setTarget(e.target.value)}>
-              <option value="auto">${selSec ? (field ? 'Selected element: ' + fieldLabel + ' in ' + trunc(asStr(selSec.fields.title || selSec.fields.name) || TYPES[selSec.type].label, 24) : 'Selected section: ' + trunc(asStr(selSec.fields.title || selSec.fields.name) || TYPES[selSec.type].label, 30)) : 'Whole document'}</option>
-              ${selSec || target !== 'auto' ? html`<option value="doc">Whole document</option>` : null}
-              ${nPages > 1 ? html`<option value="page">Current ${unit} (${curPage + 1}: ${pageLabel(curPage)})</option>` : null}
-              ${selSec ? html`<option value="section">Selected section</option>` : null}
-              ${selSec && field ? html`<option value="element">Selected element (${fieldLabel})</option>` : null}
-            </select></label>
-            ${!tgtOk ? html`<p className="small warn-note">Select it on the ${unit} first (click it once).</p>` : null}
-            <textarea className="textarea" id="sd-ai-text" rows="4" placeholder=${tgt === 'element' ? 'e.g. Make the headline bolder and shorter.' : tgt === 'section' ? 'e.g. Make this more relevant to elementary school teachers.' : tgt === 'page' ? 'e.g. Add more color and a photo to this ' + unit + '.' : 'e.g. Add another page about our existing partnerships.'} value=${aiText} disabled=${readOnly} onChange=${e => setAiText(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) runRefine(aiText); }}></textarea>
-            <button className="btn btn-primary sd-apply" id="sd-ai-go" disabled=${!asStr(aiText) || !!aiBusy || readOnly || !tgtOk} onClick=${() => runRefine(aiText)}>Apply changes</button>
-            ${aiBusy ? html`<p className="small mt-busy" role="status"><span className="mt-spin" aria-hidden="true"></span> ${aiBusy}</p>` : null}
-            ${aiResult ? html`<div className="sd-airesult" id="sd-airesult"><p className="small"><strong>${aiResult.summary || 'Done.'}</strong></p>${aiResult.changes.length ? html`<ul className="small">${aiResult.changes.map((c, i) => html`<li key=${i}>${c.label}</li>`)}</ul>` : null}${(aiResult.notes || []).map((n, i) => html`<p key=${i} className="small muted">${n}</p>`)}${aiResult.undoable ? html`<button className="btn btn-quiet btn-sm" id="sd-ai-undo" onClick=${undo}><${Icon} name="undo" size=${14} /> Undo this change</button>` : null}</div>` : null}
-            <h4 className="sd-quick-h">Quick refinements</h4>
-            <div className="sd-quick">
-              <button className="sd-qbtn" disabled=${readOnly || !!aiBusy || !tgtOk} onClick=${() => runRefine('Make this more visually expressive and artistic: bolder headlines, more ABG color and more of the approved photography. Keep every fact.')}>Make more expressive</button>
-              <button className="sd-qbtn" disabled=${readOnly || !!aiBusy || !tgtOk} onClick=${() => runRefine('Simplify the layout: fewer, larger elements and more white space. Keep every fact.')}>Simplify the layout</button>
-              <button className="sd-qbtn" disabled=${readOnly || !!aiBusy || !tgtOk} onClick=${() => { const t = window.prompt('What tone? (e.g. warmer, more formal, more energetic)', 'warmer'); if (t) runRefine('Adjust the tone to be ' + t + '. Keep every fact.'); }}>Adjust the tone</button>
-              <button className="sd-qbtn" disabled=${readOnly || !!aiBusy || !tgtOk} onClick=${() => runRefine('Make this more concise without losing any facts.')}>Make more concise</button>
-              <button className="sd-qbtn" disabled=${readOnly} onClick=${cycleLayout}>${selSec ? 'Try another layout' : 'New design, same content'}</button>
-              <button className="sd-qbtn" disabled=${readOnly || !selSec || !Object.values(TYPES[selSec.type].fields).some(v => v === 'photo' || v === 'photos')} onClick=${() => replacePhoto(selSec.id, TYPES[selSec.type].fields.photo ? 'photo' : 'photos.0')}>Replace image</button>
+        ${side ? html`<aside className="sd-side" aria-label="Chat, design and details">
+          <div className="sd-tabs" role="tablist">${[['ai', 'Chat'], ['design', 'Design'], ['details', 'Details' + (errs.length ? ' · ' + errs.length : '')]].map(([k, l]) => html`<button key=${k} role="tab" aria-selected=${panel === k} id=${'sd-tab-' + k} className=${'sd-tab' + (k === 'details' && errs.length ? ' bad' : '')} onClick=${() => k === 'details' ? openVersions() : setPanel(k)}>${l}</button>`)}</div>
+          ${panel === 'ai' ? html`<section className="sd-panel sd-refine sd-chat" aria-label="Creative assistant">
+            <div className="sd-thread" id="sd-thread" role="log" aria-live="polite">
+              ${!chat.length ? html`<div className="sd-chat-hello"><h3 className="sd-ph">Make it yours.</h3><p className="small muted">Tell me what to change, the way you'd tell a designer: “Make the opening more emotional”, “Add a page about employee volunteering”, “Find a study on arts and student well-being and use it on page 2”. I edit the material directly, and every change is a version you can undo.</p></div>` : null}
+              ${chat.map((m, i) => m.role === 'user' ? html`<div key=${m.id || i} className="sd-msg me"><p>${m.text}</p>${m.scope && m.scope !== 'Whole document' ? html`<small className="sd-msg-scope">${m.scope}</small>` : null}</div>`
+                : html`<div key=${m.id || i} className=${'sd-msg ai' + (m.error ? ' err' : '')} id=${i === chat.length - 1 ? 'sd-airesult' : undefined}>
+                  ${(m.steps || []).length ? html`<ul className="sd-steps">${m.steps.map((x, k) => html`<li key=${k}><${Icon} name="check" size=${14} /> ${x}</li>`)}</ul>` : null}
+                  <p>${m.text}</p>
+                  ${(m.changes || []).length ? html`<details className="sd-msg-more"><summary>${m.changes.length} change${m.changes.length === 1 ? '' : 's'}</summary><ul className="small">${m.changes.map((c, k) => html`<li key=${k}>${c}</li>`)}</ul></details>` : null}
+                  ${(m.research || []).length ? html`<details className="sd-msg-more"><summary>Research used (${m.research.length})</summary><ul className="small sd-msg-src">${m.research.map((r0, k) => html`<li key=${k}><a href=${r0.url} target="_blank" rel="noopener noreferrer">${r0.title}</a> <span className="muted">${r0.publisher}</span></li>`)}</ul></details>` : null}
+                  ${(m.notes || []).map((n, k) => html`<p key=${k} className="small muted">${n}</p>`)}
+                  ${i === chat.length - 1 && m.undoable && !aiBusy ? html`<button className="btn btn-quiet btn-sm" id="sd-ai-undo" onClick=${undo}><${Icon} name="undo" size=${14} /> Undo this change</button>` : null}
+                </div>`)}
+              ${aiBusy ? html`<div className="sd-msg ai working" role="status">${liveSteps.length ? html`<ul className="sd-steps">${liveSteps.map((x, k) => html`<li key=${k} className=${k === liveSteps.length - 1 ? 'now' : ''}>${k === liveSteps.length - 1 ? html`<span className="mt-spin" aria-hidden="true"></span>` : html`<${Icon} name="check" size=${14} />`} ${x}</li>`)}</ul>` : null}<p className="small mt-busy"><span className="mt-spin" aria-hidden="true"></span> ${aiBusy}</p></div>` : null}
+              <div ref=${chatEnd}></div>
+            </div>
+            <div className="sd-composer">
+              <label className="sd-target"><span className="sr-only">Apply to</span><${Icon} name="target" size=${17} /><select className="select select-sm" id="sd-target" value=${target} onChange=${e => setTarget(e.target.value)}>
+                <option value="auto">${selSec ? (field ? 'Selected element: ' + fieldLabel + ' in ' + trunc(asStr(selSec.fields.title || selSec.fields.name) || TYPES[selSec.type].label, 24) : 'Selected section: ' + trunc(asStr(selSec.fields.title || selSec.fields.name) || TYPES[selSec.type].label, 30)) : 'Whole document'}</option>
+                ${selSec || target !== 'auto' ? html`<option value="doc">Whole document</option>` : null}
+                ${nPages > 1 ? html`<option value="page">Current ${unit} (${curPage + 1}: ${pageLabel(curPage)})</option>` : null}
+                ${selSec ? html`<option value="section">Selected section</option>` : null}
+                ${selSec && field ? html`<option value="element">Selected element (${fieldLabel})</option>` : null}
+              </select></label>
+              ${!tgtOk ? html`<p className="small warn-note">Select it on the ${unit} first (click it once).</p>` : null}
+              <textarea className="textarea" id="sd-ai-text" rows="3" placeholder="Ask for changes, add research or give creative direction…" value=${aiText} disabled=${readOnly} onChange=${e => setAiText(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (asStr(aiText) && tgtOk && !aiBusy) runRefine(aiText); } }}></textarea>
+              <div className="sd-composer-row">
+                <button type="button" className="icon-btn" id="sd-ref" title="Use a document as a design reference" aria-label="Add a design reference" disabled=${readOnly} onClick=${design}><${Icon} name="paperclip" size=${18} /></button>
+                <button type="button" className=${'sd-research' + (researchOn ? ' on' : '')} id="sd-research" aria-pressed=${researchOn} title=${researchOn ? 'Research is on: I may search the web and read pages for this message (about 1¢ a search).' : 'Research is off: I search the web only when you ask me to find something or paste a link.'} disabled=${readOnly} onClick=${() => setResearchOn(v => !v)}><${Icon} name="globe" size=${17} /> ${researchOn ? 'Research on' : 'Research off'}</button>
+                <button className="btn btn-primary btn-sm sd-apply" id="sd-ai-go" aria-label="Send" disabled=${!asStr(aiText) || !!aiBusy || readOnly || !tgtOk} onClick=${() => runRefine(aiText)}><${Icon} name="send" size=${16} /> Send</button>
+              </div>
+              <details className="sd-ideas"><summary>Ideas</summary><div className="sd-quick">
+                <button className="sd-qbtn" disabled=${readOnly || !!aiBusy || !tgtOk} onClick=${() => runRefine('Make this more visually expressive and artistic: bolder headlines, more ABG color and more of the approved photography. Keep every fact.')}>Make more expressive</button>
+                <button className="sd-qbtn" disabled=${readOnly || !!aiBusy || !tgtOk} onClick=${() => runRefine('Simplify the layout: fewer, larger elements and more white space. Keep every fact.')}>Simplify the layout</button>
+                <button className="sd-qbtn" disabled=${readOnly || !!aiBusy || !tgtOk} onClick=${() => runRefine('Make this feel less corporate and more like ABG: warmer, more human, more artistic. Keep every fact.')}>Less corporate</button>
+                <button className="sd-qbtn" disabled=${readOnly || !!aiBusy || !tgtOk} onClick=${() => runRefine('Make this more concise without losing any facts.')}>Make more concise</button>
+                <button className="sd-qbtn" disabled=${readOnly} onClick=${cycleLayout}>${selSec ? 'Try another layout' : 'New design, same content'}</button>
+                <button className="sd-qbtn" disabled=${readOnly || !selSec || !Object.values(TYPES[selSec.type].fields).some(v => v === 'photo' || v === 'photos')} onClick=${() => replacePhoto(selSec.id, TYPES[selSec.type].fields.photo ? 'photo' : 'photos.0')}>Replace image</button>
+              </div></details>
             </div>
           </section>` : null}
           ${panel === 'design' ? html`<section className="sd-panel sd-designp">
@@ -757,7 +841,8 @@ export function createStudioUI(ui){
               ${!readOnly && checks.some(c => ['length', 'footer', 'overlap', 'space'].includes(c.code)) ? html`<button className="btn btn-ghost btn-sm" onClick=${fixLayout}>Fix the layout automatically</button>` : null}
               <p className="small muted">Checks run after every change and again before export and approval. Errors block approval.</p></details>
             <details className="sd-dsec" id="sd-sources" open=${!!selSec}><summary><span>${selSec ? 'Sources for this section' : 'Sources'}</span><span className="sd-badge">${sourcesOf(selSec).length}</span></summary>
-              ${sourcesOf(selSec).length ? html`<ul className="sd-srclist">${sourcesOf(selSec).map(s => html`<li key=${s.id}><span className=${'sd-cls cls-' + s.cls}>${SOURCE_CLASSES[s.cls] || s.cls}</span><strong>${s.label}</strong>${s.excerpt ? html`<small>“${trunc(s.excerpt, 180)}”</small>` : null}${s.scope ? html`<small>${s.scope}${s.period ? ' · ' + s.period : ''}</small>` : null}${s.conflict ? html`<small className="warn-note">${s.conflict}</small>` : null}${s.url ? html`<a className="small" href=${s.url} target="_blank" rel="noopener noreferrer">${s.url.replace('https://', '')}</a>` : null}${s.retrievedAt ? html`<small className="muted">Read ${fmtDate(s.retrievedAt)}</small>` : null}</li>`)}</ul>` : html`<p className="small muted">${selSec ? (Object.keys(selSec.edited || {}).length ? 'Written by staff.' : 'No source recorded for this section.') : 'No sources recorded.'}</p>`}</details>
+              ${sourcesOf(selSec).length ? SOURCE_GROUPS.map(g => { const list = sourcesOf(selSec).filter(g.has); return list.length ? html`<div key=${g.key} className="sd-srcgroup" data-group=${g.key}><p className="sd-srcgroup-h">${g.label} <span className="muted">${list.length}</span></p><ul className="sd-srclist">${list.map(s0 => srcItem(s0))}</ul></div>` : null; }) : html`<p className="small muted">${selSec ? (Object.keys(selSec.edited || {}).length ? 'Written by staff.' : 'No source recorded for this section.') : 'No sources recorded.'}</p>`}
+              ${aiSecs.length ? html`<div className="sd-srcgroup" data-group="ai"><p className="sd-srcgroup-h">AI interpretation <span className="muted">${aiSecs.length}</span></p><p className="small muted">Claude wrote the wording of ${selSec ? 'this section' : aiSecs.length + ' section' + (aiSecs.length === 1 ? '' : 's')} from the sources above. Facts and figures are checked against them; the framing is Claude’s, so read it before sharing.</p></div>` : null}</details>
             <details className="sd-dsec" id="sd-versionlist"><summary><span>Versions</span>${versions ? html`<span className="sd-badge">${versions.length}</span>` : null}</summary>
               ${r && !readOnly ? html`<button className="btn btn-ghost btn-sm" id="sd-saveversion" onClick=${saveNamedVersion}><${Icon} name="save" size=${15} /> Save this version</button>` : null}
               ${versions === null ? html`<div className="skeleton" style=${{height: '60px'}}></div>` : !versions.length ? html`<p className="small muted">No saved versions yet.</p>` : html`<ul className="sd-vlist">${versions.map(v => html`<li key=${v.id || v.n}><span><strong>Version ${v.n}</strong><small>${v.note || v.kind} · ${fmtDate(v.created_at)}${v.created_by ? ' · ' + String(v.created_by).split('@')[0] : ''}</small></span>${!readOnly ? html`<button className="btn btn-quiet btn-sm" onClick=${() => restore(v)}>Restore</button>` : null}</li>`)}</ul>`}</details>

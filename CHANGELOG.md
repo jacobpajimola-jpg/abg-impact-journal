@@ -2,6 +2,45 @@
 
 All notable changes to the ABG Impact Hub. Versions follow `src/version.js`.
 
+## 1.7.0 (December 2026)
+
+The Material Builder becomes a conversational, research-capable creative assistant.
+
+### Added
+- **Chat with the Material Builder.** The editor's first tab is now a conversation. Ask for anything the way you would
+  ask a designer ("make the opening more emotional", "add a page about employee volunteering", "why did you choose
+  this layout?") and Claude edits the material directly, then replies with what it changed, the steps it took and the
+  version it saved. Follow-ups understand the earlier conversation. Questions get an answer without changes. Changes
+  can target the whole document, the current page, a selected section or a selected element. Every change is a
+  version you can undo or restore, and the conversation is saved with the material (undo never erases it).
+- **Web research with citations (off by default).** Turn on the globe ("Research on"), ask for a study or statistic,
+  or paste a link, and Claude searches the web and reads pages on ABG's server using Anthropic's web search and web
+  fetch tools. The steps shown are the real operations ("Searched: …", "Read: …"). Only findings from pages the
+  research actually saw are kept; a quote is marked checked only when it appears in the page text. Outside research
+  is attributed in the text, listed in a **Source notes** block kept up to date automatically, and never presented
+  as ABG's own results. Research requests carry the topic, audience, purpose, ABG's public description and pasted
+  links only: never story text, student names or journal data.
+- **Research when creating a material.** The same toggle on the Create screen; the progress list shows each step.
+- **Sources panel by kind of evidence:** ABG metrics and stories, ABG website/documents/brand, external research
+  (link, publisher, date, whether the quote was checked, and where it is used), and AI interpretation.
+- **Seven new layouts:** Poster headline, Heading beside text, Program cards, Stat cards, Big numbers, Statement
+  quote and Statement call to action. Claude now chooses structure freely (the material type is direction, not a
+  template), and each new material gets a different design angle so repeated requests don't look alike.
+- **AI usage & budget** (Settings › Brand & AI, administrators): this month's spending against a monthly budget
+  (default $30), spending by feature, searches per research request, pages read per request, and whether research
+  starts on. Every AI request is metered on the server; when the budget is reached, new AI requests stop with a clear
+  message (recording, transcription and manual editing keep working).
+
+### Server
+- New Edge Function `studio` (research streaming, usage status) and `supabase/ai-usage.sql` (tables `ai_usage`,
+  `ai_settings`). The `ai` function now records usage and enforces the budget; it works as before if the tables
+  don't exist yet. A research request stops cleanly before Supabase's 150-second limit.
+
+### Tests
+- `tests/research.test.mjs` (privacy scrub, finding checks, citations), `tests/studio-function.test.ts` and
+  `tests/ai-function.test.ts` (Deno, simulated Supabase and Anthropic: streaming, quote checks, costs, limits,
+  budget refusal), plus a new end-to-end suite for the Builder (52 checks).
+
 ## 1.6.0 (December 2026)
 
 Final audit before the handoff to ABG.

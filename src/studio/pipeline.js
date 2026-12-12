@@ -12,6 +12,7 @@ import { trimTo } from './compose.js';
 import { defaultPages } from './guides.js';
 import { applyOps } from './schema.js';
 import { numbersIn } from './qa.js';
+import { addResearch, citationOps } from './research.js';
 
 let tsPromise = null;
 /* one typesetter for measuring (fonts load once); exports make their own */
@@ -41,7 +42,7 @@ export async function generate(request, hint, ctx, onStep){
   step('Reading the request…');
   let brief = interpret(request, hint);
   if (ctx.caps && ctx.caps.sample && !(hint && hint.category && hint.audience)) {
-    try { brief = mergeInterpretation(brief, await ctx.caps.sample.json(interpretPrompt(request), {modelTier: 'quick'})); } catch (e) {}
+    try { brief = mergeInterpretation(brief, await ctx.caps.sample.json(interpretPrompt(request), {modelTier: 'quick', feature: 'material'})); } catch (e) {}
   }
   if (hint && hint.category) { brief.category = hint.category; if (brief.category === 'one_pager') brief.pages = 1; }
   /* creative direction: what staff chose, or ABG Signature */
@@ -58,18 +59,33 @@ export async function generate(request, hint, ctx, onStep){
   if (!brief.pages) brief.pages = defaultPages(brief.category, r);
   /* only photos that actually load are offered (a missing file is replaced now, not reported later) */
   if (ctx.photoOk && r.photos.length) { const okList = await Promise.all(r.photos.map(p => Promise.race([ctx.photoOk(p.src).then(() => true, () => false), new Promise(res => setTimeout(() => res(false), 8000))]))); r.photos = r.photos.filter((p, i) => okList[i]); }
+  /* outside research, only when staff turned it on or asked for it; it runs server-side and never sees journal content */
+  let researched = null; const researchNotes = [];
+  if (ctx.research && ctx.caps && ctx.caps.sample) {
+    step('Researching outside evidence for ' + (brief.audienceText || 'this audience') + '…');
+    try {
+      researched = await ctx.research(brief, step);
+      if (researched && researched.findings.length) addResearch(r, researched, {});
+      else researchNotes.push('Research found nothing reliable enough to cite, so the material uses ABG’s own sources only.');
+      if (researched && researched.unavailable && researched.unavailable.length) researchNotes.push(researched.unavailable.join(' '));
+    } catch (e) { researchNotes.push(e && e.code === 'budget_reached' ? e.message : 'Research couldn’t run (' + ((e && e.message) || 'unavailable') + '), so the material uses ABG’s own sources only.'); }
+  }
   step(ctx.caps && ctx.caps.sample ? 'Planning ' + (brief.category === 'one_pager' ? 'the page' : brief.pages + (brief.category === 'slide_deck' ? ' slides' : ' pages')) + ' and writing for ' + (brief.audienceText || 'this audience') + '…' : 'Assembling the content from ABG’s own words…');
   let proposal = null;
   if (ctx.caps && ctx.caps.sample) {
     const n = pagesFor(brief);
     /* short materials in one reply; longer ones planned first, then written a few pages at a time, in parallel */
-    if (n <= 2) { try { const raw = await ctx.caps.sample.json(composePrompt(r, ctx.guide)); proposal = fromProposal(raw, r, ctx.guide); } catch (e) { proposal = null; } }
-    else { try { proposal = await composeInSteps(r, ctx, step); } catch (e) { proposal = null; } }
+    const failed = e => { proposal = null; if (e && e.code === 'budget_reached') researchNotes.push(e.message + ' This version was assembled from ABG’s own words without Claude.'); };
+    if (n <= 2) { try { const raw = await ctx.caps.sample.json(composePrompt(r, ctx.guide), {feature: 'material'}); proposal = fromProposal(raw, r, ctx.guide); } catch (e) { failed(e); } }
+    else { try { proposal = await composeInSteps(r, ctx, step); } catch (e) { failed(e); } }
     if (proposal) proposal.ai = true;
   }
   if (!proposal) proposal = fallbackDoc(r, ctx.guide);
   let doc = buildDoc(r, proposal, ctx.guide);
   doc.meta.composedBy = proposal.ai ? 'claude' : 'rules';
+  if (researched) doc.meta.research = {at: new Date().toISOString(), summary: researched.summary || '', found: researched.findings.length, dropped: researched.dropped || 0};
+  /* research the material cites gets source notes before the pages are balanced */
+  const cites = citationOps(doc); if (cites.length) doc = applyOps(doc, cites, {}).doc;
   /* what the Impact Journal looked like when this material was made, so a reopened material can show that its
      source stories have changed since, without ever changing the material itself */
   doc.meta.journal = {at: new Date().toISOString(), period: brief.period && brief.period.label ? brief.period.label : '', stories: (r.stories || []).map(x => ({id: x.storyId, title: x.title, updatedAt: (journal && (journal.stories || []).find(y => y.id === x.storyId) || {}).updatedAt || ''})).filter(x => x.id),
@@ -79,7 +95,7 @@ export async function generate(request, hint, ctx, onStep){
   const fit = await enforcePages(doc, {ts, brand: ctx.brand, sample: ctx.caps && ctx.caps.sample, r, onStep: step});
   step('Checking layout, sources and permissions…');
   const checks = checkDoc(fit.doc, fit.laid, {ts, allowed: allowedForDoc(fit.doc), imageErrors: null, external: true});
-  const notes = (proposal.notes || []).concat(fit.notes);
+  const notes = (proposal.notes || []).concat(researchNotes, fit.notes);
   if (!ctx.site || !ctx.site.programs.some(p => !p.notIndexed)) notes.unshift('The official website hasn’t been read yet, so program details are limited. Refresh it in Brand & Resources › Official ABG Website.');
   return {doc: fit.doc, laid: fit.laid, checks, steps: fit.steps, notes, retrieval: r, brief, allowed: allowedFrom(r)};
 }
@@ -87,12 +103,12 @@ export async function generate(request, hint, ctx, onStep){
 /* plan, then write the pages in groups at the same time; a group that fails is retried once a page at a time */
 async function composeInSteps(r, ctx, step){
   const sample = ctx.caps.sample; const b = r.brief; const n = pagesFor(b); const slides = b.category === 'slide_deck';
-  const planRaw = await sample.json(planPrompt(r, ctx.guide));
+  const planRaw = await sample.json(planPrompt(r, ctx.guide), {feature: 'material'});
   const plan = ((planRaw && planRaw.plan) || []).filter(p => p && +p.page >= 1).map(p => ({page: Math.round(+p.page), purpose: String(p.purpose || '').slice(0, 200), photos: (p.photos || []).map(String).slice(0, 6), sections: (p.sections || []).slice(0, 8)}));
   if (plan.length < Math.min(n, 2)) throw new Error('no plan');
   step('Writing ' + n + (slides ? ' slides' : ' pages') + ' from the plan…');
   const groups = pageGroups(Math.max(n, plan.length), slides);
-  const write = pages => sample.json(pagesPrompt(r, ctx.guide, plan, pages)).then(x => (x && x.sections) || []);
+  const write = pages => sample.json(pagesPrompt(r, ctx.guide, plan, pages), {feature: 'material'}).then(x => (x && x.sections) || []);
   const results = await Promise.all(groups.map(g => write(g).catch(async () => { const parts = await Promise.all(g.map(p => write([p]).catch(() => []))); return parts.flat(); })));
   const sections = results.flat().map(s => Object.assign({}, s, {page: Math.round(+s.page) || 0})).sort((a, b2) => (a.page || 0) - (b2.page || 0));
   if (!sections.length) throw new Error('no sections');

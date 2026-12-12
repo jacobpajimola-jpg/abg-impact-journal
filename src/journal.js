@@ -1748,6 +1748,7 @@ const ICONS = {
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   send: '<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/>',
+  paperclip: '<path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
@@ -6929,6 +6930,52 @@ function SetBlock({id, title, sub, info, action, children}){
     ${children}
   </section>`;
 }
+/* ---------- AI usage & budget (v1.7): spending by feature, the monthly budget and research defaults ---------- */
+const AI_FEATURES = {material: 'Creating materials', chat: 'Material Builder chat', research: 'Web research', story: 'Writing stories', interview: 'Interview guidance', search: 'Search and insights', other: 'Other'};
+function AiUsagePanel(){
+  const app = useApp(); const {showToast, aiSettings, aiSpend, reloadAiStatus} = app;
+  const api = window.__platform && window.__platform.brand;
+  const [rows, setRows] = useState(null); const [err, setErr] = useState('');
+  const [form, setForm] = useState(null); const [saving, setSaving] = useState(false);
+  const monthStart = useMemo(() => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); }, []);
+  const load = useCallback(async () => { setErr(''); try { setRows(api && api.aiUsage ? await api.aiUsage(monthStart) : []); } catch (e) { setErr(e.missing ? 'missing' : (e.message || 'Couldn’t load usage.')); setRows([]); } if (reloadAiStatus) reloadAiStatus(); }, [monthStart]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (aiSettings && !form) setForm({monthly_budget: Number(aiSettings.monthly_budget) || 30, research_default: !!aiSettings.research_default, max_searches: Number(aiSettings.max_searches) || 5, max_fetches: Number(aiSettings.max_fetches) || 5}); }, [aiSettings]);
+  if (err === 'missing' || (rows && !aiSettings && !rows.length)) return html`<p className="small muted" id="ai-usage-missing">Usage tracking isn’t set up on the server yet. Run <code>supabase/ai-usage.sql</code> once in the Supabase SQL Editor and deploy the <code>studio</code> function (see TECHNICAL.md). Until then, AI features work without a budget limit.</p>`;
+  if (!rows) return html`<p className="small muted">Loading…</p>`;
+  const done = rows.filter(r => r.status !== 'failed');
+  const spent = aiSpend ? aiSpend.spent : done.reduce((a, r) => a + Number(r.cost_usd || 0), 0);
+  const budget = form ? form.monthly_budget : (aiSpend ? aiSpend.budget : 30);
+  const pct = budget > 0 ? Math.min(100, Math.round(spent / budget * 100)) : 0;
+  const byFeature = {}; done.forEach(r => { const k = AI_FEATURES[r.feature] ? r.feature : 'other'; const o = byFeature[k] || (byFeature[k] = {cost: 0, n: 0, searches: 0}); o.cost += Number(r.cost_usd || 0); o.n++; o.searches += Number(r.searches || 0); });
+  const money = v => '$' + (v < 10 ? v.toFixed(2) : v.toFixed(0));
+  const dirty = form && aiSettings && (form.monthly_budget !== Number(aiSettings.monthly_budget) || form.research_default !== !!aiSettings.research_default || form.max_searches !== Number(aiSettings.max_searches) || form.max_fetches !== Number(aiSettings.max_fetches));
+  async function save(){
+    if (!form || !(form.monthly_budget >= 1 && form.monthly_budget <= 1000)) { showToast('Set a budget between $1 and $1,000.'); return; }
+    setSaving(true);
+    try { await api.aiSettingsPut({monthly_budget: form.monthly_budget, research_default: form.research_default, max_searches: Math.max(1, Math.min(10, form.max_searches)), max_fetches: Math.max(0, Math.min(10, form.max_fetches)), updated_by: String((window.__platform && window.__platform.email) || '')}); await reloadAiStatus(); showToast('AI settings saved'); }
+    catch (e) { showToast(e.message || 'Couldn’t save.'); }
+    setSaving(false);
+  }
+  return html`<div className="ai-usage" id="ai-usage">
+    <div className="ai-meter" role="group" aria-label="This month">
+      <p className="ai-meter-h"><strong id="ai-spent">${money(spent)}</strong> <span className="muted">of ${money(budget)} this month</span></p>
+      <div className="ai-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${pct} aria-label=${pct + '% of the monthly AI budget used'}><span style=${{width: pct + '%'}} className=${pct >= 90 ? 'hot' : pct >= 70 ? 'warm' : ''}></span></div>
+      <p className="small muted">${pct >= 100 ? 'The budget is reached: new AI requests are paused until it’s raised or the month ends.' : pct >= 80 ? 'Getting close to the budget.' : done.length + ' AI request' + (done.length === 1 ? '' : 's') + ' this month.'}</p>
+    </div>
+    ${Object.keys(byFeature).length ? html`<table className="ai-table" id="ai-by-feature"><thead><tr><th scope="col">Feature</th><th scope="col">Requests</th><th scope="col">Searches</th><th scope="col">Cost</th></tr></thead><tbody>
+      ${Object.entries(byFeature).sort((a, b) => b[1].cost - a[1].cost).map(([k, o]) => html`<tr key=${k}><td>${AI_FEATURES[k]}</td><td>${o.n}</td><td>${o.searches || '–'}</td><td>${money(o.cost)}</td></tr>`)}
+    </tbody></table>` : null}
+    ${form ? html`<div className="ai-form">
+      <label className="small">Monthly budget (USD)<input className="input input-sm" id="ai-budget" type="number" min="1" max="1000" step="1" value=${form.monthly_budget} onChange=${e => setForm(Object.assign({}, form, {monthly_budget: Number(e.target.value)}))} /></label>
+      <label className="small">Web searches per research request<input className="input input-sm" id="ai-max-searches" type="number" min="1" max="10" value=${form.max_searches} onChange=${e => setForm(Object.assign({}, form, {max_searches: Number(e.target.value)}))} /></label>
+      <label className="small">Pages read per research request<input className="input input-sm" id="ai-max-fetches" type="number" min="0" max="10" value=${form.max_fetches} onChange=${e => setForm(Object.assign({}, form, {max_fetches: Number(e.target.value)}))} /></label>
+      <label className="ai-check small"><input type="checkbox" id="ai-research-default" checked=${form.research_default} onChange=${e => setForm(Object.assign({}, form, {research_default: e.target.checked}))} /> Start the Material Builder with web research on</label>
+      <button type="button" className="btn btn-primary btn-sm" id="ai-save" disabled=${!dirty || saving} onClick=${save}>${saving ? 'Saving…' : 'Save'}</button>
+    </div>` : null}
+  </div>`;
+}
+
 function SetRow({label, hint, info, children, id}){
   return html`<div className="set-row" id=${id}><div className="set-row-text"><strong>${label}${info ? html` <${InfoTip} text=${info} label=${label} />` : null}</strong>${hint ? html`<small>${hint}</small>` : null}</div><div className="set-row-control">${children}</div></div>`;
 }
@@ -7200,6 +7247,9 @@ function SettingsView({section, tab: tab0}){
         <${SetRow} label="Student privacy" hint="Materials use first names only, and only with documented permission; otherwise a public alias or 'a student'." />
       </div>
     <//>
+    ${isAdmin ? html`<${SetBlock} id="usage" title="AI usage & budget" sub="What Claude has cost this month, and the limit that keeps it predictable." info="Every AI request is recorded on the server with its tokens, searches and cost. When this month's spending reaches the budget, new AI requests stop until the budget is raised or the month ends. Recording, transcription and manual editing keep working.">
+      <div className="set-panel"><${AiUsagePanel} /></div>
+    <//>` : null}
     <${SetBlock} id="website" title="Official ABG website" sub="The Creative Studio reads artsbridgingthegap.org for programs, published figures and photos to review.">
       <div className="set-panel set-rows"><${SetRow} label="Website knowledge" hint="Refreshed weekly, or on demand.">
         <button type="button" className="btn btn-ghost btn-sm" id="set-open-website" onClick=${() => nav('materials', {tab: 'resources', sub: 'website'})}>Open in Materials <${Icon} name="arrow" size=${16} /></button><//></div>
@@ -7430,6 +7480,10 @@ function App(){
   }, [caps.status]);
   /* Brand Library and Creative Studio (supabase/brand.sql); 'missing' until that runs */
   const [brandRaw, setBrandRaw] = useState({state: 'loading'});
+  /* v1.7: the AI budget and Material Builder research settings (null until the server is set up) */
+  const [aiSettings, setAiSettings] = useState(null); const [aiSpend, setAiSpend] = useState(null);
+  const reloadAiStatus = useCallback(async () => { const st = caps.sample && caps.sample.status ? await caps.sample.status() : null; if (st && st.settings) { setAiSettings(st.settings); setAiSpend({spent: Number(st.spent) || 0, budget: Number(st.budget) || 0}); } }, [caps.sample]);
+  useEffect(() => { if (caps.status === 'ready') reloadAiStatus(); }, [caps.status]);
   const reloadBrand = useCallback(async () => {
     const api = window.__platform && window.__platform.brand;
     if (!api) { setBrandRaw({state: 'missing'}); return; }
@@ -7471,7 +7525,7 @@ function App(){
   const storyById = useCallback(id => visibleStories.find(x => x.id === id) || null, [visibleStories]);
   const shownStudents = useMemo(() => demoHidden ? students.filter(x => !x.demo) : students, [students, demoHidden]);
   const shownStaff = useMemo(() => demoHidden ? staffPeople.filter(x => !x.demo) : staffPeople, [staffPeople, demoHidden]);
-  const ctx = {caps, updateMe, stories: shownStories, testStories, storyById, students: shownStudents, staffPeople: shownStaff, allStaff: staffPeople, subs, subsState, reloadSubs, allStories, allStudents, backlog, backlogLoaded, storiesLoaded, metrics, settings, route, nav, openSheet, closeSheet, showToast, safeWrite,
+  const ctx = {caps, aiSettings, aiSpend, reloadAiStatus, updateMe, stories: shownStories, testStories, storyById, students: shownStudents, staffPeople: shownStaff, allStaff: staffPeople, subs, subsState, reloadSubs, allStories, allStudents, backlog, backlogLoaded, storiesLoaded, metrics, settings, route, nav, openSheet, closeSheet, showToast, safeWrite,
     readOnly, role: role || 'user', isAdmin: role === 'admin', mat, brand};
   const focus = caps.status === 'ready' && (route.name === 'review' || (route.name === 'interview' && wantsGuided(route.params)) || (route.name === 'record' && (route.params || {}).legacy));
   let content;

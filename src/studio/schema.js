@@ -9,26 +9,26 @@ export const SCHEMA = 'abg-doc/1';
 
 /* field kinds: line (one line), para (paragraphs), photo, list of items with their own fields */
 export const TYPES = {
-  hero:     {label: 'Hero', group: 'Opening', fields: {kicker: 'line', title: 'title', subtitle: 'para', photo: 'photo'}, variants: ['band', 'photo', 'split', 'minimal'], factual: false},
+  hero:     {label: 'Hero', group: 'Opening', fields: {kicker: 'line', title: 'title', subtitle: 'para', photo: 'photo'}, variants: ['band', 'photo', 'split', 'minimal', 'poster'], factual: false},
   intro:    {label: 'Editorial introduction', group: 'Text', fields: {title: 'line', body: 'para'}, variants: ['lede', 'columns'], factual: false},
-  text:     {label: 'Text section', group: 'Text', fields: {title: 'line', body: 'para'}, variants: ['one', 'two'], factual: false},
-  programs: {label: 'Programs', group: 'Organization', fields: {title: 'line', intro: 'para', items: {name: 'line', body: 'para', meta: 'line'}}, variants: ['grid', 'list', 'feature'], factual: true},
-  stats:    {label: 'Impact statistics', group: 'Impact', fields: {title: 'line', items: {value: 'stat', label: 'line', note: 'line'}, note: 'line'}, variants: ['row', 'table', 'feature'], factual: true},
+  text:     {label: 'Text section', group: 'Text', fields: {title: 'line', body: 'para'}, variants: ['one', 'two', 'sidebar'], factual: false},
+  programs: {label: 'Programs', group: 'Organization', fields: {title: 'line', intro: 'para', items: {name: 'line', body: 'para', meta: 'line'}}, variants: ['grid', 'list', 'feature', 'cards'], factual: true},
+  stats:    {label: 'Impact statistics', group: 'Impact', fields: {title: 'line', items: {value: 'stat', label: 'line', note: 'line'}, note: 'line'}, variants: ['row', 'table', 'feature', 'cards', 'big'], factual: true},
   chart:    {label: 'Data visualization', group: 'Impact', fields: {title: 'line', items: {value: 'stat', label: 'line'}, note: 'line'}, variants: ['bars'], factual: true},
   photo:    {label: 'Photo feature', group: 'Media', fields: {photo: 'photo', title: 'line', body: 'para', caption: 'line'}, variants: ['full', 'left', 'right'], factual: false},
   collage:  {label: 'Photo collage', group: 'Media', fields: {photos: 'photos', caption: 'line'}, variants: ['grid', 'mosaic', 'strip'], factual: false},
-  quote:    {label: 'Testimonial', group: 'Stories', fields: {text: 'para', attribution: 'line'}, variants: ['pull', 'band'], factual: true},
+  quote:    {label: 'Testimonial', group: 'Stories', fields: {text: 'para', attribution: 'line'}, variants: ['pull', 'band', 'large'], factual: true},
   story:    {label: 'Story', group: 'Stories', fields: {title: 'line', body: 'para', photo: 'photo', attribution: 'line'}, variants: ['side', 'stacked'], factual: true},
   partners: {label: 'Partnerships', group: 'Organization', fields: {title: 'line', intro: 'para', items: {name: 'line'}}, variants: ['columns', 'inline'], factual: true},
   timeline: {label: 'Timeline', group: 'Organization', fields: {title: 'line', items: {when: 'line', title: 'line', body: 'para'}}, variants: ['vertical', 'horizontal'], factual: true},
   steps:    {label: 'Steps', group: 'Action', fields: {title: 'line', items: {title: 'line', body: 'para'}}, variants: ['numbered', 'row'], factual: false},
-  cta:      {label: 'Call to action', group: 'Action', fields: {title: 'line', body: 'para', action: 'line'}, variants: ['band', 'box'], factual: false},
+  cta:      {label: 'Call to action', group: 'Action', fields: {title: 'line', body: 'para', action: 'line'}, variants: ['band', 'box', 'statement'], factual: false},
   contact:  {label: 'Contact', group: 'Action', fields: {title: 'line', body: 'para'}, variants: ['panel', 'line'], factual: false},
   sources:  {label: 'Source notes', group: 'Text', fields: {body: 'para'}, variants: ['notes'], factual: false},
 };
 export const VARIANT_LABELS = {band: 'Color band', photo: 'Full photo', split: 'Split with photo', minimal: 'Minimal', lede: 'Large lede', columns: 'Two columns', one: 'One column', two: 'Two columns',
   grid: 'Grid', list: 'List', feature: 'Featured', row: 'Row', table: 'Table', bars: 'Bar chart', full: 'Full width', left: 'Photo left', right: 'Photo right', mosaic: 'Mosaic', strip: 'Photo strip', pull: 'Pull quote',
-  side: 'Photo beside', stacked: 'Photo above', inline: 'Inline', vertical: 'Vertical', horizontal: 'Horizontal', numbered: 'Numbered list', box: 'Boxed', panel: 'Panel', line: 'Single line', notes: 'Notes'};
+  side: 'Photo beside', stacked: 'Photo above', inline: 'Inline', vertical: 'Vertical', horizontal: 'Horizontal', numbered: 'Numbered list', box: 'Boxed', panel: 'Panel', line: 'Single line', notes: 'Notes', poster: 'Poster headline', sidebar: 'Heading beside text', cards: 'Cards', big: 'Big numbers', large: 'Statement quote', statement: 'Statement with details'};
 
 /* brand-limited style choices */
 export const ACCENTS = {blue: ['#3AAFDF', '#1A76A3', '#E4F2FA'], turquoise: ['#15D8AA', '#0A7F64', '#E3F8F1'], purple: ['#A74A9B', '#8A3880', '#F4E9F3'], orange: ['#F5A239', '#9A5708', '#FDF0DC'], pink: ['#F05DE7', '#B02BA6', '#FBE3F8'], plum: ['#945C8D', '#6E3F68', '#F2E9F0'],
@@ -121,7 +121,7 @@ export function normalizeDoc(d){
   const th = Object.assign({}, x.theme && PRESETS[x.theme.preset] ? PRESETS[x.theme.preset].theme : {}, x.theme || {});
   const base = PRESETS.impact_report.theme;
   const sources = {};
-  Object.values(x.sources || {}).forEach(s => { if (s && s.id) sources[str(s.id, 40)] = {id: str(s.id, 40), kind: str(s.kind, 20) || 'website', cls: SOURCE_CLASSES[s.cls] ? s.cls : 'public', label: str(s.label, 300), url: str(s.url, 500), page: str(s.page, 200), excerpt: str(s.excerpt, 600), retrievedAt: str(s.retrievedAt, 40), period: str(s.period, 80), scope: str(s.scope, 200), conflict: str(s.conflict, 300), ref: str(s.ref, 120)}; });
+  Object.values(x.sources || {}).forEach(s => { if (s && s.id) sources[str(s.id, 40)] = {id: str(s.id, 40), kind: str(s.kind, 20) || 'website', cls: SOURCE_CLASSES[s.cls] ? s.cls : 'public', label: str(s.label, 300), url: str(s.url, 500), page: str(s.page, 200), excerpt: str(s.excerpt, 600), retrievedAt: str(s.retrievedAt, 40), period: str(s.period, 80), scope: str(s.scope, 200), conflict: str(s.conflict, 300), ref: str(s.ref, 120), ...(s.kind === 'web' ? {publisher: str(s.publisher, 120), date: str(s.date, 40), quote: str(s.quote, 300), finding: str(s.finding, 400), verified: !!s.verified} : {})}; });
   return {
     schema: SCHEMA,
     id: str(x.id, 60) || newId('doc'),

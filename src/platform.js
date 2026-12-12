@@ -196,6 +196,7 @@ export function makeSample(sb, url, anonKey){
   async function run(input, opts, json){
     opts = opts || {};
     const body = {input, tier: opts.modelTier || 'default', json: !!json};
+    if (opts.feature) body.feature = opts.feature;
     if (opts.images && opts.images.length) body.images = opts.images;
     const r = await callFunction(sb, url, anonKey, 'ai', body, opts.signal);
     if (r.refused) throw {code: 'refused', message: 'Claude declined this request'};
@@ -218,6 +219,26 @@ export function makeSample(sb, url, anonKey){
     return {json: parseJsonLoose(r.text), vision: r.vision};
   };
   sample.limits = async () => ({maxPromptBytes: 262144});
+  /* v1.7 web research (Edge Function "studio"): streams one JSON line per real operation */
+  sample.research = async (req, onEvent, signal) => {
+    let res;
+    try { res = await fetch(url + '/functions/v1/studio', {method: 'POST', headers: await authHeaders(sb, anonKey), body: JSON.stringify(req), signal}); }
+    catch (e) { if (e && e.name === 'AbortError') throw {code: 'cancelled', message: 'Stopped'}; throw {code: 'upstream_error', message: 'Network error'}; }
+    if (!res.ok) {
+      let p = null; try { p = await res.json(); } catch (e) {}
+      if (res.status === 404) throw {code: 'research_unavailable', message: 'Web research isn’t set up on the server yet.'};
+      throw {code: res.status === 401 ? 'session_expired' : res.status === 429 ? 'rate_limited' : (p && p.code) || 'upstream_error', message: (p && p.error) || ('Research failed (' + res.status + ')')};
+    }
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const {value, done} = await reader.read(); if (done) break;
+      buf += dec.decode(value, {stream: true}); let i;
+      while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line) { try { onEvent(JSON.parse(line)); } catch (e) {} } }
+    }
+    if (buf.trim()) { try { onEvent(JSON.parse(buf.trim())); } catch (e) {} }
+  };
+  /* this month's AI spending and the administrator settings (null when not set up) */
+  sample.status = async () => { try { return await callFunction(sb, url, anonKey, 'studio', {task: 'status'}); } catch (e) { return null; } };
   return sample;
 }
 
@@ -470,6 +491,9 @@ export function makeBrand(sb){
     async chunks(docIds){ if (!docIds.length) return []; const {data, error} = await sb.from('reference_chunks').select('id,document_id,kind,content,page,as_of,meta').in('document_id', docIds).limit(2000); if (error) err(error); return data || []; },
     async searchRefs(q, kinds, docIds, lim){ const {data, error} = await sb.rpc('search_references', {q, kinds: kinds || null, doc_ids: docIds && docIds.length ? docIds : null, lim: lim || 40}); if (error) throw error; return Array.isArray(data) ? data : []; },
     async replaceChunks(docId, rows){ const {error: e1} = await sb.from('reference_chunks').delete().eq('document_id', docId); if (e1) err(e1); for (let i = 0; i < rows.length; i += 200) { const {error} = await sb.from('reference_chunks').insert(rows.slice(i, i + 200).map(r => Object.assign({document_id: docId}, r))); if (error) err(error); } },
+    /* AI usage and the monthly budget (supabase/ai-usage.sql): administrators read usage and change the settings */
+    async aiUsage(sinceISO){ const {data, error} = await sb.from('ai_usage').select('at,feature,model,status,cost_usd,searches,fetches').gte('at', sinceISO).order('at', {ascending: false}).limit(5000); if (error) err(error); return data || []; },
+    async aiSettingsPut(patch){ const {error} = await sb.from('ai_settings').update(Object.assign({}, patch, {updated_at: new Date().toISOString()})).eq('id', 1); if (error) err(error); },
     /* Creative Studio knowledge and editing (supabase/creative-studio.sql) */
     async sitePages(){ const {data, error} = await sb.from('site_pages').select('*'); if (error) err(error); return data || []; },
     async sitePut(row){ const {error} = await sb.from('site_pages').upsert(row); if (error) err(error); return row; },

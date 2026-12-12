@@ -10,7 +10,7 @@ ABG's current plan on each service is not visible from the code; confirm it in e
 |---|---|---|---|
 | Cloudflare Pages | Hosts the app; sign-in and website-reader functions | Free | **$0** |
 | Supabase | Database, sign-in, file storage, server functions | Pro recommended (Free possible) | **$25** on Pro ($0 on Free) |
-| Anthropic Claude API | Interview questions, story drafts, evidence, search, materials | Pay as you go | **≈ $3–15**, by usage (estimate) |
+| Anthropic Claude API | Interview questions, story drafts, evidence, search, materials, Builder chat and web research | Pay as you go, capped by the Hub's monthly AI budget | **≈ $5–20**, by usage (estimate) |
 | Groq | Transcription; optional natural voice | Pay as you go | **≈ $1–3** (estimate) |
 | Domain | `impact.artsbridgingthegap.org` | Subdomain of ABG's existing domain | **$0** extra |
 | Canva | Optional template connection | ABG's existing Canva plan | **$0** extra |
@@ -32,6 +32,16 @@ tokens; Haiku 5.5 (quick tasks) costs $0.10 and $0.50 for prompts up to 100,000 
 Rough cost per action (estimates): drafting a story from an interview ≈ $0.05–0.15; generating a material ≈ $0.10–0.30;
 a search or small rewrite ≈ under $0.01. Example month: 20 stories + 20 materials + everyday searches ≈ $5–10.
 
+**Material Builder chat and research (v1.7), estimates.** A chat message that edits a material sends the material,
+the relevant ABG knowledge and the recent conversation: about **$0.05–0.10** each. Web research is off by default; a
+research request (up to 5 searches and 5 page reads by default) costs about **$0.10–0.30**: searches are $10 per
+1,000 ($0.01 each) plus the tokens of the pages read. Example month: 20 materials + 100 chat messages + 10 research
+requests ≈ $5 + $8 + $2 ≈ **$15**.
+
+**The monthly AI budget.** Settings › Brand & AI › AI usage & budget shows what the Hub has spent this month and stops
+new AI requests at the budget (default **$30**), so a busy month can't surprise ABG. The figures are the Hub's own
+estimate from token counts at list prices; the Anthropic Console bill is the final word.
+
 **Groq: usage-based.** Whisper Large v3 transcription costs $0.111 per hour of audio (minimum 10 seconds per request).
 20 interviews × 20 minutes ≈ 6.7 hours ≈ $0.75. The optional natural voice (Orpheus) costs $22 per million characters;
 spoken questions are cached, so typical use is well under $2 a month.
@@ -43,7 +53,8 @@ Cloudflare Pages. (Supabase's own custom-domain add-on, $10/month, is not needed
 
 | Grows with | Service | Rate |
 |---|---|---|
-| Stories drafted, materials generated, searches | Anthropic | per token (above) |
+| Stories drafted, materials generated, chat edits, searches | Anthropic | per token (above) |
+| Web research | Anthropic web search | $10 per 1,000 searches, plus tokens |
 | Minutes of audio recorded | Groq | $0.111 per hour |
 | Recordings and files stored past 100 GB | Supabase Pro | $0.0213 per GB-month |
 | Database past 8 GB | Supabase Pro | $0.125 per GB-month |
@@ -51,7 +62,8 @@ Cloudflare Pages. (Supabase's own custom-domain add-on, $10/month, is not needed
 
 ## Controls
 
-- Set a **monthly spend limit** in the Anthropic Console and a usage alert in Groq.
+- The Hub's **AI usage & budget** setting stops AI requests at a monthly amount (default $30).
+- Also set a **monthly spend limit** in the Anthropic Console (a second safety net) and a usage alert in Groq.
 - Supabase › Organization › Usage shows storage and bandwidth; Pro can enable a spend cap.
 - The Hub caches spoken questions and only calls AI when someone asks it to.
 
@@ -59,5 +71,5 @@ Cloudflare Pages. (Supabase's own custom-domain add-on, $10/month, is not needed
 
 - Supabase pricing: https://supabase.com/pricing
 - Cloudflare Pages limits and Functions pricing: https://developers.cloudflare.com/pages/platform/limits/ and https://developers.cloudflare.com/pages/functions/pricing/
-- Anthropic API pricing: https://platform.claude.com/docs/en/about-claude/pricing
+- Anthropic API pricing (tokens and web search): https://platform.claude.com/docs/en/about-claude/pricing
 - Groq pricing: https://groq.com/pricing and https://console.groq.com/docs/model/whisper-large-v3

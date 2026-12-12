@@ -4,6 +4,7 @@
  * for word, no figure that isn't in a source) before the layout engine places anything. Without Claude, a
  * deterministic composer builds the same kind of document from the same sources, quoting the website's own words.
  * Also here: the prompts for targeted and document-wide refinement and for condensing to fit. */
+import { researchBlock } from './research.js';
 import { TYPES, VARIANT_LABELS, normalizeDoc, normalizeSection, compactDoc, newId, applyOps, textOf, PRESETS } from './schema.js';
 import { DIRECTION_THEMES, DEFAULT_DIRECTION, artFor } from './art.js';
 import { numbersIn } from './qa.js';
@@ -45,6 +46,7 @@ function block(r){
   if (r.refText) lines.push('\nREFERENCE NOTES (from uploaded documents; facts here may be historical, never override the website or the Impact Journal):\n' + r.refText);
   if (r.photos.length) { lines.push('\nAPPROVED PHOTOS (refer to them as I1, I2…):'); r.photos.forEach((p, i) => lines.push(`I${i + 1}: ${p.alt}${p.program ? ' (' + p.program + ')' : ''}`)); }
   lines.push('\nCONTACT [B1]: ' + [r.contact.websiteLabel || r.contact.website, r.contact.email, r.contact.instagram].filter(Boolean).join(' · '));
+  const rb = researchBlock(r); if (rb) lines.push(rb);
   return lines.join('\n');
 }
 export function composePrompt(r, guide){
@@ -61,6 +63,7 @@ Length: EXACTLY ${n} ${unit}${n === 1 ? '' : 's'}${b.pagesExplicit ? ' (the staf
 ${guideText(b.category, n)}
 
 Creative direction: ${CREATIVE[b.direction || DEFAULT_DIRECTION]} ${CATEGORY_FEEL[b.category] || ''}
+Creative freedom: the material type says what it is for, not how it must look. Choose the structure, order, emphasis and variants that best serve this request and audience; two materials of the same type should not look alike. Angle for this version: ${angleFor(b)}. Explicit instructions in the request always win over these preferences.
 ${ABG_IDENTITY}
 ABG voice principles: ${(v.principles || []).slice(0, 6).join(' ')}
 Content strategy for this audience: ${r.strategy.why.join(' ')}${r.strategy.stats ? '' : ' Do NOT include statistics or a stats section.'}
@@ -91,8 +94,12 @@ const CATEGORY_FEEL = {
   impact_report: 'An impact report is editorial and data-driven, photography-rich and well structured, with expressive chapter openings.',
   partnership_packet: 'A partnership packet is sophisticated, approachable and credible, with restrained artistic accents.',
   slide_deck: 'A slide deck is cinematic and story-driven: one idea per slide, big images, few words.',
-  one_pager: 'A one-pager is bold, colorful and campaign-inspired: one strong headline, a photo strip if photos exist, and a clear ask.',
+  one_pager: 'A one-pager is bold and immediate: one strong headline, strong imagery when photos exist, and a clear ask.',
 };
+
+/* a different design angle each time, so repeated requests don't come out identical (a staff-chosen seed repeats it) */
+const ANGLES = ['lead with one powerful image and let the words follow', 'lead with a bold statement headline (the poster hero) and big type', 'lead with the human story, then widen to the evidence', 'lead with a striking figure if the sources have one, then explain what it means', 'an editorial magazine feel: headings beside text, statement quotes, generous white space', 'a confident campaign feel: color fields, cards and a strong statement call to action', 'a documentary feel: photo features alternating with short, concrete text'];
+export function angleFor(b){ const k = Number.isInteger(b && b.seed) ? b.seed : Math.floor(Math.random() * ANGLES.length); if (b && !Number.isInteger(b.seed)) b.seed = k; return ANGLES[((k % ANGLES.length) + ANGLES.length) % ANGLES.length]; }
 
 /* every number the sources shown to Claude contain (full program text and passages, not only the short excerpts) */
 export function numbersAllowed(r){
@@ -248,12 +255,15 @@ export function adaptComposition(doc){
 }
 
 /* ---------- refinement ---------- */
-export function refinePrompt(doc, instruction, scopeId, r, pageOf, pageCount){
+export function refinePrompt(doc, instruction, scopeId, r, pageOf, pageCount, extra){
+  const x = extra || {};
   const scope = scopeId ? doc.sections.find(s => s.id === scopeId) : null;
   const slides = doc.format === 'slide'; const unit = slides ? 'slide' : 'page';
   const cur = pageCount || null; const tgt = doc.settings.pages || null;
-  return `You are editing an Arts Bridging the Gap ${doc.category.replace('_', ' ')} for ${doc.audience || 'a general audience'}${cur ? ' (currently ' + cur + ' ' + unit + 's' + (tgt ? ', set to ' + tgt : '') + ')' : ''}.
-Instruction from staff: ${JSON.stringify(String(instruction).slice(0, 800))}
+  const convo = (x.chat || []).slice(-8).map(m => (m.role === 'user' ? 'Staff: ' : 'You: ') + String(m.text || '').slice(0, 400)).join('\n');
+  return `You are the creative partner editing an Arts Bridging the Gap ${doc.category.replace('_', ' ')} for ${doc.audience || 'a general audience'}${cur ? ' (currently ' + cur + ' ' + unit + 's' + (tgt ? ', set to ' + tgt : '') + ')' : ''}, in an ongoing conversation with ABG staff about this material.
+${doc.request ? 'The material was first requested as: ' + JSON.stringify(String(doc.request).slice(0, 600)) + '\n' : ''}${convo ? 'Conversation so far (most recent last):\n' + convo + '\n' : ''}Instruction from staff (their new message): ${JSON.stringify(String(instruction).slice(0, 1500))}
+Carry the request out directly in the document with operations; don't just describe what could be done. Resolve "it", "that page" and "the second section" from the conversation and the document. If the message is only a question, answer it in "summary" and return no operations. If something asked for isn't possible (a figure ABG doesn't have, a source that wasn't found), do the rest and say what you couldn't do. Explicit instructions from staff override your own creative preferences.
 ${scope ? 'Change ONLY the selected section ' + scope.id + ' (' + TYPES[scope.type].label + '). Do not touch any other section.' : 'This is a document-wide change. Change only what the instruction concerns and keep everything else exactly as it is. Fields listed under "edited" were written by staff: leave them unless the instruction is about them.'}
 Never remove or rewrite sections the instruction doesn't concern: adding a page adds content, it doesn't take any away (remove only when asked to shorten, cut or reorganize).
 How to carry out common requests:
@@ -275,7 +285,7 @@ ${r ? block(r) : ''}
 COMPONENTS:
 ${catalog()}
 
-Reply with JSON only: {"summary": "<one sentence: what you changed>", "ops": [ ... ]}
+Reply with JSON only: {"summary": "<your reply to staff, one to three sentences: what you changed and why, or the answer to their question>", "ops": [ ... ]}
 Operations: {"op":"set","section":"<id>","field":"title|body|subtitle|kicker|text|attribution|caption|action|intro|note|photo|items.<itemId>.<field>","value":"..."}, {"op":"items","section":"<id>","items":[{...}]}, {"op":"variant","section":"<id>","variant":"..."}, {"op":"style","section":"<id>","style":{"tone":"plain|tint|accent|dark","spacing":"tight|normal|loose","align":"left|center"}}${scope ? '' : ', {"op":"add","after":"<section id or null for the start>","section":{"type":"...","variant":"...","fields":{...},"sources":["..."],"pageBreak":false}}, {"op":"remove","section":"<id>"}, {"op":"move","section":"<id>","to":<index>}, {"op":"break","section":"<id>","on":true|false}, {"op":"pages","count":<n>}, {"op":"theme","theme":{"preset":"impact_report|editorial|bright|campaign"} or {"direction":"professional|signature|bold"} or {"accent":"...","heading":"bitter|anton|poppins","density":"airy|balanced|compact"}}'}. Photos: "photo":"I2".`;
 }
 /* which approved photo (I1, I2…) each section shows now, so "replace this photo" picks a different one */

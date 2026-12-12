@@ -23,8 +23,8 @@ export const onColor = bg => ratio('#FFFFFF', bg) >= ratio(INK, bg) ? '#FFFFFF' 
 const accentText = (c, bg) => ratio(c.acc, bg) >= 4.5 ? c.acc : ratio(c.accInk, bg) >= 4.5 ? c.accInk : onColor(bg);
 
 /* the layout variants worth trying when space is short (the engine measures each and keeps the most compact) */
-const ALTS = {hero: ['split', 'band', 'minimal'], intro: ['columns', 'lede'], text: ['two', 'one'], programs: ['grid', 'list', 'feature'], stats: ['row', 'table', 'feature'], photo: ['left', 'right', 'full'], collage: ['grid', 'mosaic'],
-  quote: ['pull', 'band'], story: ['side', 'stacked'], partners: ['inline', 'columns'], timeline: ['horizontal', 'vertical'], steps: ['row', 'numbered'], cta: ['box', 'band'], contact: ['line', 'panel']};
+const ALTS = {hero: ['split', 'band', 'minimal'], intro: ['columns', 'lede'], text: ['two', 'one'], programs: ['grid', 'list', 'feature'], stats: ['row', 'table', 'feature', 'cards'], photo: ['left', 'right', 'full'], collage: ['grid', 'mosaic'],
+  quote: ['pull', 'band', 'large'], story: ['side', 'stacked'], partners: ['inline', 'columns'], timeline: ['horizontal', 'vertical'], steps: ['row', 'numbered'], cta: ['box', 'band'], contact: ['line', 'panel']};
 export const FACES_USED = [['bitter', 600], ['bitter', 700], ['anton', 400], ['lato', 400], ['lato', 700], ['outfit', 300], ['outfit', 400], ['outfit', 600], ['poppins', 400], ['poppins', 600], ['poppins', 700]];
 
 /* ---------- typography, colors and spacing for one document ---------- */
@@ -138,20 +138,24 @@ const B = {};
 B.hero = (ctx, sec, box, place) => {
   const f = sec.fields; const v = sec.variant; const s = ctx.s;
   const first = place && place.first;
-  const fullBleed = first && (v === 'band' || v === 'photo');
+  const fullBleed = first && (v === 'band' || v === 'photo' || v === 'poster');
   /* the logo sits in the top corner: on letter pages the opening text runs beside it instead of below it */
   const la = ctx.brand.asset && ctx.brand.asset('logo-color');
   const logoW = first && !ctx.slide && la ? 34 * la.w / la.h + 26 : 0;
   const logoZone = first && ctx.slide ? 120 : first && !ctx.slide && (v === 'split' || (v === 'minimal' && sec.style.align === 'center' && ctx.art.center)) ? 58 : 0;
-  if (v === 'photo' || v === 'band') {
+  if (v === 'photo' || v === 'band' || v === 'poster') {
     const x0 = fullBleed ? 0 : box.x, w0 = fullBleed ? ctx.fmt.w : box.w;
-    const pad = (ctx.slide ? 72 : 28);
+    const pad = (ctx.slide ? 72 : 28) * (v === 'poster' ? 1.3 : 1);
     const innerX = fullBleed ? ctx.M : box.x + pad, innerW = fullBleed ? ctx.CW : box.w - 2 * pad;
-    const bg = v === 'photo' ? DARK : ctx.c.acc;
-    const tw = ctx.slide ? innerW * 0.78 : Math.min(innerW * 0.88, innerW - (v === 'photo' ? 0 : logoW));
+    const bg = v === 'photo' ? DARK : v === 'poster' ? ctx.c.tint : ctx.c.acc;
+    const tw = ctx.slide ? innerW * 0.78 : Math.min(innerW * (v === 'poster' ? 0.94 : 0.88), innerW - (v === 'photo' ? 0 : logoW));
+    /* poster: an oversized headline on a soft color field, with a bold accent stripe */
+    const d0 = ctx.ty.display; if (v === 'poster') ctx.ty.display = Object.assign({}, d0, {size: d0.size * 1.3, minSize: d0.minSize * 1.1});
     const tb = titleBlock(ctx, sec, {x: innerX, w: tw, bg: v === 'photo' ? DARK : bg}, 'display');
+    ctx.ty.display = d0;
     const sub = f.subtitle ? tx(ctx, innerX, 0, Math.min(innerW * 0.8, tw), ctx.ty.lede, f.subtitle, {role: 'body', sec: sec.id, field: 'subtitle', color: onColor(bg), bg}) : null;
-    const textH = tb.h + (sub ? sub.h + 10 * s : 0);
+    const subGap = (v === 'poster' ? 18 : 10) * s;
+    const textH = tb.h + (sub ? sub.h + subGap : 0);
     const minH = logoZone + pad + textH + pad + (fullBleed && !ctx.slide ? 6 : 0);
     const h = v === 'photo' ? Math.max(minH, flexH(ctx, sec, ctx.slide ? 810 : 250, ctx.slide ? 810 : 380)) : Math.max(minH, flexH(ctx, sec, minH, minH + (ctx.slide ? 300 : 70)));
     const els = [];
@@ -161,9 +165,10 @@ B.hero = (ctx, sec, box, place) => {
       const ov = textH + pad * 2;
       els.push({type: 'rect', id: ctx.id('overlay'), role: 'overlay', sec: sec.id, x: x0, y: h - ov, w: w0, h: ov, fill: DARK, opacity: 0.62, bleed: fullBleed});
     } else els.push({type: 'rect', id: ctx.id('band'), role: 'band', sec: sec.id, x: x0, y: 0, w: w0, h, fill: bg, bleed: fullBleed});
+    if (v === 'poster') els.push({type: 'rect', id: ctx.id('stripe'), role: 'decor', sec: sec.id, x: x0, y: 0, w: (ctx.slide ? 26 : 12), h, fill: ctx.c.acc, bleed: fullBleed});
     const ty0 = v === 'photo' ? h - pad - textH : Math.max(logoZone + pad, (h - textH) / 2 + logoZone / 2);
     els.push(...shift(tb.els, 0, ty0).map(e => Object.assign(e, {bg: v === 'photo' ? DARK : bg, over: v === 'photo' ? 'overlay' : 'band'})));
-    if (sub) els.push(Object.assign(sub, {y: ty0 + tb.h + 10 * s, over: v === 'photo' ? 'overlay' : 'band', bg: v === 'photo' ? DARK : bg}));
+    if (sub) els.push(Object.assign(sub, {y: ty0 + tb.h + subGap, over: v === 'photo' ? 'overlay' : 'band', bg: v === 'photo' ? DARK : bg}));
     return blk(h, els, {flex: true, bleedTop: fullBleed, topKind: v === 'photo' ? 'photo' : onColor(bg) === '#FFFFFF' ? 'dark' : 'light'});
   }
   if (v === 'split') {
@@ -203,6 +208,15 @@ B.intro = (ctx, sec, box) => {
   return stack([head, body], 10 * ctx.s);
 };
 B.text = (ctx, sec, box) => {
+  if (sec.variant === 'sidebar' && sec.fields.title) {
+    /* editorial: the heading in a narrow column beside the text */
+    const g = 22 * ctx.s; const lw = box.w * (ctx.slide ? 0.36 : 0.32); const rx = box.x + lw + g, rw = box.w - lw - g;
+    const head = titleBlock(ctx, sec, {x: box.x, w: lw, bg: box.bg}, 'h2');
+    const ps = paraParts(ctx, sec, 'body', {x: rx, w: rw, bg: box.bg});
+    const first = blk(Math.max(head.h, ps[0] ? ps[0].h : 0), head.els.concat(ps[0] ? ps[0].els : []));
+    const parts = [first].concat(ps.slice(1));
+    return Object.assign(stack(parts, 8 * ctx.s), {parts, partGap: 8 * ctx.s});
+  }
   const head = sec.fields.title ? titleBlock(ctx, sec, box, 'h2') : null;
   if (sec.variant === 'two') return stack([head, twoCols(ctx, sec, 'body', box)], 10 * ctx.s);
   const ps = paraParts(ctx, sec, 'body', box);
@@ -245,7 +259,7 @@ B.programs = (ctx, sec, box) => {
   } else {
     const n = items.length <= 2 ? Math.max(1, items.length) : items.length === 4 ? 2 : 3;
     const g = 16 * s; const w = (box.w - g * (n - 1)) / n;
-    for (let i = 0; i < items.length; i += n) { const cs = items.slice(i, i + n).map((it, j) => card(it, box.x + j * (w + g), w, false)); const els = []; cs.forEach(c => els.push(...c.els)); rows.push({h: Math.max(...cs.map(c => c.h)), els}); }
+    for (let i = 0; i < items.length; i += n) { const cs = items.slice(i, i + n).map((it, j) => card(it, box.x + j * (w + g), w, v === 'cards')); const els = []; cs.forEach(c => els.push(...c.els)); const hh = Math.max(...cs.map(c => c.h)); if (v === 'cards') els.filter(e => e.role === 'panel').forEach(e => { e.h = hh; }); rows.push({h: hh, els}); }
   }
   const rg = v === 'list' ? 0 : 14 * s;
   const parts = head.h ? (rows.length ? [stack([head, rows[0]], 12 * s)].concat(rows.slice(1)) : [head]) : rows;
@@ -265,7 +279,28 @@ B.stats = (ctx, sec, box) => {
     const nt = tx(ctx, x, 0, w, ctx.ty.small, it.note, {role: 'meta', sec: sec.id, field: 'items.' + it.id + '.note', color: box.bg === ctx.c.paper ? MUTED : fg, bg: box.bg});
     return stack([num && blk(num.h, [num]), lab && blk(lab.h, [lab]), nt && blk(nt.h, [nt])], 4 * s);
   };
-  if (v === 'table') {
+  if (v === 'cards' && items.length) {
+    /* each figure on its own tinted card */
+    const n = Math.min(ctx.slide ? 4 : 3, items.length); const g = 12 * s; const w = (box.w - g * (n - 1)) / n; const pad = 12 * s;
+    const cbg = box.bg === ctx.c.tint ? ctx.c.paper : ctx.c.tint;
+    const ink0 = statColor;
+    for (let i = 0; i < items.length; i += n) {
+      const cs = items.slice(i, i + n).map((it, j) => { const x = box.x + j * (w + g); const c0 = cell(it, x + pad, w - 2 * pad); c0.els.forEach(e => { e.bg = cbg; if (e.role !== 'stat') e.color = e.role === 'meta' ? MUTED : INK; else e.color = ratio(ink0, cbg) >= 3 ? ink0 : ctx.c.statInk; }); return {x, h: c0.h + 2 * pad + 4 * s, els: shift(c0.els, 0, pad + 4 * s)}; });
+      const hh = Math.max(...cs.map(c => c.h)); const els = [];
+      cs.forEach(c => { els.push({type: 'rect', id: ctx.id('card'), role: 'panel', sec: sec.id, x: c.x, y: 0, w, h: hh, fill: cbg}, {type: 'rect', id: ctx.id('cardbar'), role: 'decor', sec: sec.id, x: c.x, y: 0, w, h: 4 * s, fill: ctx.c.stat}); els.push(...c.els); });
+      rows.push({h: hh, els});
+    }
+  } else if (v === 'big' && items.length) {
+    /* poster figures: one oversized number per row with its meaning beside it */
+    const nw = box.w * 0.42; const g = 18 * s;
+    rows = items.map((it, i) => {
+      const num = tx(ctx, box.x, 0, nw, Object.assign({}, ctx.ty.stat, {size: ctx.ty.stat.size * 1.9, minSize: ctx.ty.stat.size * 1.2}), it.value, {role: 'stat', sec: sec.id, field: 'items.' + it.id + '.value', color: statColor, bg: box.bg, maxLines: 1});
+      const right = stack([tx(ctx, box.x + nw + g, 0, box.w - nw - g, ctx.ty.lede, it.label, {role: 'statlabel', sec: sec.id, field: 'items.' + it.id + '.label', color: fg, bg: box.bg}), tx(ctx, box.x + nw + g, 0, box.w - nw - g, ctx.ty.small, it.note, {role: 'meta', sec: sec.id, field: 'items.' + it.id + '.note', color: box.bg === ctx.c.paper ? MUTED : fg, bg: box.bg})].filter(Boolean).map(e => blk(e.h, [e])), 3 * s);
+      const h = Math.max(num ? num.h : 0, right.h);
+      const top = i ? 10 * s : 0;
+      return {h: h + top + 10 * s, els: (i ? [{type: 'line', id: ctx.id('rule'), role: 'decor', sec: sec.id, x1: box.x, y1: 0, x2: box.x + box.w, y2: 0, color: RULE, width: 0.75}] : []).concat(num ? [Object.assign(num, {y: top})] : [], shift(right.els, 0, top + Math.max(0, ((num ? num.h : 0) - right.h) / 2)))};
+    });
+  } else if (v === 'table') {
     const vw = 96 * s;
     rows = items.map((it, i) => {
       const num = tx(ctx, box.x, 0, vw, Object.assign({}, ctx.ty.stat, {size: ctx.ty.stat.size * 0.72, minSize: ctx.ty.stat.size * 0.55}), it.value, {role: 'stat', sec: sec.id, field: 'items.' + it.id + '.value', color: statColor, bg: box.bg, maxLines: 1});
@@ -283,7 +318,7 @@ B.stats = (ctx, sec, box) => {
   }
   const parts = [head ? (rows.length ? stack([head, rows[0]], 12 * s) : head) : rows[0]].concat(head ? rows.slice(1) : rows.slice(1)).filter(Boolean);
   if (note) parts.push(blk(note.h, [note]));
-  const gapR = v === 'table' ? 0 : 14 * s;
+  const gapR = v === 'table' || v === 'big' ? 0 : v === 'cards' ? 12 * s : 14 * s;
   return Object.assign(stack(parts, gapR), {parts, partGap: gapR});
 };
 B.chart = (ctx, sec, box) => {
@@ -344,6 +379,14 @@ B.collage = (ctx, sec, box) => {
 };
 B.quote = (ctx, sec, box) => {
   const f = sec.fields; const s = ctx.s;
+  if (sec.variant === 'large') {
+    /* a statement quote: large type with a bold accent bar */
+    const bx = 9 * s, ix = box.x + bx + 18 * s, iw = box.w - bx - 18 * s;
+    const q = tx(ctx, ix, 0, iw, Object.assign({}, ctx.ty.quote, {size: ctx.ty.quote.size * (ctx.slide ? 1.45 : 1.55), lineHeight: 1.24}), '“' + String(f.text || '').replace(/^["“”\s]+|["“”\s]+$/g, '') + '”', {role: 'quote', sec: sec.id, field: 'text', color: box.bg === ctx.c.paper ? INK : onColor(box.bg), bg: box.bg});
+    const a = f.attribution ? tx(ctx, ix, 0, iw, ctx.ty.label, '— ' + f.attribution, {role: 'label', sec: sec.id, field: 'attribution', color: accentText(ctx.c, box.bg), bg: box.bg}) : null;
+    const inner = stack([q && blk(q.h, [q]), a && blk(a.h, [a])], 12 * s);
+    return blk(inner.h, [{type: 'rect', id: ctx.id('qbar'), role: 'decor', sec: sec.id, x: box.x, y: 0, w: bx, h: inner.h, fill: ctx.c.acc}].concat(inner.els));
+  }
   if (sec.variant === 'band') {
     const bg = ctx.c.tint; const pad = 22 * s;
     const q = tx(ctx, box.x + pad, 0, box.w - 2 * pad, Object.assign({}, ctx.ty.quote, {size: ctx.ty.quote.size * 1.08}), '“' + String(f.text || '').replace(/^["“”\s]+|["“”\s]+$/g, '') + '”', {role: 'quote', sec: sec.id, field: 'text', color: INK, bg, align: 'center'});
@@ -440,6 +483,15 @@ B.steps = (ctx, sec, box) => {
 };
 B.cta = (ctx, sec, box) => {
   const f = sec.fields; const s = ctx.s; const pad = 22 * s;
+  if (sec.variant === 'statement' && f.title) {
+    /* the ask large on the left, the details on the right, framed by a heavy accent rule */
+    const g = 24 * s; const lw = box.w * 0.46; const rx = box.x + lw + g, rw = box.w - lw - g; const top = 6 * s + 16 * s;
+    const t = tx(ctx, box.x, 0, lw, Object.assign({}, ctx.ty.h2, {size: ctx.ty.h2.size * 1.45}), f.title, {role: 'heading', sec: sec.id, field: 'title', color: accentText(ctx.c, box.bg), bg: box.bg, maxLines: 4});
+    const right = stack([f.body ? (e => blk(e.h, [e]))(tx(ctx, rx, 0, rw, ctx.ty.body, f.body, {role: 'body', sec: sec.id, field: 'body', color: box.bg === ctx.c.paper ? INK : onColor(box.bg), bg: box.bg})) : null,
+      f.action ? (e => blk(e.h, [e]))(tx(ctx, rx, 0, rw, ctx.ty.strong, f.action, {role: 'action', sec: sec.id, field: 'action', color: accentText(ctx.c, box.bg), bg: box.bg})) : null], 8 * s);
+    const h = Math.max(t ? t.h : 0, right.h);
+    return blk(top + h, [{type: 'rect', id: ctx.id('ctarule'), role: 'decor', sec: sec.id, x: box.x, y: 0, w: box.w, h: 6 * s, fill: ctx.c.acc}, t && Object.assign(t, {y: top})].concat(shift(right.els, 0, top)).filter(Boolean));
+  }
   const band = sec.variant === 'band'; const bg = band ? ctx.c.acc : box.bg;
   const fg = band ? onColor(bg) : INK;
   const w = box.w - 2 * pad;

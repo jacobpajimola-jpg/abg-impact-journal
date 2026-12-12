@@ -56,7 +56,7 @@ Cloudflare Pages ──────────── Supabase (Postgres + RLS, 
 
 Run these in the Supabase SQL Editor, in order; each is safe to run again:
 `setup.sql`, `admin-roles.sql`, `community.sql`, `materials.sql`, `materials-consolidate.sql`, `deck-alignment.sql`,
-`brand.sql`, `creative-references.sql`, `creative-studio.sql`, `v1-hardening.sql`.
+`brand.sql`, `creative-references.sql`, `creative-studio.sql`, `v1-hardening.sql`, `ai-usage.sql`.
 
 | Table | Holds |
 |---|---|
@@ -69,6 +69,7 @@ Run these in the Supabase SQL Editor, in order; each is safe to run again:
 | `brand_*`, `reference_chunks` | Brand Library and searchable reference notes |
 | `site_pages`, `site_sync`, `site_media` | Knowledge read from the official website, and photo approvals |
 | `canva_connection`, `canva_oauth_states` | Optional Canva link (tokens encrypted) |
+| `ai_usage`, `ai_settings` | Every AI request's tokens, searches and cost; the monthly budget and research settings (v1.7) |
 
 Storage buckets: `recordings` (interview audio, and the spoken-question cache used by `speak`), `materials` (generated
 files), `templates` (uploaded material templates), `brand` (private brand files and people photos).
@@ -93,8 +94,10 @@ auth user. "Log out on all devices" calls `signOut({scope: 'global'})`.
 | Secret | Used by | Required |
 |---|---|---|
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_SECRET_KEYS` | all (provided by Supabase) | yes |
-| `ANTHROPIC_API_KEY` | ai, community | yes |
-| `ANTHROPIC_MODEL`, `ANTHROPIC_MODEL_FAST`, `ANTHROPIC_WORKSPACE_ID` | ai, community | no (defaults set) |
+| `ANTHROPIC_API_KEY` | ai, community, studio | yes |
+| `ANTHROPIC_MODEL`, `ANTHROPIC_MODEL_FAST`, `ANTHROPIC_WORKSPACE_ID` | ai, community, studio | no (defaults set) |
+| `AI_PRICES` (JSON, e.g. `{"claude-sonnet-5-5":{"in":2,"out":10}}`), `AI_SEARCH_PRICE` | ai, studio (cost tracking) | no (Dec 2026 list prices built in) |
+| `STUDIO_SEARCH_TOOL`, `STUDIO_FETCH_TOOL`, `STUDIO_TIME_LIMIT_MS` | studio (tool versions, time limit) | no |
 | `GROQ_API_KEY` | transcribe, speak | yes |
 | `GROQ_WHISPER_MODEL`, `GROQ_TTS_MODEL`, `GROQ_TTS_VOICE` | transcribe, speak | no |
 | `TTS_PROVIDER`, `GOOGLE_TTS_API_KEY`, `GOOGLE_TTS_VOICE` | speak (alternative voice provider) | no |
@@ -121,6 +124,25 @@ store `eventName` and `eventInfo: {name, attendance, attendanceFrom}` and are ne
 Impact Insights counts each event once by name (case and punctuation ignored); attendance is the largest figure
 recorded for that event, never summed across its stories, and never added to student counts. Older program-level
 stories (no person, no event name) show as "Other story".
+
+### Material Builder chat, research and budget (v1.7)
+
+- **Chat:** `src/studio/views.js` (`chatTurn`) sends each message through `refinePrompt` (`src/studio/compose.js`)
+  with the last eight turns, then validates Claude's operations (`checkOps`: scope, staff edits, quotes, programs,
+  figures) before applying them, rebalances pages, adds citation notes and saves a version. The conversation is
+  `creative_materials.composition.chat` (last 80 messages), outside the document, so undo never removes it.
+- **Research:** `src/studio/research.js` builds a privacy-safe request (topic, audience, purpose, public mission,
+  pasted links; known first names are replaced) and posts it to the `studio` Edge Function, which runs Claude with
+  Anthropic's `web_search` and `web_fetch` server tools and streams NDJSON progress lines for each real operation.
+  The browser keeps only findings whose URL the research saw, marks a quote checked when the page text contains it,
+  and adds them as `external` sources (ids `X1`, `X2`…). `citationOps` keeps one auto "Source notes" section in step
+  with the citations. Web search must be enabled for the organization in the Anthropic Console.
+- **Budget:** both `ai` and `studio` insert a `pending` row in `ai_usage` with an estimated cost, sum the month
+  (including pending rows) and refuse with HTTP 402 `budget_reached` when it's over `ai_settings.monthly_budget`;
+  afterwards the row is settled with the real tokens, searches and cost. If the tables don't exist the functions
+  work as before. Settings › Brand & AI › AI usage & budget reads `ai_usage` (administrators only, by RLS).
+- **Layouts:** variants live in `TYPES` (`src/studio/schema.js`) and are drawn in `src/studio/layout.js`; the same
+  element list drives the preview, PDF, PowerPoint and Canva export, and the QA checks.
 
 ### Deleting materials (v1.6)
 
@@ -166,7 +188,9 @@ Cloudflare Pages rollback. A lost Edge Function: redeploy from `supabase/functio
 ## Testing
 
 Automated end-to-end suites (Playwright against a production build with an in-memory fake Supabase) were run for
-every change in this release; results are in `docs/TEST-RESULTS.md`. They live outside this repository in the
+every change in this release; results are in `docs/TEST-RESULTS.md`. Unit tests in `tests/`: `node tests/<name>.test.mjs`;
+the server functions: `deno run --allow-env --allow-net --allow-read --no-check tests/studio-function.test.ts`
+(and `tests/ai-function.test.ts`), with Supabase and Anthropic simulated. They live outside this repository in the
 consultant's workspace; adding them to the repository is on the roadmap.
 
 ## Maintenance

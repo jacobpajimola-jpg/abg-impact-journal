@@ -1,3 +1,18 @@
+# 1.7.0: Material Builder chat, research and budget
+
+Run December 12, 2026, against a production build with the in-memory Supabase stand-in, canned Claude replies, a
+simulated research stream (example.org pages) and illustrative journal data. No real participant records were used.
+
+| Suite | Checks | Result | What it covers |
+|---|---|---|---|
+| Material Builder (`test-builder`, new) | 52 | Pass | Create with research on: one research request with no student names; only the finding from a page actually read kept, quote checked; citation and auto Source notes; the seven new layouts kept and laid out with no errors; Sources panel groups (ABG, external with link/publisher/date/check/used-in, AI interpretation); PDF and PowerPoint export. Chat: direct edit with steps and version, conversation saved, follow-up sees earlier turns, a question changes nothing, "find a study" triggers research and shows the real steps, researched figure attributed, undo keeps the conversation, conversation there after reopening; budget reached stops chat and research with a clear message; each new layout offered in the Design tab; Settings › AI usage & budget shows spending by feature and saves budget and research default |
+| Server functions (`tests/studio-function.test.ts`, `tests/ai-function.test.ts`, Deno) | 15 + 6 | Pass | Signed-out refusal; status; NDJSON progress one line per real search/page read; quote checked against read page text; searches counted; cost at list prices; administrator limits passed to the tools; only http(s) links; pending reservation then settlement; over budget refused before Claude is called and the reservation released; network failure releases it; works without the usage tables |
+| Research unit tests (`tests/research.test.mjs`) | 18 | Pass | When research runs, privacy scrub, request contents, finding checks, sources, prompt rules, citations added, kept stable and removed |
+| Existing suites | 101 + 56 + 13 + 122 + 102 + 19 + 37 + 44 + 59 + 42 + 25 | Pass | Creative Studio, Settings, Home, Stories, Capture, Library, Impact, Pathway, Audit, References, Materials: no regressions |
+
+Not verified here: research against the live web (needs web search enabled in the Anthropic Console and the `studio`
+function deployed) and the quality of Claude's real edits and research. Check one research request after deploying.
+
 # 1.5.0: Capture → Review → Save and the Material Builder connection
 
 Run December 9, 2026, against a production build with the in-memory Supabase stand-in, invented test data marked
