@@ -125,6 +125,23 @@ Impact Insights counts each event once by name (case and punctuation ignored); a
 recorded for that event, never summed across its stories, and never added to student counts. Older program-level
 stories (no person, no event name) show as "Other story".
 
+### Design system and navigation (v1.8)
+
+- **Styles:** `src/styles.css` grew in layers; the last section ("v1.8 design system") defines the tokens every page
+  now uses (`--ds-canvas`, `--ds-paper`, `--ds-ink`, `--ds-turquoise`… for color, `--f-ui` / `--f-serif` for type,
+  `--r-*` radii, `--sp-*` spacing, `--e-*` elevation) and maps all earlier variables onto them. Add new styles at the
+  end and use these tokens. Fonts are self-hosted in `public/fonts` (Inter, Bitter).
+- **Navigation:** `NAV_GROUPS` in `src/journal.js`. "Material Builder" is `#materials?tab=studio` (and the editor,
+  `#creative`); "Content Library" is `#materials?tab=library|bank|resources` (Photos is `resources&sub=media`).
+- **Home request box:** `routeAsk()` in `src/journal.js` reads the request with simple rules (no AI) and opens Capture,
+  the Builder (`request`, `research=1`), search (`SearchSheet initial`) or the Story Library (`#library?q=…&ask=1`).
+- **Homepage photo:** `HomePhoto` in `src/studio/views.js` draws from the same `mediaItems()` as the Photos tab, keeps
+  only approved items listed in `config/settings › homePhotoList` (`[{key, focus: {x, y}, by, at}]`, written by
+  administrators from Photos), skips photos under 900 px wide, picks one per page load (stable while navigating;
+  `localStorage abg-home-photo` avoids repeats), replaces a photo that fails to load, and falls back to the artwork.
+  The composition is `MK.HomeArt` in `src/ui/marks.js`; the crop is computed from the photo's size and focal point,
+  so it is never stretched.
+
 ### Material Builder chat, research and budget (v1.7)
 
 - **Chat:** `src/studio/views.js` (`chatTurn`) sends each message through `refinePrompt` (`src/studio/compose.js`)

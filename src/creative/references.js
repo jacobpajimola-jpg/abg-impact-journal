@@ -1,4 +1,4 @@
-/* Creative References (Impact Materials › Creative References): ABG's living library of reference documents.
+/* Creative References (Content Library › Brand & Resources › Reference Documents): ABG's living library of reference documents.
  *
  * Upload → extract (text, fonts, colors, page images, embedded images) → AI analysis of the text and, when the ai
  * function supports it, the rendered pages → short notes saved in reference_chunks → retrieved per material.

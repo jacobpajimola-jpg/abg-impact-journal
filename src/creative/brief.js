@@ -1,4 +1,4 @@
-/* Creative Studio: from a staff request to the content of a material.
+/* Material Builder: from a staff request to the content of a material.
  *   parseRequest   natural language → brief (kind, audience, purpose, format, pages, reporting period, focus, direction)
  *   gather         every source the material may draw on, with consent and verification checks already applied
  *   select         the statistics, quotes, photos and projects that fit the brief (never mixing conflicting figures)

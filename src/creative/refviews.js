@@ -1,4 +1,4 @@
-/* Creative References tab (Impact Materials › Creative References) and its pieces used by the Creative Studio:
+/* Creative References tab (Content Library › Brand & Resources › Reference Documents) and its pieces used by the Material Builder:
  * the optional reference picker and the "References used" panel. Logic lives in references.js. */
 import { REF_CATS, refCat, REF_USES, REF_KINDS, ACCEPT, MAX_BYTES, refOf, activeRefs, processReference, fileKind } from './references.js';
 import { CATEGORIES } from './categories.js';
@@ -216,7 +216,7 @@ export function createReferencesUI(ui){
     </div>`;
   }
 
-  /* ---------- Creative Studio: choose references, and see which were used ---------- */
+  /* ---------- Material Builder: choose references, and see which were used ---------- */
   const PICK_USES = [['all', 'All that apply'], ['design', 'Visual style'], ['voice', 'Writing and tone'], ['knowledge', 'Information']];
   function RefPickerSheet({picks, onSave, close}){
     const {brand} = useApp();
@@ -227,7 +227,7 @@ export function createReferencesUI(ui){
       <p className="small muted">Optional. Without a choice, the Studio picks the most relevant references itself. You can also name them in the request, like “use the visual style of the LAUSD deck”.</p>
       <div className="search-box"><${Icon} name="search" size=${17} /><input className="search-input" type="search" placeholder="Search references" value=${q} onChange=${e => setQ(e.target.value)} /></div>
       ${list.length ? html`<ul className="cr-pick">${list.map(d => html`<li key=${d.id} className=${sel[d.id] ? 'on' : ''}><label><input type="checkbox" id=${'cr-pick-' + d.id} checked=${!!sel[d.id]} onChange=${e => setSel(x => { const y = Object.assign({}, x); if (e.target.checked) y[d.id] = 'all'; else delete y[d.id]; return y; })} /><${Thumb} doc=${d} /><span><strong>${d.title}${d.preferred ? html` <${Icon} name="star" size=${13} />` : null}</strong><small>${catLine(d)}</small></span></label>
-        ${sel[d.id] ? html`<select className="select select-sm" aria-label=${'Use ' + d.title + ' for'} value=${sel[d.id]} onChange=${e => setSel(x => Object.assign({}, x, {[d.id]: e.target.value}))}>${PICK_USES.map(([v, l]) => html`<option key=${v} value=${v}>${l}</option>`)}</select>` : null}</li>`)}</ul>` : html`<p className="muted small">${refs.length ? 'No references match.' : 'No references yet. Add them in Impact Materials › Creative References.'}</p>`}
+        ${sel[d.id] ? html`<select className="select select-sm" aria-label=${'Use ' + d.title + ' for'} value=${sel[d.id]} onChange=${e => setSel(x => Object.assign({}, x, {[d.id]: e.target.value}))}>${PICK_USES.map(([v, l]) => html`<option key=${v} value=${v}>${l}</option>`)}</select>` : null}</li>`)}</ul>` : html`<p className="muted small">${refs.length ? 'No references match.' : 'No references yet. Add them in Content Library › Brand & Resources › Reference Documents.'}</p>`}
       <div className="row-btns end"><button className="btn btn-quiet" onClick=${() => { onSave([]); close(); }}>Choose automatically</button><button className="btn btn-primary" id="cr-pick-save" onClick=${() => { onSave(Object.entries(sel).map(([id, use]) => ({id, use}))); close(); }}>Use ${Object.keys(sel).length || ''} selected</button></div>
     </div>`;
   }

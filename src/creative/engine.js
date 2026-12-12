@@ -1,4 +1,4 @@
-/* Creative Studio pipeline in the browser: brief → sources → words → composition → PDF / PNG / PowerPoint → checks. */
+/* Material Builder pipeline in the browser: brief → sources → words → composition → PDF / PNG / PowerPoint → checks. */
 import { createTypesetter } from './type.js';
 import { compose, ALL_FACES, FORMATS } from './compose.js';
 import { renderPdf } from './render-pdf.js';

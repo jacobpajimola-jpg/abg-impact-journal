@@ -2,6 +2,43 @@
 
 All notable changes to the ABG Impact Hub. Versions follow `src/version.js`.
 
+## 1.8.0 (December 2026)
+
+A redesign of the whole Hub: a calmer, more intentional creative workspace that is clearly ABG's.
+
+### Changed
+- **One design system.** Warm canvas and paper surfaces, ink text, ABG turquoise for selection, focus and links, and
+  orange, marigold and lilac only where they carry meaning. Editorial headings in the slab serif of ABG's own wordmark
+  (Bitter), interface text in Inter (self-hosted). Fewer boxes, badges and colored cards: hierarchy comes from type,
+  spacing and hairline dividers. The condensed all-caps headlines and per-page decorative blobs are gone; ABG's
+  artistic marks now appear in a few chosen places (Home, the sidebar, empty states). Tokens are in
+  `src/styles.css` (`--ds-*`, `--f-*`, `--r-*`, `--sp-*`); dark mode follows them.
+- **Navigation** now reads Home, Impact Journal, Impact Insights, Material Builder, Content Library, and Settings &
+  Privacy. Search (Ctrl/⌘ K) and notifications sit at the top of the sidebar; your account is at the bottom. Every
+  old link still works.
+- **Material Builder and Content Library are separate.** The Builder opens straight to "What would you like to
+  create?" with the request first; type and creative direction are optional. The Content Library holds Materials,
+  the Content Bank, Photos and Brand & Resources.
+- **Home** greets you by name and time of day, with one box for anything you want to do. It reads the request and
+  opens the right place: Capture a Story, the Material Builder (with the request filled in, and research on when you
+  ask for research), search, or the Story Library's AI answers for questions about your data. Below: three starting
+  points, Impact at a glance (stories captured, youth engaged, materials created, with Impact Insights' counting
+  rules and no invented comparisons), and Continue where you left off (drafts, unfinished interviews, approvals).
+- Impact Insights groups its headline figures in one panel; Capture a Story, Settings, the Story Library and the
+  editor follow the same quieter style.
+
+### Added
+- **A photograph on Home that changes each time the Hub opens.** It comes from the existing Photos library (Brand
+  Library photos that pass consent rules, approved Content Bank media and approved website photos) where an
+  administrator has ticked **Allow homepage display**, and can be framed around a face with **Frame**. One photo per
+  visit, never the same twice in a row when there's a choice; unapproved, revoked or deleted photos drop out at once;
+  a photo that won't load is replaced; with none, Home shows an ABG artwork composition. No AI and no extra cost.
+
+### Tests
+- New `test-home2` suite (36 checks: photo selection, session and reload behavior, failures, aspect ratios and focal
+  points, consent rules, admin and standard-user controls, request routing, glance figures, phone layout); all
+  existing suites updated to the new navigation and passing.
+
 ## 1.7.0 (December 2026)
 
 The Material Builder becomes a conversational, research-capable creative assistant.

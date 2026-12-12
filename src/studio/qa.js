@@ -1,4 +1,4 @@
-/* Quality checks for a laid-out Creative Studio document. They run after generation, after every edit and before
+/* Quality checks for a laid-out Material Builder document. They run after generation, after every edit and before
  * export or approval. The layout engine has already tried to correct length and space problems; what remains here
  * is reported with the section it belongs to and, where possible, a one-click fix. Errors block approval. */
 import { TYPES, textOf } from './schema.js';

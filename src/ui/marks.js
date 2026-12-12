@@ -101,7 +101,7 @@ export function createMarks(html){
       </svg>
     </div>`;
   }
-  /* the Creative Studio corner: an organic peach shape and a magenta blob, top right */
+  /* the Material Builder corner: an organic peach shape and a magenta blob, top right */
   function StudioArt(){
     return html`<div className="mk-studio" aria-hidden="true">
       <svg viewBox="0 0 320 220" focusable="false" preserveAspectRatio="xMaxYMin slice">
@@ -148,5 +148,32 @@ export function createMarks(html){
       <path d="M10 48 C30 45 54 44 74 45 L66 49 C46 50 26 51 10 52 Z" fill=${C('turquoise')} />
       <path d="M12 82 L12 66 C30 58 46 74 66 64 C82 56 96 60 108 66 L108 82 Z" fill=${C('mint')} /><path d="M12 82 C30 72 50 76 70 82 Z" fill=${C('blue')} /></svg>`;
   }
-  return {Brush, Loop, Blob, Burst, Splatter, Arrow, Scribble, Torn, Wave, HeroArt, StudioArt, SideArt, TitleArt, EmptyArt, DirectionPreview};
+  /* Home: an approved ABG photograph inside an organic, asymmetrical mask, framed by a restrained set of ABG marks
+     (lilac curved form, orange field, marigold sunburst, a turquoise stroke). The marks stay the same while the photo
+     changes. photo = {url, w, h, focus: {x, y}} (natural size; focus 0..1); without a photo the composition stands on
+     its own. The photo is cropped around its focal point, never stretched. */
+  const HM = {x: 96, y: 8, w: 504, h: 336};
+  const HOME_MASK = 'M168 30 C236 -2 340 12 440 16 C520 20 572 8 600 2 L600 304 C548 334 470 352 384 344 C306 338 258 304 196 294 C132 284 96 240 100 182 C104 118 112 62 168 30 Z';
+  function HomeArt({photo, alt, id = 'home'}){
+    let crop = null;
+    if (photo && photo.w && photo.h) {
+      const a = HM.w / HM.h; const fx = photo.focus && photo.focus.x != null ? photo.focus.x : 0.5; const fy = photo.focus && photo.focus.y != null ? photo.focus.y : 0.4;
+      let cw, ch; if (photo.w / photo.h > a) { ch = photo.h; cw = ch * a; } else { cw = photo.w; ch = cw / a; }
+      const cx = Math.max(0, Math.min(photo.w - cw, fx * photo.w - cw / 2)); const cy = Math.max(0, Math.min(photo.h - ch, fy * photo.h - ch / 2));
+      crop = {vb: [cx, cy, cw, ch].map(n => Math.round(n * 10) / 10).join(' ')};
+    }
+    return html`<svg viewBox="0 0 600 360" className="mk-home" role=${photo ? 'img' : undefined} aria-label=${photo ? (alt || 'A photograph from ABG’s programs') : undefined} aria-hidden=${photo ? undefined : 'true'} focusable="false" preserveAspectRatio="xMaxYMin meet">
+      <defs><clipPath id=${id + '-mask'}><path d=${HOME_MASK} /></clipPath></defs>
+      <path d="M392 0 C420 30 492 44 560 30 C582 26 594 16 600 8 L600 0 Z" fill=${C('orange')} className="mk-h-orange" />
+      <path d="M40 320 C70 252 168 236 238 274 C276 296 300 328 306 360 L30 360 C28 346 32 334 40 320 Z" fill="var(--x-lilac,#CFA9CA)" className="mk-h-lilac" />
+      ${crop ? html`<g clipPath=${'url(#' + id + '-mask)'}><svg x=${HM.x} y=${HM.y} width=${HM.w} height=${HM.h} viewBox=${crop.vb} preserveAspectRatio="none"><image href=${photo.url} width=${photo.w} height=${photo.h} /></svg></g>`
+        : html`<g clipPath=${'url(#' + id + '-mask)'} className="mk-h-fallback"><rect x="0" y="0" width="600" height="360" fill="var(--ds-turquoise-soft,#DDF5EE)" />
+            <image href="/brand/textures/brushstroke-orange.png" x="372" y="-46" width="280" height="176" opacity=".95" />
+            <image href="/brand/textures/brushstroke-teal.png" x="318" y="150" width="310" height="201" />
+            <image href="/brand/illustrations/winged-heart-2.png" x="150" y="118" width="250" height="96" /></g>`}
+      <path d="M86 268 C70 216 78 158 108 116" fill="none" stroke=${C('turquoise')} strokeWidth="7" strokeLinecap="round" />
+      <g stroke="var(--x-marigold,#F5A239)" strokeWidth="8" strokeLinecap="round"><path d="M70 30 L86 66" /><path d="M118 14 L116 54" /><path d="M36 78 L72 92" /></g>
+    </svg>`;
+  }
+  return {Brush, Loop, Blob, Burst, Splatter, Arrow, Scribble, Torn, Wave, HeroArt, StudioArt, SideArt, TitleArt, EmptyArt, DirectionPreview, HomeArt};
 }

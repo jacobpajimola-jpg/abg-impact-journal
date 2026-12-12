@@ -1,4 +1,4 @@
-/* Impact Materials workspace: Materials Library, the AI Material Builder, a material's detail page (preview, edit,
+/* Impact Materials workspace: Content Library, the AI Material Builder, a material's detail page (preview, edit,
  * download, duplicate, regenerate, approve, Update Template), Generated Documents, the Content Bank and Canva settings.
  * createMaterialsUI(ui) is called by the journal with its own components and helpers. */
 import { CHANNELS, VERIFICATION, MESSAGING_CATEGORIES, REVIEW_SCHEDULES, DISCLOSURE_TEXT, reviewStatus, sourceById, sourceLabel, storyUse, mediaUse, statInfo, storySnapshot, statSnapshot, bankSnapshot, mediaSnapshot, statText, materialPrompt, resolveContent, checkContent, aiFields, longDate } from './content.js';
@@ -18,7 +18,7 @@ export function createMaterialsUI(ui){
   const when = iso => { if (!iso) return ''; const d = new Date(iso); const days = Math.floor((Date.now() - d) / 864e5); const t = d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); return days < 1 && new Date().getDate() === d.getDate() ? 'Today, ' + t : days < 2 ? 'Yesterday, ' + t : fmtDate(iso); };
   function Busy({text}){ return html`<div className="mt-busy" role="status"><span className="mt-spin" aria-hidden="true"></span><span>${text}</span></div>`; }
   function Back({to, params, label}){ const {nav} = useApp(); return html`<button className="btn btn-quiet btn-sm mt-back" onClick=${() => nav(to, params || {})}><${Icon} name="back" size=${16} /> ${label}</button>`; }
-  function SetupNotice(){ const {isAdmin} = useApp(); return html`<div className="notice"><p><strong>Impact Materials is not set up on the server yet.</strong></p><p className="small">${isAdmin ? 'Run supabase/materials.sql in the Supabase SQL Editor (see the README, "Impact Materials"), then reload.' : 'Ask an administrator to finish the setup.'}</p></div>`; }
+  function SetupNotice(){ const {isAdmin} = useApp(); return html`<div className="notice"><p><strong>The Material Builder is not set up on the server yet.</strong></p><p className="small">${isAdmin ? 'Run supabase/materials.sql in the Supabase SQL Editor (see the README, "Impact Materials"), then reload.' : 'Ask an administrator to finish the setup.'}</p></div>`; }
   function MatStatus({status}){ const s = MAT_STATUS.find(x => x.id === status) || MAT_STATUS[0]; return html`<${Pill} tone=${s.tone} dot=${true}>${s.label}<//>`; }
   const kit = {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, PageTabs, fmtDate, asStr, uuid, useMat, Busy, Back, SetupNotice, who};
   const T = createTemplateUI(kit);
@@ -39,7 +39,7 @@ export function createMaterialsUI(ui){
     return out;
   }
 
-  /* ---------- Materials workspace: Creative Studio · Materials Library · Manage Templates ---------- */
+  /* ---------- Materials workspace: Material Builder · Content Library · Manage Templates ---------- */
   function MaterialsView({params}){
     const {nav, isAdmin} = useApp();
     const mat = useMat();
@@ -48,24 +48,28 @@ export function createMaterialsUI(ui){
     /* older links: Create New Material is part of the Studio, Generated Documents part of the library */
     const tab = tab0 === 'generated' ? 'library' : (tab0 === 'templates' || tab0 === 'references') && Resources ? 'resources' : tab0;
     const set = t => nav('materials', {tab: t});
-    const TABS = Resources ? [['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'folder'], ['bank', 'Content Bank', 'database'], ['resources', 'Brand & Resources', 'books']] : [['studio', 'Creative Studio', 'spark'], ['library', 'Materials Library', 'folder'], ['templates', 'Manage Templates', 'grid'], ['references', 'Creative References', 'books']];
-    const sub = {bank: 'Approved figures, quotes and facts every material draws from.', resources: 'The knowledge and visual assets behind the Creative Studio: the official website, reference documents, programs, brand guidelines, photos and design references.', studio: 'Describe what you need. The Studio finds what ABG knows about it and designs an editable draft.', library: 'Every material you have generated, saved, imported or edited, in one place.', templates: 'The four foundational templates every material is made from.', create: 'Make a material from an uploaded or Canva template.', results: 'How the pilot is going against its three goals: message consistency, time saved, and engagement.', legacy: 'Older audience-specific templates, kept for reference and for use in the Studio.'}[tab] || '';
-    return html`<div className="view mt-view">
-      ${tab === 'studio' ? null : html`<div className="mt-head">
-        <header><h1>Impact Materials</h1><p className="muted">${sub}</p></header>
-        <div className="mt-head-btns"><button className="btn btn-primary" id="mt-create" onClick=${() => nav('materials', {tab: 'studio', k: Date.now()})}><${Icon} name="plus" size=${18} /> Create Material</button></div>
+    /* Material Builder (create and refine) and Content Library (everything made or approved) share this view */
+    const builder = tab === 'studio' || tab === 'create';
+    const ltab = tab === 'resources' && p.sub === 'media' ? 'media' : tab;
+    const TABS = Resources ? [['library', 'Materials'], ['bank', 'Content Bank'], ['media', 'Photos'], ['resources', 'Brand & Resources']] : [['library', 'Materials'], ['bank', 'Content Bank'], ['templates', 'Manage Templates']];
+    const go = id => id === 'media' ? nav('materials', {tab: 'resources', sub: 'media'}) : set(id);
+    const sub = {library: 'Every material ABG has generated, saved, imported or edited.', bank: 'Approved figures, quotes and facts every material draws from.', media: 'Authentic ABG photography, and which photos are approved for materials and the homepage.', resources: 'The official website, reference documents, programs, brand guidelines and design references behind the Material Builder.', templates: 'Templates from the earlier Material Builder.', results: ''}[ltab] || '';
+    return html`<div className=${'view mt-view' + (builder ? ' mt-builder' : ' mt-content')}>
+      ${builder ? null : html`<div className="mt-head">
+        <header><h1>Content Library</h1>${sub ? html`<p className="muted">${sub}</p>` : null}</header>
+        <div className="mt-head-btns"><button className="btn btn-primary" id="mt-create" onClick=${() => nav('materials', {tab: 'studio', k: Date.now()})}><${Icon} name="plus" size=${18} /> Create material</button></div>
       </div>`}
-      <div className=${'mt-tabs' + (tab === 'studio' ? ' mt-tabs-studio' : '')} role="tablist" aria-label="Impact Materials">
-        ${TABS.map(([id, label, icon]) => html`<button key=${id} type="button" role="tab" aria-selected=${tab === id || (id === 'studio' && tab === 'create') || (id === 'templates' && tab === 'legacy')} className="mt-tab" onClick=${() => set(id)}><${Icon} name=${icon} size=${20} /><span>${label}</span></button>`)}
-      </div>
-      ${mat.state === 'missing' ? html`<${SetupNotice} />` : mat.state === 'error' ? html`<p className="error">Couldn't load Impact Materials. Check your connection. <button className="btn btn-quiet btn-sm" onClick=${mat.reload}>Try again</button></p>`
+      ${builder ? null : html`<div className="mt-tabs" role="tablist" aria-label="Content Library">
+        ${TABS.map(([id, label]) => html`<button key=${id} type="button" role="tab" id=${'mt-tab-' + id} aria-selected=${ltab === id || (id === 'templates' && tab === 'legacy')} className="mt-tab" onClick=${() => go(id)}><span>${label}</span></button>`)}
+      </div>`}
+      ${mat.state === 'missing' ? html`<${SetupNotice} />` : mat.state === 'error' ? html`<p className="error">Couldn't load the Content Library. Check your connection. <button className="btn btn-quiet btn-sm" onClick=${mat.reload}>Try again</button></p>`
         : mat.state !== 'ready' ? html`<div className="skeleton mt-skel"></div>`
         : tab === 'resources' && Resources ? html`<${Resources} params=${Object.assign({}, p, {sub: p.sub || (tab0 === 'references' ? 'references' : tab0 === 'templates' ? 'design' : undefined)})} />`
         : tab === 'bank' ? html`<${ContentBankView} params=${p.bank || {}} embedded=${true} />`
         : tab === 'templates' && Templates ? html`<${Templates} params=${p} />`
         : tab === 'references' && References ? html`<${References} />`
         : tab === 'legacy' ? html`<${ManageTemplates} initialFamily=${p.family} />`
-        : tab === 'create' ? html`<div><button className="btn btn-quiet btn-sm mt-back" onClick=${() => set('studio')}><${Icon} name="back" size=${16} /> Creative Studio</button><${BuilderView} params=${p} embedded=${true} /></div>`
+        : tab === 'create' ? html`<div><button className="btn btn-quiet btn-sm mt-back" onClick=${() => set('studio')}><${Icon} name="back" size=${16} /> Material Builder</button><${BuilderView} params=${p} embedded=${true} /></div>`
         : tab === 'results' ? html`<${PilotResults} />`
         : tab === 'library' ? html`<${Library} params=${p} />`
         : Studio ? html`<${Studio} key=${p.k || p.from || p.adapt || p.category || 'studio'} params=${p} />` : null}
@@ -73,7 +77,7 @@ export function createMaterialsUI(ui){
   }
   function PilotResultsView(){
     const mat = useMat();
-    return html`<div className="view mt-view"><header><p className="eyebrow">Impact Insights</p><h1>Pilot Results</h1><p className="muted">How the Impact Materials pilot is going against its three goals: message consistency, time saved, and engagement.</p></header>
+    return html`<div className="view mt-view"><header><p className="eyebrow">Impact Insights</p><h1>Pilot Results</h1><p className="muted">How the materials pilot is going against its three goals: message consistency, time saved, and engagement.</p></header>
       ${mat.state === 'ready' ? html`<${PilotResults} />` : mat.state === 'missing' ? html`<${SetupNotice} />` : html`<div className="skeleton mt-skel"></div>`}</div>`;
   }
 
@@ -171,13 +175,13 @@ export function createMaterialsUI(ui){
     const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
     const go = async () => { if (busy) return; setBusy(true); setErr(''); try { await onConfirm(); close(); } catch (x) { setErr((x && x.message) || 'It couldn’t be deleted. Check your connection and try again.'); setBusy(false); } };
     return html`<div className="view" style=${{gap: '12px'}} id="mat-delete-sheet"><${SheetHead} title=${'Delete “' + title + '”?'} close=${close} />
-      <p>It disappears from the Materials Library, Home and search, and moves to <strong>Settings › Data & Privacy › Recently deleted</strong>, where it can be restored${draft ? ' for ' + MAT_TRASH_DAYS + ' days. After that it is removed for good.' : '. Because it was reviewed or approved, it stays in ABG’s records and is never removed for good.'}</p>
+      <p>It disappears from the Content Library, Home and search, and moves to <strong>Settings › Data & Privacy › Recently deleted</strong>, where it can be restored${draft ? ' for ' + MAT_TRASH_DAYS + ' days. After that it is removed for good.' : '. Because it was reviewed or approved, it stays in ABG’s records and is never removed for good.'}</p>
       <p className="small muted">The stories, impact figures and reference documents it used are not changed.</p>
       ${err ? html`<p className="error small" role="alert">${err}</p>` : null}
       <div className="row-btns end"><button className="btn btn-ghost" onClick=${close} disabled=${busy}>Cancel</button><button className="btn btn-danger" id="mat-delete-confirm" disabled=${busy} onClick=${go}>${busy ? 'Deleting…' : 'Delete'}</button></div></div>`;
   }
 
-  /* ---------- Materials Library: everything in one list, filtered by type ---------- */
+  /* ---------- Content Library: everything in one list, filtered by type ---------- */
   const STATUS_LABEL = {draft: ['Draft', 'neutral'], in_review: ['In review', 'purple'], approved: ['Approved', 'good'], archived: ['Archived', 'outline'], references: 'Reports, decks, flyers, brand assets and writing the AI learns from. The Studio picks the most relevant ones for every new material.'};
   function libraryRows(mat, brand){
     const m = mat.model; const rows = [];
@@ -255,7 +259,7 @@ export function createMaterialsUI(ui){
     return html`<span className="mt-menu-wrap"><button ref=${btn} type="button" className="icon-btn mt-dots" aria-label=${'Actions for ' + r.title} aria-haspopup="menu" aria-expanded=${open} onClick=${e => { e.stopPropagation(); setOpen(!open); }}><${Icon} name="dots" /></button>
       ${open ? (r.kind === 'creative' ? html`<${CreativeMenu} r=${r} close=${() => setOpen(false)} triggerRef=${btn} />` : html`<${ActionMenu} x=${r.x} close=${() => setOpen(false)} triggerRef=${btn} />`) : null}</span>`;
   }
-  /* actions on a Creative Studio material, by status and permission */
+  /* actions on a Material Builder material, by status and permission */
   function CreativeMenu({r, close, triggerRef}){
     const app = useApp(); const {nav, isAdmin, showToast, openSheet} = app; const mat = useMat();
     const x = r.x; const me = meEmail(app); const mine = x.created_by === me || isAdmin;
@@ -647,7 +651,7 @@ export function createMaterialsUI(ui){
     const [ch, setCh] = useState(cur.length ? cur : []);
     const [ok, setOk] = useState(false);
     const p = story.privacy || {};
-    return html`<div className="view" style=${{gap: '12px'}}><${SheetHead} title="Permitted uses in Impact Materials" close=${close} />
+    return html`<div className="view" style=${{gap: '12px'}}><${SheetHead} title="Permitted uses in materials" close=${close} />
       <p className="small"><strong>${story.title || 'Untitled story'}</strong></p>
       <p className="small muted">Record where ABG has permission to use this story outside ABG. ${p.minor === 'yes' ? 'It involves a minor: only record uses the guardian agreed to.' : ''}</p>
       ${CHANNELS.map(c => html`<label key=${c.id} className="check"><input type="checkbox" checked=${ch.includes(c.id)} onChange=${e => setCh(e.target.checked ? ch.concat([c.id]) : ch.filter(x => x !== c.id))} /> <span><strong>${c.label}</strong> <small className="muted">${c.hint}</small></span></label>`)}
@@ -664,7 +668,7 @@ export function createMaterialsUI(ui){
     const [acts, setActs] = useState([]);
     useEffect(() => { if (!x) return; const f = ((x.output || {}).files || [])[0]; setBytes(null); if (f) materialBytes(mat.api, f.path).then(b => { setBytes(b); setKind(f.kind); }, () => {}); mat.api.activityFor(x.id).then(setActs, () => {}); }, [x && x.id, x && x.updated_at]);
     const a = useMaterialActions(x || {output: {}});
-    if (!x) return html`<div className="view"><${Back} to="materials" label="Materials Library" />${mat.state === 'ready' ? html`<p className="notice">That material was not found.</p>` : html`<div className="skeleton mt-skel"></div>`}</div>`;
+    if (!x) return html`<div className="view"><${Back} to="materials" label="Content Library" />${mat.state === 'ready' ? html`<p className="notice">That material was not found.</p>` : html`<div className="skeleton mt-skel"></div>`}</div>`;
     const v = m.ver.get(x.template_version_id); const fam = v ? m.fam.get(v.family_id) : null; const t = m.typ.get(x.material_type_id);
     const def = t ? m.defaultVersion(t) : null;
     const newer = def && v && def.id !== v.id;
@@ -675,7 +679,7 @@ export function createMaterialsUI(ui){
     const del = () => openSheet(close => html`<${DeleteMaterialSheet} close=${close} title=${x.title} draft=${x.status === 'draft'} onConfirm=${async () => { await deleteMaterial(app, 'template', x); showToast('“' + x.title + '” moved to Recently deleted.'); nav('materials', {tab: 'library'}); }} />`);
     const ACT = {created: 'created this material', generated: 'generated the document', edited: 'edited the content', submitted: 'sent it for review', approved: 'approved it for external use', returned: 'returned it to draft', archived: 'archived it', exported: 'downloaded it', regenerated: 'regenerated it from another material', duplicated: 'duplicated it from another material'};
     return html`<div className="view mt-material">
-      <${Back} to="materials" label="Materials Library" />
+      <${Back} to="materials" label="Content Library" />
       <header className="mt-mhead"><div><p className="eyebrow mt-eyebrow">${m.audPath(x.audience_id)} › ${t ? t.name : ''}</p><h1>${x.title}</h1>
         <p className="small muted">${v ? m.versionLabel(v) : 'Template'} · <${SourceBadge} type=${v ? v.source_type : ''} /> · Created ${fmtDate(x.created_at)} by ${who(x.created_by)}${x.approved_at ? ' · Approved ' + fmtDate(x.approved_at) + ' by ' + who(x.approved_by) : ''}</p></div><${MatStatus} status=${x.status} /></header>
       ${x.status === 'approved' ? html`<p className="notice small"><${Icon} name="lock" size=${14} /> Approved and preserved as it is. It keeps template ${v ? m.versionLabel(v) : ''} even if the template is updated. Duplicate or regenerate it to make a changed version.</p>` : null}
@@ -854,7 +858,7 @@ export function createMaterialsUI(ui){
     const reviewLine = c => { const rv = reviewStatus(c); const bits = [c.owner ? 'Owner: ' + c.owner : 'No owner recorded', c.last_verified ? 'Verified ' + fmtDate(c.last_verified + 'T12:00:00') : 'Not yet verified', rv.schedule ? 'Re-checked ' + rv.schedule.toLowerCase() + (rv.dueDate ? ' (next by ' + fmtDate(rv.dueDate + 'T12:00:00') + ')' : '') : 'No review schedule']; return html`<small className=${rv.due ? 'mt-block' : 'muted'}>${bits.join(' · ')}</small>`; };
     if (mat.state === 'missing') return html`<div className="view"><header className="page-head"><h1>Content Bank</h1></header><${SetupNotice} /></div>`;
     return html`<div className=${embedded ? "mt-bank mt-bank-embedded" : "view mt-bank"}>
-      ${embedded ? (isAdmin ? null : html`<p className="muted small mt-bank-lede">Only administrators can change the Content Bank.</p>`) : html`<header className="page-head"><p className="eyebrow mt-eyebrow">Impact Materials</p><h1>Content Bank</h1><p className="muted">Approved content the Material Builder draws from, so nobody types it again. ${isAdmin ? '' : 'Only administrators can change it.'}</p></header>`}
+      ${embedded ? (isAdmin ? null : html`<p className="muted small mt-bank-lede">Only administrators can change the Content Bank.</p>`) : html`<header className="page-head"><p className="eyebrow mt-eyebrow">Content Library</p><h1>Content Bank</h1><p className="muted">Approved content the Material Builder draws from, so nobody types it again. ${isAdmin ? '' : 'Only administrators can change it.'}</p></header>`}
       ${due.length ? html`<p className="notice small">${due.length} Content Bank ${due.length === 1 ? 'item is' : 'items are'} due for re-checking: ${due.slice(0, 4).map(c => c.title).join(', ')}${due.length > 4 ? '…' : ''}. Confirm ${due.length === 1 ? 'it is' : 'they are'} still current, then update the verified date.</p>` : null}
       <${PageTabs} label="Content Bank" value=${tab} onChange=${setTab} tabs=${[{id: 'messaging', label: 'Core Messaging'}, {id: 'statistic', label: 'Verified Statistics'}, {id: 'stories', label: 'Approved Stories'}, {id: 'media', label: 'Approved Media'}]} />
       ${tab === 'stories' ? html`<section className="card mt-panel"><h2>Approved stories</h2>

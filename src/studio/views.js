@@ -1,4 +1,4 @@
-/* Creative Studio interface: the creation screen ("What would you like to create?"), the editing studio (canvas,
+/* Material Builder interface: the creation screen ("What would you like to create?"), the editing studio (canvas,
  * minimal toolbar, outline, AI refinement, sources, checks, versions) and Brand & Resources (official website,
  * reference documents, program knowledge, brand guidelines, media library, design references). */
 import { TYPES, VARIANT_LABELS, ACCENTS, PAPERS, paletteOf, HEADINGS, PRESETS, CATEGORY_RULES, SOURCE_CLASSES, normalizeDoc, normalizeSection, applyOps, createHistory, getField, fieldKind, newId, clone, SCHEMA } from './schema.js';
@@ -52,7 +52,7 @@ const ago = iso => { if (!iso) return 'never'; const d = (Date.now() - Date.pars
 const srcKey = s => typeof s === 'string' ? s : JSON.stringify(s || '');
 
 export function createStudioUI(ui){
-  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h, CR, BR, EX} = ui;
+  const {html, useState, useEffect, useMemo, useRef, useCallback, useApp, Icon, Pill, Field, SheetHead, ConfirmSheet, fmtDate, asStr, trunc, h, CR, BR, EX, MK} = ui;
   const useLib = CR.useLib; const apiFor = CR.apiFor; const saveBlob = CR.saveBlob;
   const me = () => String((window.__platform && window.__platform.email) || '').toLowerCase();
 
@@ -199,7 +199,7 @@ export function createStudioUI(ui){
       composition: {schema: SCHEMA, doc}, checks: checks.map(c => ({level: c.level, code: c.code, text: c.text})), output: {files: []}}, extra || {});
   }
 
-  /* ================= Creative Studio: "What would you like to create?" ================= */
+  /* ================= Material Builder: "What would you like to create?" ================= */
   function StudioHome({params}){
     const app = useApp(); const {caps, nav, showToast, openSheet, isAdmin} = app; const lib = useLib(); const site = useSite();
     const p = params || {};
@@ -217,7 +217,7 @@ export function createStudioUI(ui){
     useEffect(() => { if (p.from && p.keep && src) nav('creative', {id: src.id}); }, [src && src.id]);
     const legacyCount = ((app.mat && app.mat.model && app.mat.model.families) || []).filter(f => f.status === 'active').length;
     const [refs, setRefs] = useState([]);
-    const [researchOn, setResearchOn] = useState(!!(app.aiSettings && app.aiSettings.research_default));
+    const [researchOn, setResearchOn] = useState(p.research === '1' || !!(app.aiSettings && app.aiSettings.research_default));
     const [busy, setBusy] = useState(''); const [err, setErr] = useState('');
     const [steps, setSteps] = useState([]);
     const brandReady = app.brand && app.brand.state === 'ready';
@@ -260,11 +260,10 @@ export function createStudioUI(ui){
     const lenText = effCat === 'one_pager' ? '1 page' : effPages ? effPages + ' ' + unit + (pages ? '' : ' (from your description)') : 'Automatic';
     const srcText = ['ABG website', 'Impact Journal', 'brand library'].concat(refs.length ? [refs.length + ' reference' + (refs.length === 1 ? '' : 's')] : [], researchOn || (asStr(request) && wantsResearch(request, false)) ? ['web research'] : []).join(' + ');
     return html`<div className="sd-home">
-      <${ui.MK.StudioArt} />
       <section className="sd-create" aria-labelledby="sd-create-h">
-        <header className="sd-hero"><p className="sd-crumb"><span>Materials</span> / <span>Creative Studio</span></p>
-          <h1 id="sd-create-h" className="sd-h1">Let’s create something.</h1>
-          <p className="sd-lede">Tell us what you need. We’ll bring it to life, the ABG way.</p></header>
+        <header className="sd-hero"><p className="sd-crumb"><span>Material Builder</span></p>
+          <h1 id="sd-create-h" className="sd-h1">What would you like to create?</h1>
+          <p className="sd-lede">Describe it in your own words. The Builder gathers what ABG knows, writes and designs a first draft, and you refine it in conversation.</p></header>
         ${p.adapt && src ? html`<p className="notice small" id="sd-adapting"><strong>Adapting “${src.title}”.</strong> Choose the new audience; the Studio makes a new draft for them from current knowledge. The original stays as it is.</p>` : null}
         ${p.from && !p.keep && src ? html`<p className="notice small"><strong>Regenerating “${src.title}”</strong> with the latest website, Impact Journal and brand information. The original stays as it is.</p>` : null}
         ${p.brief && p.brief.storyIds && p.brief.storyIds.length ? (() => {
@@ -277,11 +276,6 @@ export function createStudioUI(ui){
             ${u.allowed ? html`<ul className="sd-sp-list small"><li>Approved story narrative</li><li>${ev.length} outcome${ev.length === 1 ? '' : 's'} that may be shared${all.length > ev.length ? ' (' + (all.length - ev.length) + ' unconfirmed or sensitive left out)' : ''}</li><li>${q} approved quote${q === 1 ? '' : 's'}</li><li>${name ? 'Named as “' + name + '”' : 'No name: publication permission isn’t documented'}</li></ul>
               <p className="small muted">Impact figures come from Impact Insights with its own counting rules. Nothing to copy and paste.</p>`
               : html`<p className="small warn-note">This story can’t go into outside materials yet: ${u.blocks.join('; ')}. The material will be made without it.</p>`}</div>`; })() : null}
-        <h2 className="sd-q">What would you like to create?</h2>
-        <div className="sd-chips sd-cats" role="group" aria-label="Material type (optional: the Studio works it out from your description)">${CAT_CARDS.map(c => { const on = cat === c.id; const guess = !cat && seen.cat === c.id && asStr(request);
-          return html`<button key=${c.id} type="button" className=${'chip sd-cat sd-cat-' + c.tone + (on ? ' on' : '') + (guess ? ' guess' : '')} aria-pressed=${on} onClick=${() => setCat(on ? '' : c.id)}>
-            <span className="sd-cat-ic"><${Icon} name=${c.icon} size=${26} /></span><strong>${c.label}</strong><small>${c.desc}</small>
-            ${on ? html`<span className="sd-cat-tick" aria-hidden="true"><${Icon} name="check" size=${14} /></span>` : guess ? html`<span className="sd-cat-guess">Detected</span>` : null}</button>`; })}</div>
         <div className="sd-describe">
           <label htmlFor="sd-request" className="sd-describe-h">Describe your material</label>
           <textarea id="sd-request" className="sd-request" rows="4" placeholder=${EXAMPLES[0]} value=${request} onChange=${e => setRequest(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) create(); }}></textarea>
@@ -292,6 +286,11 @@ export function createStudioUI(ui){
             ${asStr(request) && !cat ? html`<span className="sd-detect small" id="sd-detect" role="status">${seen.cat ? html`Reads as a <strong>${CAT_LABEL[seen.cat]}</strong>${seen.pages && seen.cat !== 'one_pager' ? html`, <strong>${seen.pages} ${seen.cat === 'slide_deck' ? 'slides' : 'pages'}</strong>` : null}` : 'The Studio will choose the type from your description'}</span>` : null}
           </div>
         </div>
+        <h2 className="sd-q">Type <small>Optional · worked out from your description</small></h2>
+        <div className="sd-chips sd-cats" role="group" aria-label="Material type (optional: the Studio works it out from your description)">${CAT_CARDS.map(c => { const on = cat === c.id; const guess = !cat && seen.cat === c.id && asStr(request);
+          return html`<button key=${c.id} type="button" className=${'chip sd-cat sd-cat-' + c.tone + (on ? ' on' : '') + (guess ? ' guess' : '')} aria-pressed=${on} onClick=${() => setCat(on ? '' : c.id)}>
+            <span className="sd-cat-ic"><${Icon} name=${c.icon} size=${26} /></span><strong>${c.label}</strong><small>${c.desc}</small>
+            ${on ? html`<span className="sd-cat-tick" aria-hidden="true"><${Icon} name="check" size=${14} /></span>` : guess ? html`<span className="sd-cat-guess">Detected</span>` : null}</button>`; })}</div>
         <div className="sd-dirs" role="radiogroup" aria-label="Creative direction (optional)" id="sd-dirs">
           <p className="sd-dirs-h">Creative direction <small>Optional · ABG Signature unless you choose another</small></p>
           ${Object.entries(DIRECTIONS).map(([k, d]) => html`<button key=${k} type="button" role="radio" id=${'sd-dir-' + k} aria-checked=${dir === k} className=${'sd-dir-card' + (dir === k ? ' on' : '')} onClick=${() => setDir(k)}>
@@ -325,7 +324,7 @@ export function createStudioUI(ui){
         <div><${Icon} name="palette" size=${18} /><span><strong>Brand Library</strong><small>Logo, fonts, colors and approved photos</small></span></div>
         <button className="link-btn small" onClick=${() => nav('materials', {tab: 'resources'})}>Brand & Resources →</button>
       </section>
-      ${recent.length ? html`<section className="sd-recent"><div className="row-between"><h3 className="sd-small-h">Recent materials</h3><button className="link-btn small" onClick=${() => nav('materials', {tab: 'library'})}>Materials Library →</button></div>
+      ${recent.length ? html`<section className="sd-recent"><div className="row-between"><h3 className="sd-small-h">Recent materials</h3><button className="link-btn small" onClick=${() => nav('materials', {tab: 'library'})}>Content Library →</button></div>
         <ul>${recent.map(x => html`<li key=${x.id}><button type="button" onClick=${() => nav('creative', {id: x.id})}><strong>${x.title}</strong><small>${CAT_LABEL[(x.brief || {}).category] || 'Material'} · ${(x.status || 'draft').replace('_', ' ')} · ${fmtDate(x.updated_at || x.created_at)}</small></button></li>`)}</ul></section>` : null}
     </div>`;
   }
@@ -389,7 +388,7 @@ export function createStudioUI(ui){
       return () => { clearTimeout(t); document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
     }, [menu]);
     const xpKeys = e => { const items = [...e.currentTarget.querySelectorAll('button:not(:disabled)')]; const i = items.indexOf(document.activeElement); let j = -1; if (e.key === 'ArrowDown') j = (i + 1) % items.length; else if (e.key === 'ArrowUp') j = (i - 1 + items.length) % items.length; if (j >= 0) { e.preventDefault(); items[j].focus(); } };
-    /* opened from the Materials Library with an export already chosen (runs once, when the pages are laid out) */
+    /* opened from the Content Library with an export already chosen (runs once, when the pages are laid out) */
     const autoRan = useRef(false); const exportRef = useRef(null);
     useEffect(() => { if (!autoExport || autoRan.current || !laid || !ts || !exportRef.current) return; autoRan.current = true; try { history.replaceState(history.state, '', location.href.replace(/([?&])export=[^&]*&?/, '$1').replace(/[?&]$/, '')); } catch (e) {} exportRef.current(autoExport); }, [autoExport, laid, ts]);
     useEffect(() => { const k = e => keyRef.current && keyRef.current(e); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
@@ -404,7 +403,7 @@ export function createStudioUI(ui){
     /* leaving full screen (Esc) closes the preview */
     useEffect(() => { const f = () => { if (!document.fullscreenElement) setPreview(null); }; document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
     if (legacy) return html`<${LegacyBridge} row=${row0} />`;
-    if (!doc) return html`<div className="view">${app.brand && app.brand.state !== 'ready' ? html`<div className="skeleton mt-skel"></div>` : html`<div className="empty"><h3>This material isn’t in the library</h3><button className="btn btn-primary" onClick=${() => nav('materials', {tab: 'studio'})}>Creative Studio</button></div>`}</div>`;
+    if (!doc) return html`<div className="view">${app.brand && app.brand.state !== 'ready' ? html`<div className="skeleton mt-skel"></div>` : html`<div className="empty"><h3>This material isn’t in the library</h3><button className="btn btn-primary" onClick=${() => nav('materials', {tab: 'studio'})}>Material Builder</button></div>`}</div>`;
 
     const secById = sid => doc.sections.find(s => s.id === sid);
     const selSec = sel ? secById(sel) : null;
@@ -702,7 +701,7 @@ export function createStudioUI(ui){
     const sizeOf = pg => ({width: pg.w * scale + 'px', height: pg.h * scale + 'px'});
     return html`<div className=${'sd-editor sd-ws' + (side ? ' with-side' : '')}>
       <header className="sd-top">
-        <button className="sd-back" id="sd-back" onClick=${() => nav('materials', {tab: 'library'})}><${Icon} name="back" size=${17} /> Materials</button>
+        <button className="sd-back" id="sd-back" onClick=${() => nav('materials', {tab: 'library'})}><${Icon} name="back" size=${17} /> Content Library</button>
         <div className="sd-titlebox">
           <input className="sd-title" id="sd-title" aria-label="Title" value=${doc.title} readOnly=${readOnly} onChange=${e => change([{op: 'title', value: e.target.value}], 'Rename', {coalesce: true, autofix: false})} />
           <span className="sd-top-meta"><${Pill} tone=${status === 'approved' ? 'good' : status === 'in_review' ? 'purple' : 'neutral'} dot=${true}>${status === 'unsaved' ? 'Not saved' : status.replace('_', ' ')}<//><span className=${'sd-saved ' + saveState} id="sd-saved" role="status">${!r ? 'Not saved: set up the Brand Library to keep drafts' : readOnly ? 'Preserved' : saveState === 'saving' ? 'Saving…' : saveState === 'unsaved' ? 'Unsaved changes' : saveState === 'error' ? 'Not saved' : html`<${Icon} name="check" size=${14} /> All changes saved`}</span></span>
@@ -720,7 +719,7 @@ export function createStudioUI(ui){
             ${menu ? html`<div className="cr-menu-pop sd-export-menu xp-menu" role="menu" aria-label="Export" onKeyDown=${xpKeys}><${EX.ExportItems} onPick=${k => { setMenu(false); exportAs(k); }} /></div>` : null}</div>
         </div>
       </header>
-      ${readOnly ? html`<p className="notice small sd-ro">${status === 'approved' ? 'Approved materials are preserved exactly as they are. Edit a copy to make changes; the copy is a draft until it is approved again.' : 'In review. Return it to draft from the Materials Library to keep editing.'}</p>` : null}
+      ${readOnly ? html`<p className="notice small sd-ro">${status === 'approved' ? 'Approved materials are preserved exactly as they are. Edit a copy to make changes; the copy is a draft until it is approved again.' : 'In review. Return it to draft from the Content Library to keep editing.'}</p>` : null}
       ${busy ? html`<div className="mt-busy sd-busybar" role="status"><span className="mt-spin" aria-hidden="true"></span><span>${busy}</span></div>` : null}
       <div className="sd-body">
         <nav className="sd-thumbs" aria-label=${Unit + 's'}>
@@ -916,17 +915,88 @@ export function createStudioUI(ui){
     return out;
   }
 
+  /* ================= Home photography =================
+     An approved ABG photo on Home, chosen from the same Media Library (Brand Library photos that pass consent checks,
+     approved Content Bank media and approved website photos) where an administrator has turned on "Allow homepage
+     display" (config/settings › homePhotos: {key: {focus: {x, y}}}). One photo per page load: it stays while you
+     move around the Hub, a reload picks again, and the same photo isn't shown twice in a row when there's a choice.
+     An unapproved, revoked or deleted photo drops out automatically; a photo that won't load is replaced; with none,
+     Home shows the ABG composition on its own. No AI is involved. */
+  const MIN_HOME_W = 900;
+  let HOME_PICK = null;
+  function homeCandidates(app, lib, site){
+    const chosen = (app.settings && app.settings.homePhotos) || {};
+    return mediaItems(app, lib, site).filter(m => m.status === 'approved' && chosen[m.key] && !(m.w && m.w < MIN_HOME_W));
+  }
+  const urlCache = new Map();
+  async function photoUrl(app, m, size){
+    if (typeof m.src === 'string') return m.src.replace(/\?format=\d+w$/, '') + '?format=' + (size || 1500) + 'w';
+    const k = srcKey(m.src); if (urlCache.has(k)) return urlCache.get(k);
+    const api = apiFor(app); const b = m.src.bucket === 'brand' ? await api.brandFile(m.src.path) : await api.materialFile(m.src.path);
+    const u = URL.createObjectURL(new Blob([b])); urlCache.set(k, u); return u;
+  }
+  const imgSize = url => new Promise((res, rej) => { const im = new Image(); im.onload = () => (im.naturalWidth ? res({w: im.naturalWidth, h: im.naturalHeight}) : rej(new Error('empty'))); im.onerror = () => rej(new Error('load')); im.src = url; });
+  const lsGet = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  function HomePhoto(){
+    const app = useApp(); const lib = useLib(); const site = useSite();
+    const chosen = (app.settings && app.settings.homePhotos) || {};
+    const cands = homeCandidates(app, lib, site);
+    const keys = cands.map(m => m.key).join('|');
+    const [shown, setShown] = useState(null);
+    useEffect(() => {
+      let alive = true;
+      (async () => {
+        if (HOME_PICK && !cands.some(m => m.key === HOME_PICK)) HOME_PICK = null;
+        const tried = new Set();
+        for (;;) {
+          let m = HOME_PICK ? cands.find(x => x.key === HOME_PICK) : null;
+          if (!m) {
+            const rest = cands.filter(x => !tried.has(x.key));
+            if (!rest.length) { if (alive) setShown(null); return; }
+            const last = lsGet('abg-home-photo'); const fresh = rest.length > 1 ? rest.filter(x => x.key !== last) : rest;
+            m = fresh[Math.floor(Math.random() * fresh.length)]; HOME_PICK = m.key; lsSet('abg-home-photo', m.key);
+          }
+          tried.add(m.key);
+          try {
+            const url = await photoUrl(app, m, 1500); const d = await imgSize(url);
+            if (alive) setShown({key: m.key, url, w: d.w, h: d.h, alt: m.alt, focus: (chosen[m.key] || {}).focus || null});
+            return;
+          } catch (e) { HOME_PICK = null; }
+        }
+      })();
+      return () => { alive = false; };
+    }, [keys, JSON.stringify(chosen)]);
+    return html`<div className=${'home-photo' + (shown ? ' has-photo' : '')} id="home-photo" data-photo=${shown ? shown.key : ''}><${MK.HomeArt} photo=${shown} alt=${shown && shown.alt} /></div>`;
+  }
+  /* administrators: choose the photo's focal point so faces stay in view at every screen size */
+  function FrameSheet({app, m, initial, close, onSave}){
+    const [f, setF] = useState(initial || {x: 0.5, y: 0.4}); const [img, setImg] = useState(null); const [err, setErr] = useState('');
+    useEffect(() => { let alive = true; (async () => { try { const url = await photoUrl(app, m, 1500); const d = await imgSize(url); if (alive) setImg({url, w: d.w, h: d.h}); } catch (e) { if (alive) setErr('This photo couldn’t be loaded.'); } })(); return () => { alive = false; }; }, []);
+    const pick = e => { const r = e.currentTarget.getBoundingClientRect(); setF({x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))}); };
+    const key = e => { const d = e.shiftKey ? 0.1 : 0.03; const n = {ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d]}[e.key]; if (!n) return; e.preventDefault(); setF(o => ({x: Math.max(0, Math.min(1, o.x + n[0])), y: Math.max(0, Math.min(1, o.y + n[1]))})); };
+    return html`<div className="view frame-sheet"><${SheetHead} title="Frame for the homepage" close=${close} />
+      <p className="small muted">Click the most important part of the photo, usually a face. Home keeps it in view at every screen size. Arrow keys move the point.</p>
+      ${err ? html`<p className="error">${err}</p>` : !img ? html`<div className="skeleton"></div>` : html`<div className="frame-grid">
+        <div className="frame-pick" id="frame-pick" role="slider" tabIndex="0" aria-label="Focal point" aria-valuetext=${Math.round(f.x * 100) + '% across, ' + Math.round(f.y * 100) + '% down'} onClick=${pick} onKeyDown=${key}><img src=${img.url} alt="" /><span className="frame-dot" style=${{left: (f.x * 100) + '%', top: (f.y * 100) + '%'}}></span></div>
+        <div className="frame-preview"><p className="eyebrow">On Home</p><${MK.HomeArt} id="frame-prev" photo=${Object.assign({}, img, {focus: f})} alt="" /></div>
+      </div>`}
+      <div className="row-btns"><button className="btn btn-primary" id="frame-save" disabled=${!img} onClick=${() => onSave(f)}>Save framing</button><button className="btn btn-quiet" onClick=${close}>Cancel</button></div>
+    </div>`;
+  }
+
   /* ================= Brand & Resources ================= */
   const RTABS = [['website', 'Official ABG Website', 'globe'], ['programs', 'Program Knowledge', 'layers'], ['references', 'Reference Documents', 'books'], ['brand', 'Brand Library', 'palette'], ['media', 'Media Library', 'image'], ['design', 'Design References', 'grid']];
   function ResourcesView({params}){
     const {nav} = useApp(); const p = params || {};
     const sub = p.sub === 'library' ? 'brand' : p.sub || (p.tab === 'references' ? 'references' : p.tab === 'templates' ? 'design' : 'website');
+    if (sub === 'media') return html`<div className="sd-res sd-res-solo"><div className="sd-res-main"><${MediaPane} /></div></div>`;
     return html`<div className="sd-res">
-      <nav className="sd-res-nav" aria-label="Brand and resources">${RTABS.map(([id, label, icon]) => html`<button key=${id} type="button" id=${'sd-res-' + id} aria-current=${sub === id ? 'page' : null} className=${sub === id ? 'on' : ''} onClick=${() => nav('materials', {tab: 'resources', sub: id})}><${Icon} name=${icon} size=${17} /><span>${label}</span></button>`)}</nav>
+      <nav className="sd-res-nav" aria-label="Brand and resources">${RTABS.filter(t => t[0] !== 'media').map(([id, label, icon]) => html`<button key=${id} type="button" id=${'sd-res-' + id} aria-current=${sub === id ? 'page' : null} className=${sub === id ? 'on' : ''} onClick=${() => nav('materials', {tab: 'resources', sub: id})}><${Icon} name=${icon} size=${17} /><span>${label}</span></button>`)}</nav>
       <div className="sd-res-main">${sub === 'website' ? html`<${WebsitePane} />` : sub === 'programs' ? html`<${ProgramsPane} />` : sub === 'references' ? html`<${CR.CreativeReferences} />` : sub === 'brand' ? html`<section className="sd-pane"><${BR.BrandLibraryView} params=${p.brand || {}} embedded=${true} /></section>` : sub === 'media' ? html`<${MediaPane} />` : html`<${DesignPane} params=${p} />`}</div>
     </div>`;
   }
-  function SetupNote(){ const {isAdmin} = useApp(); return html`<div className="notice small"><p><strong>Website knowledge isn’t set up on the server yet.</strong></p><p>${isAdmin ? 'Run supabase/creative-studio.sql in the Supabase SQL Editor, then reload.' : 'Ask an administrator to finish the Creative Studio setup.'} Until then the Studio uses the Impact Journal, reference documents and the Brand Library.</p></div>`; }
+  function SetupNote(){ const {isAdmin} = useApp(); return html`<div className="notice small"><p><strong>Website knowledge isn’t set up on the server yet.</strong></p><p>${isAdmin ? 'Run supabase/creative-studio.sql in the Supabase SQL Editor, then reload.' : 'Ask an administrator to finish the Material Builder setup.'} Until then the Studio uses the Impact Journal, reference documents and the Brand Library.</p></div>`; }
   function WebsitePane(){
     const app = useApp(); const {isAdmin, showToast} = app; const site = useSite();
     const [filter, setFilter] = useState('all');
@@ -983,16 +1053,27 @@ export function createStudioUI(ui){
     const [q, setQ] = useState(''); const [show, setShow] = useState('all');
     const items = mediaItems(app, lib, site).filter(m => (show === 'all' || (show === 'review' ? m.status === 'review' : show === 'approved' ? m.status === 'approved' : m.where.startsWith(show))) && (!q || (m.alt + ' ' + m.program + ' ' + m.where).toLowerCase().includes(q.toLowerCase())));
     const decide = async (m, status) => { try { await site.api.siteMediaPut({src: m.raw, page_url: m.page, alt: m.alt, program: m.program, status, updated_by: me()}); await site.reload(); } catch (e) { showToast(e.message); } };
+    const hp = (app.settings && app.settings.homePhotos) || {};
+    const setHome = async (m, patch) => {
+      const next = Object.assign({}, hp); if (patch === null) delete next[m.key]; else next[m.key] = Object.assign({}, next[m.key] || {}, patch, {key: m.key, by: me(), at: new Date().toISOString()});
+      const list = Object.values(next); const ref = app.caps.db.doc('config/settings');
+      const ok = await app.safeWrite(async () => { try { await ref.update({homePhotoList: list, updatedAt: new Date().toISOString()}); } catch (e) { if (e && e.code === 'invalid_argument') await ref.set(Object.assign({}, app.settings, {homePhotos: undefined, homePhotoList: list, updatedAt: new Date().toISOString()})); else throw e; } });
+      if (ok !== false) showToast(patch === null ? 'Removed from the homepage' : patch.focus ? 'Framing saved' : 'Allowed on the homepage');
+    };
+    const frame = m => app.openSheet(close => html`<${FrameSheet} app=${app} m=${m} initial=${(hp[m.key] || {}).focus} close=${close} onSave=${f => { close(); setHome(m, {focus: f}); }} />`);
+    const onHome = Object.keys(hp).length;
     /* every public website photo still awaiting review, in one step (an administrator's decision, confirmed first) */
     const pending = mediaItems(app, lib, site).filter(m => m.status === 'review' && m.raw && m.where.startsWith('Website'));
     const [bulk, setBulk] = useState('');
-    const approveAll = () => app.openSheet(close => html`<${ConfirmSheet} close=${close} title=${'Approve ' + pending.length + ' website photos?'} body="Each photo is already public on artsbridgingthegap.org. Approving them lets the Creative Studio use them in materials. You can unapprove or exclude any photo later." confirmLabel="Approve all" onConfirm=${async () => { close(); let n = 0; for (const m of pending) { setBulk('Approving ' + (++n) + ' of ' + pending.length + '…'); try { await site.api.siteMediaPut({src: m.raw, page_url: m.page, alt: m.alt, program: m.program, status: 'approved', updated_by: me()}); } catch (e) { showToast(e.message); break; } } await site.reload(); setBulk(''); showToast(n + ' photos approved.'); }} />`);
+    const approveAll = () => app.openSheet(close => html`<${ConfirmSheet} close=${close} title=${'Approve ' + pending.length + ' website photos?'} body="Each photo is already public on artsbridgingthegap.org. Approving them lets the Material Builder use them in materials. You can unapprove or exclude any photo later." confirmLabel="Approve all" onConfirm=${async () => { close(); let n = 0; for (const m of pending) { setBulk('Approving ' + (++n) + ' of ' + pending.length + '…'); try { await site.api.siteMediaPut({src: m.raw, page_url: m.page, alt: m.alt, program: m.program, status: 'approved', updated_by: me()}); } catch (e) { showToast(e.message); break; } } await site.reload(); setBulk(''); showToast(n + ' photos approved.'); }} />`);
     return html`<section className="sd-pane" id="sd-media">
-      <header className="sd-pane-head"><div><h2>Media Library</h2><p className="muted small">Authentic ABG photography from the Brand Library, the Content Bank and the website. A website photo is public, but that doesn’t make it approved for every use: an administrator approves each one before it appears in materials.</p></div></header>
+      <header className="sd-pane-head"><div><h2>Photos</h2><p className="muted small">From the Brand Library, the Content Bank and the website. A website photo is public, but an administrator still approves each one before it’s used.</p></div></header>
+      <p className="small muted" id="sd-home-count">${onHome ? onHome + ' photo' + (onHome === 1 ? ' is' : 's are') + ' allowed on the homepage. One is chosen each time the Hub opens.' : 'No photos are on the homepage yet.'}${isAdmin ? ' Approved photos can be allowed with “Allow homepage display”.' : ''}</p>
       ${isAdmin && pending.length > 1 ? html`<p className="row-btns"><button className="btn btn-ghost btn-sm" id="sd-approve-all" disabled=${!!bulk} onClick=${approveAll}>${bulk || 'Approve all ' + pending.length + ' website photos awaiting review'}</button></p>` : null}
-      <div className="row-btns"><input className="input" placeholder="Search photos" value=${q} onChange=${e => setQ(e.target.value)} /><select className="select select-sm" id="sd-media-show" value=${show} onChange=${e => setShow(e.target.value)}><option value="all">All photos</option><option value="approved">Approved for use</option><option value="review">Awaiting review</option><option value="Website">From the website</option><option value="Brand Library">Brand Library</option></select></div>
+      <div className="row-btns sd-media-bar"><input className="input" placeholder="Search photos" value=${q} onChange=${e => setQ(e.target.value)} /><select className="select select-sm" id="sd-media-show" value=${show} onChange=${e => setShow(e.target.value)}><option value="all">All photos</option><option value="approved">Approved for use</option><option value="review">Awaiting review</option><option value="Website">From the website</option><option value="Brand Library">Brand Library</option></select></div>
       ${items.length ? html`<div className="sd-mgrid big">${items.map(m => html`<figure key=${m.key} className="sd-mcard"><${MediaThumb} m=${m} /><figcaption><strong>${m.alt || 'Photo'}</strong><small>${m.where}${m.program ? ' · ' + m.program : ''}</small>
         <span className=${'sd-mstat ' + m.status}>${m.status === 'approved' ? 'Approved for use' : m.status === 'review' ? 'Awaiting review' : 'Not usable (consent or permissions)'}</span>
+        ${m.status === 'approved' ? (isAdmin ? html`<span className="sd-home-ctl">${m.w && m.w < MIN_HOME_W ? html`<small className="muted">Too small for the homepage</small>` : html`<label className="sd-home-ok"><input type="checkbox" className="sd-home-check" checked=${!!hp[m.key]} onChange=${e => setHome(m, e.target.checked ? {} : null)} /> Allow homepage display</label>${hp[m.key] ? html`<button type="button" className="link-btn small sd-home-frame" onClick=${() => frame(m)}>Frame</button>` : null}`}</span>` : hp[m.key] ? html`<small className="muted">Shown on the homepage</small>` : null) : null}
         ${isAdmin && m.raw ? html`<span className="row-btns">${m.status !== 'approved' ? html`<button className="btn btn-ghost btn-sm sd-approve-photo" onClick=${() => decide(m, 'approved')}>Approve</button>` : html`<button className="btn btn-quiet btn-sm" onClick=${() => decide(m, 'review')}>Unapprove</button>`}<button className="btn btn-quiet btn-sm" onClick=${() => decide(m, 'excluded')}>Exclude</button></span>` : null}</figcaption></figure>`)}</div>` : html`<p className="small muted">No photos yet.</p>`}
     </section>`;
   }
@@ -1003,5 +1084,5 @@ export function createStudioUI(ui){
       <details className="sec" open=${legacy} onToggle=${e => setLegacy(e.target.open)}><summary><span>Template settings from the earlier Studio</span><${Icon} name="chev" size=${18} /></summary><div className="sec-body">${legacy ? html`<${CR.ManageTemplates} params=${params} />` : null}</div></details>
     </section>`;
   }
-  return {StudioHome, StudioEditor, ResourcesView, useSite, DocPreview};
+  return {StudioHome, StudioEditor, ResourcesView, useSite, DocPreview, HomePhoto};
 }

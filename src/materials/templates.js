@@ -315,7 +315,7 @@ export function createTemplateUI(kit){
     const steps = [{id: 'source', label: version ? 'Design' : 'Choose design'}, {id: 'map', label: 'Map fields'}, {id: 'test', label: 'Test and approve'}];
     return html`<div className="view mt-editor">
       <${kit.Back} to="materials" params=${{tab: 'templates', family: fam ? fam.id : null}} label="Manage Templates" />
-      <header className="page-head"><p className="eyebrow mt-eyebrow">Impact Materials · Manage Templates</p><h1>${title}</h1>
+      <header className="page-head"><p className="eyebrow mt-eyebrow">Content Library · Manage Templates</p><h1>${title}</h1>
         ${fam ? html`<p className="muted">${m.audPath(type ? type.audience_id : null)} › ${type ? type.name : ''} › <strong>${fam.name}</strong>${version ? ' · Version ' + version.version_no : ''}</p>` : null}</header>
       <ol className="mt-steps small">${steps.map((s, i) => html`<li key=${s.id} className=${s.id === step ? 'cur' : steps.findIndex(x => x.id === step) > i ? 'done' : ''}><span>${steps.findIndex(x => x.id === step) > i ? html`<${Icon} name="check" size=${14} />` : i + 1}</span>${s.label}</li>`)}</ol>
       ${step === 'source' ? html`<${SourceStep} mode=${mode} p=${p} fam=${baseFam} type=${type} onDone=${v => { setVersion(v); setStep('map'); }} />`

@@ -37,13 +37,22 @@ The database enforces these rules on the server, not just in the interface.
 
 ## Brand and AI (Settings › Brand & AI)
 
-- **Brand Library** (also under Materials › Brand & Resources): logos, fonts, the color palette, the brand guide, reference sets and approved quotes. **Import brand kit** loads ABG's starter kit (the `abg-brand-kit.zip` file).
+- **Brand Library** (also under Content Library › Brand & Resources): logos, fonts, the color palette, the brand guide, reference sets and approved quotes. **Import brand kit** loads ABG's starter kit (the `abg-brand-kit.zip` file).
 - **Reference documents:** uploads that teach the AI ABG's voice and design. They're treated as reference data, never as instructions or as current figures.
-- **Official website:** the Creative Studio reads artsbridgingthegap.org weekly for programs, published figures and photos. Photos it finds wait for an administrator's approval (Materials › Brand & Resources › Media Library). Run **Refresh** after big website changes.
+- **Official website:** the Material Builder reads artsbridgingthegap.org weekly for programs, published figures and photos. Photos it finds wait for an administrator's approval (Content Library › Brand & Resources › Media Library). Run **Refresh** after big website changes.
 - **Canva:** optional. Connects ABG's Canva account so Canva designs can be templates, and so **Edit in Canva** (Export menu) can open any generated material as a new editable design in that account. Designs land in the connected account's Projects; Canva's edit link opens for whoever is signed in to that account. Without a connection, Edit in Canva offers a Canva-ready PowerPoint to import by hand. Server setup steps are under "One-time server setup".
 - **AI usage & budget:** what Claude has cost this month against the monthly budget (default $30), by feature. When the budget is reached, new AI requests pause until you raise it or the month ends; recording, transcription and manual editing keep working. You can also set how many web searches and page reads one research request may use, and whether the Material Builder starts with research on (off by default).
 - **Web research:** staff turn it on per request (the globe button), ask for a study or statistic, or paste a link. Research never sends story text or student names to a search engine. Findings are attributed in the material and listed under Sources › External research; check them before sharing, like any outside claim.
 - **AI rules:** the AI only uses approved stories, Content Bank figures, the website, approved references and the brand guide. It doesn't invent statistics, quotes or partnerships, and nothing it writes is approved automatically.
+
+## The photo on Home (Content Library › Photos)
+
+- Tick **Allow homepage display** on any approved photo to add it to the set Home chooses from. One is picked each time
+  someone opens the Hub; it stays while they work.
+- **Frame** sets the most important point (usually a face) so it stays in view at every screen size.
+- Brand Library photos keep their consent rules: an identifiable person without documented consent never appears,
+  even if ticked. Unapproving, excluding or deleting a photo removes it from Home immediately.
+- Photos narrower than 900 px can't be used on Home. With no photos ticked, Home shows an ABG artwork composition.
 
 ## Data (Settings › Data & Privacy)
 

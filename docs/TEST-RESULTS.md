@@ -1,3 +1,16 @@
+# 1.8.0: Redesign
+
+Run December 12, 2026, on a production build with the in-memory Supabase stand-in and illustrative data.
+
+| Suite | Checks | Result |
+|---|---|---|
+| Home and homepage photo (`test-home2`, new) | 36 | Pass |
+| Home, Settings, Materials, Library, Creative Studio/Builder, Builder chat, Audit, References, Impact, Stories, Capture, Pathway | 10 + 56 + 26 + 19 + 101 + 52 + 59 + 42 + 37 + 122 + 102 + 44 | Pass |
+| Unit tests (`tests/*.test.mjs`) and server functions (Deno) | all | Pass |
+
+Checked by eye at 1440 px (light and dark), 820 px tablet and 390 px phone; before-and-after screenshots of each major
+page were captured. Not covered: real ABG photographs on Home (the tests use synthetic images).
+
 # 1.7.0: Material Builder chat, research and budget
 
 Run December 12, 2026, against a production build with the in-memory Supabase stand-in, canned Claude replies, a

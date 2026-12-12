@@ -1,4 +1,4 @@
-/* Generation instructions for the four Creative Studio materials.
+/* Generation instructions for the four Material Builder materials.
  * Each guide tells Claude what the material is for, who reads it, how it tells its story, how it is organized page
  * by page, how dense it is, and how it uses ABG's photography, type and color. They are guidance, not templates:
  * the composer still chooses components, order and variants to fit the content it actually has. */

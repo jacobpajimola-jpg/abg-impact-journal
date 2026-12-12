@@ -1,4 +1,4 @@
-/* Recoverable deletion of materials (v1.6), with no database change: a Creative Studio material carries a
+/* Recoverable deletion of materials (v1.6), with no database change: a Material Builder material carries a
    {action: 'deleted'} entry in its history (a later {action: 'restored'} undoes it); an older template material a
    settings.deleted note. Pure functions, unit-tested in tests/trash.test.mjs. */
 export const MAT_TRASH_DAYS = 30;

@@ -61,7 +61,7 @@ function nextBreaks(ts, e, L){
 }
 export async function renderPdf(pages, ts, loadImage, meta){
   const doc = ts.doc;
-  if (meta) { try { doc.setTitle(meta.title || 'Arts Bridging the Gap', {showInWindowTitleBar: true}); doc.setAuthor('Arts Bridging the Gap'); doc.setCreator('ABG Impact Hub Creative Studio'); doc.setProducer('ABG Impact Hub'); doc.setSubject(meta.subject || ''); doc.setKeywords(['Arts Bridging the Gap'].concat(meta.subject ? [meta.subject] : [])); doc.setLanguage('en-US'); } catch (e) {} }
+  if (meta) { try { doc.setTitle(meta.title || 'Arts Bridging the Gap', {showInWindowTitleBar: true}); doc.setAuthor('Arts Bridging the Gap'); doc.setCreator('ABG Impact Hub Material Builder'); doc.setProducer('ABG Impact Hub'); doc.setSubject(meta.subject || ''); doc.setKeywords(['Arts Bridging the Gap'].concat(meta.subject ? [meta.subject] : [])); doc.setLanguage('en-US'); } catch (e) {} }
   const fontsDrawn = new Set();
   const imgCache = new Map();
   async function img(src){

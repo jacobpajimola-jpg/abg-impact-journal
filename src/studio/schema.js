@@ -1,4 +1,4 @@
-/* Creative Studio document model (abg-doc/1).
+/* Material Builder document model (abg-doc/1).
  * A material is stored as structured, versioned data: document settings, a theme inside the brand rules, and an
  * ordered list of sections. Each section is one design component (hero, program grid, statistics, quote...) with a
  * layout variant, style options, its text and image fields, and the sources behind it. Pages are not stored: the

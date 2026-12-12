@@ -1,4 +1,4 @@
-/* Exports, shared by the Creative Studio editor and the Materials Library. Three choices, named for what staff want:
+/* Exports, shared by the Material Builder editor and the Content Library. Three choices, named for what staff want:
  *   Edit in Canva       the material opens as a new, editable design in the ABG Canva account. Behind the scenes: the
  *                       editable PowerPoint is built and sent to Canva's Design Import API (canva Edge Function), and the
  *                       Canva tab opened at the click is pointed at the new design. If Canva isn't connected, an

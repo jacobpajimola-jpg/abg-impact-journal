@@ -33,7 +33,7 @@ Each young person counts once, however many stories mention them. Staff are coun
 
 ## 4. Create a material
 
-1. Open **Materials › Creative Studio**.
+1. Open **Material Builder**.
 2. Describe what you need, for example:
    - "A one-page overview of our mural program for Malibu Elementary teachers"
    - "A partnership packet for a corporate sponsor about employee volunteer days"
@@ -44,7 +44,7 @@ Each young person counts once, however many stories mention them. Staff are coun
 
 ## 5. Add a reference document
 
-Open **Materials › Brand & Resources › Reference Documents** and upload a past report, deck, grant document or writing sample. Add a short description and choose what it's for. The Hub uses references to learn ABG's voice and design, never as a source of current figures.
+Open **Content Library › Brand & Resources › Reference Documents** and upload a past report, deck, grant document or writing sample. Add a short description and choose what it's for. The Hub uses references to learn ABG's voice and design, never as a source of current figures.
 
 ## 6. Your settings
 

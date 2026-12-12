@@ -1,4 +1,4 @@
-/* Creative Studio (Impact Materials › Creative Studio): a natural-language request becomes a designed, checked draft.
+/* Material Builder (Impact Materials › Material Builder): a natural-language request becomes a designed, checked draft.
  * Staff can change the creative direction, swap statistics, quotes and photos, edit the words, try another layout,
  * save, export (PDF, PNG, PowerPoint) and send for approval. Approved materials never change. */
 import { parsePrompt, cleanBrief, finishBrief, heuristicBrief, gather, select, copyPrompt, cleanCopy, fallbackCopy, buildContent, buildCategoryContent, allowedNumbers, badNumbers, KINDS, kindById, AUDIENCE_LABELS, DIRECTIONS, SLOTS } from './brief.js';
@@ -217,7 +217,7 @@ export function createCreativeUI(ui){
           await app.brand.reload(); showToast('Draft updated.'); nav('creative', {id: from.id});
         } else {
           await app.brand.api.save('creative_materials', row);
-          await app.brand.reload(); showToast('Saved to the Materials Library as a draft.');
+          await app.brand.reload(); showToast('Saved to the Content Library as a draft.');
           nav('creative', {id});
         }
       } catch (e) { showToast(e.message || "Couldn't save."); }
@@ -320,13 +320,13 @@ export function createCreativeUI(ui){
       <div className="row-btns end"><button className="btn btn-ghost" onClick=${close}>Cancel</button><button className="btn btn-primary" id="ss-save" onClick=${() => onSave({statIds: stats, quoteIds: quotes, photoIds: photos, projectIds: projects})}>Use these and rewrite</button></div></div>`;
   }
 
-  /* ---------- saved materials (listed in the unified Materials Library) ---------- */
+  /* ---------- saved materials (listed in the unified Content Library) ---------- */
   function CreativeMaterialView({id}){
     const app = useApp(); const {nav, isAdmin, showToast, openSheet, mat} = app; const lib = useLib();
     const x = (lib.creative || []).find(y => y.id === id);
     const [urls, setUrls] = useState([]);
     useEffect(() => { if (!x) return; let alive = true; Promise.all(((x.output || {}).files || []).filter(f => f.kind === 'png').map(f => mat.api.fileUrl('materials', f.path))).then(u => { if (alive) setUrls(u); }, () => {}); return () => { alive = false; }; }, [x && x.id, x && x.updated_at]);
-    if (!x) return html`<div className="view"><button className="btn btn-quiet btn-sm mt-back" onClick=${() => nav('materials', {tab: 'library'})}><${Icon} name="back" size=${16} /> Materials Library</button>${app.brand && app.brand.state === 'ready' ? html`<p className="notice">That material was not found.</p>` : html`<div className="skeleton mt-skel"></div>`}</div>`;
+    if (!x) return html`<div className="view"><button className="btn btn-quiet btn-sm mt-back" onClick=${() => nav('materials', {tab: 'library'})}><${Icon} name="back" size=${16} /> Content Library</button>${app.brand && app.brand.state === 'ready' ? html`<p className="notice">That material was not found.</p>` : html`<div className="skeleton mt-skel"></div>`}</div>`;
     const me = String((window.__platform && window.__platform.email) || '').toLowerCase();
     const mine = x.created_by === me || isAdmin;
     const errors = (x.checks || []).filter(c => c.level === 'error');
@@ -339,7 +339,7 @@ export function createCreativeUI(ui){
     const cat = catById(categoryOfCreative(x)); const b = x.brief || {};
     const audLabel = b.audienceText || (audById(b.audience) || {}).label || AUDIENCE_LABELS[b.audience] || 'General audiences';
     return html`<div className="view mt-material">
-      <button className="btn btn-quiet btn-sm mt-back" onClick=${() => nav('materials', {tab: 'library'})}><${Icon} name="back" size=${16} /> Materials Library</button>
+      <button className="btn btn-quiet btn-sm mt-back" onClick=${() => nav('materials', {tab: 'library'})}><${Icon} name="back" size=${16} /> Content Library</button>
       <header className="mt-mhead"><div><p className="eyebrow mt-eyebrow">${cat ? cat.label : kindById((x.brief || {}).kind).label} · ${audLabel}</p><h1>${x.title}</h1>
         <p className="small muted">Brand guide version ${x.guide_version || 'built-in'} · created ${fmtDate(x.created_at)} by ${who(x.created_by)}${x.approved_at ? ' · approved ' + fmtDate(x.approved_at) + ' by ' + who(x.approved_by) : ''}</p></div><${Pill} tone=${S[1]} dot=${true}>${S[0]}<//></header>
       ${!cat ? html`<p className="notice small"><strong>Needs review:</strong> this ${kindById(b.kind).label.toLowerCase()} isn't one of the four material types. It's kept exactly as it is. Regenerate it as a One-Pager or Slide Deck if you need a current version.</p>` : null}
@@ -492,7 +492,7 @@ export function createCreativeUI(ui){
       ${isAdmin && (unmapped.length || offFour.length) ? html`<section className="card mt-panel mtp-review" id="mtp-review"><h3>Needs review</h3>
         <p className="small muted">These don't clearly fit one of the four types. Nothing was changed or deleted.</p>
         ${unmapped.length ? html`<ul className="mtp-legacy small">${unmapped.map(t => html`<li key=${t.id}><span><strong>${t.name}</strong><small className="muted"> · older material type · ${(m.aud.get(t.audience_id) || {}).name || ''}</small></span>${canSet ? html`<select className="select select-sm" aria-label=${'Template for ' + t.name} disabled=${busy === t.id} value="" onChange=${e => assign(t, e.target.value)}><option value="">Choose a template…</option>${CATEGORIES.map(c => html`<option key=${c.id} value=${c.id}>${c.label}</option>`)}</select>` : html`<small className="muted">Run supabase/materials-consolidate.sql to assign it.</small>`}</li>`)}</ul>` : null}
-        ${offFour.length ? html`<p className="small">${offFour.length} Creative Studio material${offFour.length === 1 ? ' is a social graphic' : 's are social graphics'}, which aren't one of the four types. They stay in the library under Needs review. <button className="link-btn" onClick=${() => nav('materials', {tab: 'library', cat: 'review'})}>Show them</button></p>` : null}
+        ${offFour.length ? html`<p className="small">${offFour.length} Material Builder material${offFour.length === 1 ? ' is a social graphic' : 's are social graphics'}, which aren't one of the four types. They stay in the library under Needs review. <button className="link-btn" onClick=${() => nav('materials', {tab: 'library', cat: 'review'})}>Show them</button></p>` : null}
       </section>` : null}
     </div>`;
   }

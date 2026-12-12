@@ -23,14 +23,14 @@ export function createBrandUI(ui){
     const {isAdmin, openSheet} = useApp();
     const brand = useBrand();
     const [tab, setTab] = useState((params || {}).tab || 'guide');
-    if (brand.state === 'missing') return html`<div className="view">${embedded ? html`<header className="sd-pane-head"><div><h2>Brand Library</h2></div></header>` : html`<header className="page-head"><p className="eyebrow mt-eyebrow">Impact Materials</p><h1>Brand Library</h1></header>`}
-      <div className="notice"><p><strong>The Brand Library isn't set up on the server yet.</strong></p><p className="small">${isAdmin ? 'Run supabase/brand.sql in the Supabase SQL Editor (see the README, "Brand Library"), reload, then import the starter brand kit here.' : 'Ask an administrator to finish the setup.'} The Creative Studio already works with the built-in brand guide and graphics.</p></div>
+    if (brand.state === 'missing') return html`<div className="view">${embedded ? html`<header className="sd-pane-head"><div><h2>Brand Library</h2></div></header>` : html`<header className="page-head"><p className="eyebrow mt-eyebrow">Content Library</p><h1>Brand Library</h1></header>`}
+      <div className="notice"><p><strong>The Brand Library isn't set up on the server yet.</strong></p><p className="small">${isAdmin ? 'Run supabase/brand.sql in the Supabase SQL Editor (see the README, "Brand Library"), reload, then import the starter brand kit here.' : 'Ask an administrator to finish the setup.'} The Material Builder already works with the built-in brand guide and graphics.</p></div>
       <${GuideView} cur=${currentGuide(null)} /></div>`;
     if (brand.state !== 'ready') return html`<div className="view"><div className="skeleton mt-skel"></div></div>`;
     const cur = currentGuide(brand);
     const empty = !(brand.assets || []).length && !(brand.documents || []).length;
     return html`<div className=${embedded ? "bl-view bl-embedded" : "view bl-view"}>
-      <header className=${embedded ? 'sd-pane-head' : 'page-head row-between'}><div>${embedded ? html`<h2>Brand Library</h2>` : html`<p className="eyebrow mt-eyebrow">Impact Materials</p><h1>Brand Library</h1>`}<p className="muted">ABG's reference documents, design system and approved assets. The Creative Studio uses the published guide (version ${cur.version || 'built-in'}).</p></div>
+      <header className=${embedded ? 'sd-pane-head' : 'page-head row-between'}><div>${embedded ? html`<h2>Brand Library</h2>` : html`<p className="eyebrow mt-eyebrow">Content Library</p><h1>Brand Library</h1>`}<p className="muted">ABG's reference documents, design system and approved assets. The Material Builder uses the published guide (version ${cur.version || 'built-in'}).</p></div>
         ${isAdmin ? html`<div className="row-btns"><button className="btn btn-ghost" id="bl-import" onClick=${() => openSheet(close => html`<${ImportSheet} close=${close} />`)}><${Icon} name="upload" size=${18} /> Import brand kit</button></div>` : null}</header>
       ${empty ? html`<div className="notice"><p><strong>The library is empty.</strong> ${isAdmin ? 'Import the starter brand kit (abg-brand-kit.zip) to add the five reference sets, 117 assets, testimonials, project facts and the first brand guide.' : 'An administrator can import the starter brand kit.'}</p></div>` : null}
       <${PageTabs} label="Brand Library" value=${tab} onChange=${setTab} tabs=${[{id: 'guide', label: 'Brand guide'}, {id: 'references', label: 'References (' + (brand.documents || []).filter(d => d.status !== 'removed' && d.status !== 'archived').length + ')'}, {id: 'assets', label: 'Assets (' + (brand.assets || []).filter(a => a.status !== 'archived').length + ')'}, {id: 'testimonials', label: 'Testimonials'}, {id: 'projects', label: 'Projects'}, {id: 'versions', label: 'Versions'}]} />
@@ -64,7 +64,7 @@ export function createBrandUI(ui){
         <div><dt>Website</dt><dd>${g.contact.website}</dd></div><div><dt>Email</dt><dd>${g.contact.email}</dd></div><div><dt>Instagram</dt><dd>${g.contact.instagram}</dd></div><div><dt>Donate link (QR)</dt><dd>${g.contact.donateUrl}</dd></div><div><dt>Documentary (QR)</dt><dd>${g.contact.documentaryUrl}</dd></div></dl>
         ${g.contact.notes ? html`<p className="small notice">${g.contact.notes}</p>` : null}</section>
       <section className="card mt-panel"><h2>Which direction for which material</h2><div className="bl-table">${Object.entries(g.preferences).map(([k, v]) => html`<div className="bl-row" key=${k}><strong>${MEDIA[k] || k}</strong><span className="small">${(g.directions[v.direction] || {}).name}</span><small className="muted">${(v.references || []).join(', ')}</small></div>`)}</div></section>
-      ${(g.facts || []).length ? html`<section className="card mt-panel"><h2>Figures that differ between documents</h2><p className="small muted">The Creative Studio never combines, averages or picks between these. Use the Content Bank figure with a stated date.</p>
+      ${(g.facts || []).length ? html`<section className="card mt-panel"><h2>Figures that differ between documents</h2><p className="small muted">The Material Builder never combines, averages or picks between these. Use the Content Bank figure with a stated date.</p>
         ${g.facts.map((f, i) => html`<div className="bl-fact" key=${i}><strong>${f.topic}</strong><ul className="small">${f.values.map((v, j) => html`<li key=${j}><b>${v.value}</b> · ${v.source} · ${v.period}</li>`)}</ul><p className="small muted">${f.guidance}</p></div>`)}</section>` : null}
     </div>`;
   }
@@ -114,7 +114,7 @@ export function createBrandUI(ui){
     const docs = (brand.documents || []).filter(d => d.status !== 'removed' && (showArchived || d.status !== 'archived'));
     const open = async d => { const f = (d.files || [])[0]; if (!f) return; try { window.open(await brand.api.brandUrl(f.path, f.name), '_blank', 'noopener'); } catch (e) { showToast(e.message); } };
     return html`<div className="bl-refs">
-      <p className="notice small" id="bl-refs-moved">References now live in <strong>Impact Materials › Creative References</strong>, where the AI analyzes each one and the Studio uses the most relevant for every new material. <button className="link-btn" onClick=${() => nav('materials', {tab: 'references'})}>Open Creative References</button></p>
+      <p className="notice small" id="bl-refs-moved">References now live in <strong>Content Library › Brand & Resources › Reference Documents</strong>, where the AI analyzes each one and the Studio uses the most relevant for every new material. <button className="link-btn" onClick=${() => nav('materials', {tab: 'references'})}>Open Creative References</button></p>
       <div className="row-between"><label className="check small"><input type="checkbox" checked=${showArchived} onChange=${e => setShowArchived(e.target.checked)} /> Show archived</label>${isAdmin ? html`<button className="btn btn-primary btn-sm" id="bl-add-ref" onClick=${() => brand.refsReady ? nav('materials', {tab: 'references'}) : openSheet(close => html`<${RefSheet} close=${close} />`)}><${Icon} name="plus" size=${16} /> Add reference</button>` : null}</div>
       ${!docs.length ? html`<p className="small muted">No reference documents yet.</p>` : null}
       <div className="bl-refgrid">${docs.map(d => html`<article className=${'card bl-ref' + (d.status === 'archived' ? ' off' : '')} key=${d.id}>
@@ -131,7 +131,7 @@ export function createBrandUI(ui){
   function PreferSheet({close, doc}){
     const {showToast} = useApp(); const brand = useBrand(); const [sel, setSel] = useState(doc.preferred_for || []);
     const save = async () => { try { await brand.api.update('brand_documents', doc.id, {preferred_for: sel, updated_at: new Date().toISOString()}); await brand.reload(); showToast('Saved.'); close(); } catch (e) { showToast(e.message); } };
-    return html`<div className="view" style=${{gap: '12px'}}><${SheetHead} title=${'Preferred reference: ' + doc.title} close=${close} /><p className="small muted">The Creative Studio gives this document's strengths to Claude when it writes these materials.</p>
+    return html`<div className="view" style=${{gap: '12px'}}><${SheetHead} title=${'Preferred reference: ' + doc.title} close=${close} /><p className="small muted">The Material Builder gives this document's strengths to Claude when it writes these materials.</p>
       <div className="chips">${Object.entries(MEDIA).map(([k, l]) => html`<button type="button" key=${k} className=${'chip' + (sel.includes(k) ? ' on' : '')} onClick=${() => setSel(sel.includes(k) ? sel.filter(x => x !== k) : sel.concat([k]))}>${l}</button>`)}</div>
       <div className="row-btns end"><button className="btn btn-ghost" onClick=${close}>Cancel</button><button className="btn btn-primary" onClick=${save}>Save</button></div></div>`;
   }
@@ -186,7 +186,7 @@ export function createBrandUI(ui){
         <select className="select" aria-label="Permission" value=${perm} onChange=${e => setPerm(e.target.value)}><option value="">Any permission</option><option value="usable">Usable in materials</option><option value="blocked">Blocked (consent or uses missing)</option><option value="flag">Flagged for attention</option></select>
         <input className="input" placeholder="Search titles, tags, programs" value=${q} onChange=${e => setQ(e.target.value)} />
         ${isAdmin ? html`<button className="btn btn-primary btn-sm" id="bl-add-asset" onClick=${() => openSheet(close => html`<${AssetSheet} close=${close} />`)}><${Icon} name="plus" size=${16} /> Add asset</button>` : null}</div>
-      <p className="small muted">${list.length} shown. Identifiable people need documented consent (a guardian's for minors) before any external use; the Creative Studio won't place them until then.</p>
+      <p className="small muted">${list.length} shown. Identifiable people need documented consent (a guardian's for minors) before any external use; the Material Builder won't place them until then.</p>
       <div className="bl-grid">${list.map(a => { const c = CONSENT[a.consent] || CONSENT.unknown; return html`<article className="bl-asset" key=${a.id}>
         <button className="bl-assetimg" onClick=${() => openSheet(close => html`<${AssetSheet} close=${close} asset=${a} />`)} aria-label=${'Details: ' + a.title}><${BThumb} path=${a.path} alt=${a.title} className="bl-aimg" /></button>
         <div className="small"><strong className="clamp">${a.title}</strong><small className="muted">${docTitle(a.document_id)}${a.page ? ' p. ' + a.page : ''}</small>

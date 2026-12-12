@@ -1,4 +1,4 @@
-/* The Creative Studio pipeline, in order:
+/* The Material Builder pipeline, in order:
  *  1 interpret the request  2 audience, objective, category and use  3 retrieve ABG knowledge  4 content strategy
  *  5 choose sections  6 write for the audience  7 compose the layout  8 render and measure  9 correct automatically
  * 10 hand an editable document to the editor. Each stage is its own module, so any of them can improve alone. */

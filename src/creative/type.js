@@ -1,4 +1,4 @@
-/* Typesetting for the Creative Studio: loads the brand fonts once, measures and wraps text, and fits a text box
+/* Typesetting for the Material Builder: loads the brand fonts once, measures and wraps text, and fits a text box
  * (shrinking within limits). The same measurements drive layout, the PDF, the PNG and the PowerPoint export, so
  * every format breaks lines in the same places. */
 /* pdf-lib and fontkit (~1 MB) load only when text is first measured, not with the app */

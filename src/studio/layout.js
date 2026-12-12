@@ -1,4 +1,4 @@
-/* Adaptive layout engine for Creative Studio documents.
+/* Adaptive layout engine for Material Builder documents.
  * Sections are built as measured blocks (every text box is measured with the real brand fonts at its final width),
  * stacked down the page and paginated: headings stay with what follows, long lists and text split between items or
  * paragraphs, and margins, the logo corner and the footer are always reserved. Nothing is placed at a fixed

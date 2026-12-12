@@ -1870,14 +1870,7 @@ function useNames(ids){
 /* ABG Impact Hub navigation: grouped, with every existing page still reachable */
 const NAV_GROUPS = [
   {id: 'home', label: 'Home', icon: 'home', to: ['home']},
-  /* Impact Materials: one link; Creative Studio, Materials Library and Manage Templates are the page's own tabs */
-  {id: 'materials', land: 'mat-studio', label: 'Impact Materials', icon: 'layers', flat: true, items: [
-    {id: 'mat-studio', label: 'Creative Studio', to: ['materials', {tab: 'studio'}]},
-    {id: 'mat-library', label: 'Materials Library', to: ['materials', {tab: 'library'}]},
-    {id: 'mat-templates', label: 'Manage Templates', to: ['materials', {tab: 'templates'}]},
-    {id: 'content-bank', label: 'Content Bank', to: ['content-bank']},
-    {id: 'brand', label: 'Brand Library', to: ['brand']}]},
-  {id: 'stories', land: 'library', label: 'Stories', icon: 'openbook', items: [
+  {id: 'stories', land: 'library', label: 'Impact Journal', icon: 'openbook', items: [
     {id: 'interview', label: 'Capture a Story', to: ['interview'], write: true},
     {id: 'library', label: 'Story Library', to: ['library'], badge: 'due'},
     {id: 'guide', label: 'Interview Guide', to: ['guide']}]},
@@ -1886,12 +1879,22 @@ const NAV_GROUPS = [
     {id: 'analytics', label: 'Program Analytics', to: ['analytics']},
     {id: 'compare', label: 'Evidence & Verification', to: ['compare']},
     {id: 'pilot-results', label: 'Pilot Results', to: ['pilot-results']}]},
-  /* Settings: one link; its five areas are the page's own tabs (listed here for search) */
-  {id: 'settings', land: 'settings', label: 'Settings', icon: 'cog', flat: true, items: [
+  /* Material Builder: create, then refine in the editor (one link) */
+  {id: 'materials', land: 'mat-studio', label: 'Material Builder', icon: 'layers', flat: true, items: [
+    {id: 'mat-studio', label: 'Material Builder: create a material', to: ['materials', {tab: 'studio'}]}]},
+  /* Content Library: everything ABG has made or approved; its parts are the page's own tabs (listed here for search) */
+  {id: 'content', land: 'mat-library', label: 'Content Library', icon: 'folder', flat: true, items: [
+    {id: 'mat-library', label: 'Materials', to: ['materials', {tab: 'library'}]},
+    {id: 'content-bank', label: 'Content Bank: approved figures, quotes and facts', to: ['content-bank']},
+    {id: 'media', label: 'Photos', to: ['materials', {tab: 'resources', sub: 'media'}]},
+    {id: 'brand', label: 'Brand & Resources: website, references, Brand Library, design', to: ['brand']},
+    {id: 'mat-templates', label: 'Manage Templates', to: ['materials', {tab: 'templates'}]}]},
+  /* Settings & Privacy: one link; its five areas are the page's own tabs (listed here for search) */
+  {id: 'settings', land: 'settings', label: 'Settings & Privacy', icon: 'cog', flat: true, items: [
     {id: 'settings', label: 'My Profile', to: ['settings', {tab: 'account'}]},
     {id: 'set-organization', label: 'Organization: programs, schools, outcomes and reporting', to: ['settings', {tab: 'organization'}]},
     {id: 'set-team', label: 'Team & Access', to: ['settings', {tab: 'team'}], admin: true},
-    {id: 'set-brand', label: 'Brand & AI', to: ['settings', {tab: 'brand'}]},
+    {id: 'set-brand', label: 'Brand & AI: AI usage, budget and research', to: ['settings', {tab: 'brand'}]},
     {id: 'canva', label: 'Canva Integration', to: ['settings', {tab: 'brand', section: 'canva'}]},
     {id: 'set-data', label: 'Data & Privacy: exports, retention, recently deleted', to: ['settings', {tab: 'data'}]},
     {id: 'help', label: 'Help & Resources', to: ['help']}]},
@@ -1901,8 +1904,9 @@ const STORIES_ROUTES = ['library', 'story', 'backlog', 'followups'];
 function navItemOf(route){
   const n = route.name, p = route.params || {};
   if (n === 'home') return 'home';
-  if (n === 'materials') return p.tab === 'results' ? 'pilot-results' : p.tab === 'bank' ? 'content-bank' : p.tab === 'resources' && (p.sub === 'brand' || p.sub === 'library') ? 'brand' : p.tab === 'templates' ? 'mat-templates' : p.tab === 'library' || p.tab === 'generated' ? 'mat-library' : 'mat-studio';
-  if (n === 'material' || n === 'creative') return 'mat-library';
+  if (n === 'materials') return p.tab === 'results' ? 'pilot-results' : p.tab === 'bank' ? 'content-bank' : p.tab === 'resources' && p.sub === 'media' ? 'media' : p.tab === 'resources' || p.tab === 'references' ? 'brand' : p.tab === 'templates' || p.tab === 'legacy' ? 'mat-templates' : p.tab === 'library' || p.tab === 'generated' ? 'mat-library' : 'mat-studio';
+  if (n === 'material') return 'mat-library';
+  if (n === 'creative') return 'mat-studio';
   if (n === 'builder') return 'mat-studio';
   if (n === 'template-edit') return 'mat-templates';
   if (STORIES_ROUTES.includes(n)) return 'library';
@@ -1915,7 +1919,7 @@ function groupOf(itemId){ const g = NAV_GROUPS.find(x => x.id === itemId || (x.i
 function isCurrent(route, id){ return navItemOf(route) === id || (id === 'library' && STORIES_ROUTES.includes(route.name)); }
 function initialsOf(name){ const p = asStr(name).split(/[\s._-]+/).filter(Boolean); return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase(); }
 /* the five working areas plus Settings, as in the Hub design; sub-pages open under the area you're in */
-const NAV_SHORT = {materials: 'Materials', insights: 'Impact'};
+const NAV_SHORT = {};
 function NavTree({onGo}){
   const {route, nav, readOnly, stories} = useApp();
   const due = countDue(stories);
@@ -1956,8 +1960,10 @@ function Sidebar(){
       <button className="side-logo" onClick=${() => nav('home')} aria-label="ABG Impact Hub home"><img className="side-heart" src="/icon-192.png" alt="" width="132" height="132" /><span className="side-name"><b>ABG</b><span>Impact Hub</span></span></button>
       <button className="side-collapse" id="side-collapse" aria-label=${collapsed ? 'Expand the sidebar' : 'Collapse the sidebar'} aria-expanded=${!collapsed} title=${collapsed ? 'Expand' : 'Collapse'} onClick=${() => setCollapsed(x => !x)}><${Icon} name=${collapsed ? 'chevR' : 'chevL'} size=${18} /></button>
     </div>
+    <${SideTools} />
     <${NavTree} />
     <div className="side-tag" aria-hidden="true"><${MK.SideArt} /><p className="side-art">Art changes everything.</p></div>
+    <div className="side-foot"><${AccountMenu} side=${true} /></div>
   </aside>`;
 }
 function Avatar({name, photo, big}){
@@ -1983,7 +1989,7 @@ function useDismiss(ref, open, close){
     return () => { clearTimeout(f); document.removeEventListener('mousedown', down); document.removeEventListener('touchstart', down); document.removeEventListener('keydown', key); };
   }, [open]);
 }
-function AccountMenu(){
+function AccountMenu({side}){
   const {caps, nav, openSheet, isAdmin} = useApp();
   const me = caps.me || {};
   const email = (window.__platform && window.__platform.email) || me.email || '';
@@ -1992,7 +1998,7 @@ function AccountMenu(){
   useDismiss(ref, open, () => setOpen(false));
   const go = (r, p) => { setOpen(false); nav(r, p); };
   return html`<div className="acct" ref=${ref}>
-    <button className="acct-btn" id="acct-btn" aria-haspopup="menu" aria-expanded=${open} aria-label=${'Account menu for ' + shown} onClick=${() => setOpen(o => !o)}><${Avatar} name=${shown} photo=${me.photo} /><${Icon} name="chev" size=${20} /></button>
+    <button className=${'acct-btn' + (side ? ' acct-side' : '')} id="acct-btn" aria-haspopup="menu" aria-expanded=${open} aria-label=${'Account menu for ' + shown} onClick=${() => setOpen(o => !o)}><${Avatar} name=${shown} photo=${me.photo} />${side ? html`<span className="acct-name"><strong>${shown}</strong><small>ABG workspace</small></span>` : null}<${Icon} name="chev" size=${18} /></button>
     ${open ? html`<div className="pop-menu acct-menu" role="menu" onKeyDown=${menuKeys}>
       <div className="acct-who"><strong>${shown}</strong>${email ? html`<small>${email}</small>` : null}${me.role ? html`<small>${me.role}</small>` : null}</div>
       <button role="menuitem" id="acct-settings" onClick=${() => go('settings', {tab: 'account'})}><${Icon} name="user" size=${18} /> My Profile</button>
@@ -2003,9 +2009,9 @@ function AccountMenu(){
   </div>`;
 }
 /* search across stories, materials and pages */
-function SearchSheet({close}){
+function SearchSheet({close, initial}){
   const {stories, nav, mat, brand} = useApp();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(asStr(initial));
   const t = q.trim().toLowerCase();
   const hit = (...xs) => xs.some(x => asStr(x).toLowerCase().includes(t));
   const go = to => { close(); nav(to[0], to[1]); };
@@ -2013,7 +2019,7 @@ function SearchSheet({close}){
   const found = !t ? [] : stories.filter(s => !isTest(s) && hit(s.title, s.alias, s.summary, s.program, s.community)).slice(0, 8).map(s => ({key: s.id, title: s.alias ? s.alias + ': ' + (s.title || 'Untitled story') : (s.title || 'Untitled story'), sub: [isStaffStory(s) ? 'Staff story' : 'Story', s.program, s.demo ? 'Demo' : ''].filter(Boolean).join(' · '), to: ['story', {id: s.id}]}));
   const mats = !t ? [] : [].concat(
     ((mat && mat.materials) || []).filter(x => x.status !== 'archived' && hit(x.title)).map(x => ({key: 'm' + x.id, title: x.title, sub: 'Material', to: ['material', {id: x.id}]})),
-    ((brand && brand.state === 'ready' && brand.creative) || []).filter(x => x.status !== 'archived' && hit(x.title)).map(x => ({key: 'c' + x.id, title: x.title, sub: 'Creative Studio', to: ['creative', {id: x.id}]}))).slice(0, 8);
+    ((brand && brand.state === 'ready' && brand.creative) || []).filter(x => x.status !== 'archived' && hit(x.title)).map(x => ({key: 'c' + x.id, title: x.title, sub: 'Material Builder', to: ['creative', {id: x.id}]}))).slice(0, 8);
   /* reference documents (Brand & Resources) and help topics */
   const refs = !t ? [] : ((brand && brand.state === 'ready' && brand.documents) || []).filter(x => x.status !== 'archived' && hit(x.title, x.purpose, x.year)).slice(0, 6).map(x => ({key: 'r' + x.id, title: x.title, sub: ['Reference document', x.year].filter(Boolean).join(' · '), to: ['materials', {tab: 'resources', sub: 'references'}]}));
   const helps = !t ? [] : HELP_TOPICS.filter(x => hit(x.q, x.a, x.section)).slice(0, 4).map(x => ({key: 'h' + x.id, title: x.q, sub: 'Help · ' + x.section, to: ['help', {topic: x.id}]}));
@@ -2048,10 +2054,22 @@ function HubTools({compact}){
   return html`<div className=${'hub-tools' + (compact ? ' compact' : '')}>
     <button className="hub-tool" id=${compact ? 'hub-search-m' : 'hub-search-btn'} aria-label="Search" onClick=${() => openSheet(close => html`<${SearchSheet} close=${close} />`)}><${Icon} name="search" size=${s} /></button>
     <button className="hub-tool" id=${compact ? 'hub-bell-m' : 'hub-bell'} aria-label=${n ? 'Notifications: ' + n + ' need your attention' : 'Notifications'} onClick=${() => openSheet(close => html`<${NoticeSheet} close=${close} />`)}><${Icon} name="bell" size=${s} />${n ? html`<span className="hub-dot" aria-hidden="true"></span>` : null}</button>
-    ${compact ? null : html`<${AccountMenu} />`}
   </div>`;
 }
 function HubBar(){ return html`<div className="hub-bar"><${HubTools} /></div>`; }
+/* desktop: search and notifications at the top of the sidebar (Ctrl/⌘+K opens search anywhere) */
+function SideTools(){
+  const {openSheet} = useApp();
+  const sig = useSignals();
+  const n = sig.items.reduce((t, i) => t + i.n, 0);
+  const search = () => openSheet(close => html`<${SearchSheet} close=${close} />`);
+  useEffect(() => { const k = e => { if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); search(); } }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k); }, []);
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || '');
+  return html`<div className="side-tools">
+    <button type="button" className="side-search" id="hub-search-btn" onClick=${search}><${Icon} name="search" size=${18} /><span>Search</span><kbd>${mac ? '⌘K' : 'Ctrl K'}</kbd></button>
+    <button type="button" className="side-bell" id="hub-bell" aria-label=${n ? 'Notifications: ' + n + ' need your attention' : 'Notifications'} title="Notifications" onClick=${() => openSheet(close => html`<${NoticeSheet} close=${close} />`)}><${Icon} name="bell" size=${19} />${n ? html`<span className="hub-dot side-dot" aria-hidden="true"></span>` : null}</button>
+  </div>`;
+}
 function TopBar(){
   const {nav, openSheet} = useApp();
   const menu = () => openSheet(close => html`<div className="view nav-sheet"><${SheetHead} title="ABG Impact Hub" close=${close} /><${NavTree} onGo=${close} /><div className="nav-sheet-foot"><${AccountMenu} /></div></div>`);
@@ -2067,9 +2085,9 @@ function TabBar(){
   const tab = (id, label, icon, to, on) => html`<button key=${id} className="tab" aria-current=${on ? 'page' : undefined} onClick=${() => nav(to[0], to[1])}><${Icon} name=${icon} size=${22} /><span>${label}</span>${id === 'library' && due > 0 ? html`<span className="badge">${due}</span>` : null}</button>`;
   return html`<nav className="tabbar" aria-label="Main">
     ${tab('home', 'Home', 'home', ['home'], cur === 'home')}
-    ${tab('materials', 'Materials', 'layers', ['materials', {tab: 'library'}], grp === 'materials')}
+    ${tab('materials', 'Create', 'layers', ['materials', {tab: 'studio'}], grp === 'materials' || grp === 'content')}
     <button className="tab tab-rec" onClick=${() => nav('interview')} disabled=${readOnly} aria-label="Capture a Story"><span className="tab-blob"><${Icon} name="plus" size=${26} /></span><span>Capture</span></button>
-    ${tab('library', 'Stories', 'openbook', ['library'], grp === 'stories' && cur !== 'interview')}
+    ${tab('library', 'Journal', 'openbook', ['library'], grp === 'stories' && cur !== 'interview')}
     ${tab('insights', 'Impact', 'chart', ['insights'], grp === 'insights')}
   </nav>`;
 }
@@ -2077,7 +2095,7 @@ function TabBar(){
 function PageTabs({tabs, value, onChange, label}){
   return html`<div className="page-tabs" role="tablist" aria-label=${label}>${tabs.map(t => html`<button key=${t.id} type="button" role="tab" aria-selected=${value === t.id} className="page-tab" onClick=${() => onChange(t.id)}>${t.label}${t.badge ? html`<span className="count">${t.badge}</span>` : null}</button>`)}</div>`;
 }
-function StoriesView({tab: initial}){
+function StoriesView({tab: initial, q: q0, ask: ask0}){
   const {stories, backlog, nav, readOnly} = useApp();
   const [tab, setTab] = useState(initial || 'stories');
   const due = countDue(stories);
@@ -2089,7 +2107,7 @@ function StoriesView({tab: initial}){
       ${!readOnly ? html`<div className="mt-head-btns"><button className="btn btn-primary" id="lib-capture" onClick=${() => nav('interview')}><${Icon} name="plus" size=${18} /> Capture a Story</button></div>` : null}
     </div>
     <div className="lib-tabs" role="tablist" aria-label="Story Library">${tabs.map(([id, label, n]) => html`<button key=${id} type="button" role="tab" id=${'lib-tab-' + id} aria-selected=${tab === id} className="lib-tab" onClick=${() => setTab(id)}>${label}${n ? html` <span className=${id === 'stories' ? 'lib-tab-n' : 'lib-tab-badge'}>${n}</span>` : null}</button>`)}</div>
-    ${tab === 'list' ? html`<${BacklogView} embedded=${true} />` : tab === 'followups' ? html`<${FollowupsView} embedded=${true} />` : html`<${LibraryView} embedded=${true} />`}
+    ${tab === 'list' ? html`<${BacklogView} embedded=${true} />` : tab === 'followups' ? html`<${FollowupsView} embedded=${true} />` : html`<${LibraryView} embedded=${true} q0=${q0} ask0=${ask0} />`}
   </div>`;
 }
 /* ---------- Impact Insights overview ---------- */
@@ -2374,7 +2392,7 @@ function IxEmpty({icon, title, text, action}){
   return html`<div className="ix-empty-row"><span className="ix-empty-ic"><${Icon} name=${icon || 'inbox'} size=${18} /></span><span><strong>${title}</strong>${text ? html`<small>${text}</small>` : null}</span>${action || null}</div>`;
 }
 function useBehind(){ const {openSheet} = useApp(); return (title, rule, rows) => openSheet(close => html`<${BehindSheet} title=${title} rule=${rule} rows=${rows} close=${close} />`); }
-/* the Create Impact Report action carries the period and filters into the Creative Studio */
+/* the Create Impact Report action carries the period and filters into the Material Builder */
 function reportFromInsights(nav, F){
   const {f, P} = F; const MORE = INS_MORE();
   const lab = (k, opts) => (opts.find(o => o[0] === f[k]) || [])[1] || f[k];
@@ -2908,71 +2926,108 @@ function HubMatCard({r}){
       ${M && M.MenuButton ? html`<${M.MenuButton} r=${r} open=${open} setOpen=${setOpen} />` : null}</div>
   </article>`;
 }
+/* Home's request box: reads what someone wants to do and opens the part of the Hub that does it (no AI involved
+   here: Material Builder requests, data questions and research go on to Claude in their own place) */
+const ASK_ROUTES = [
+  {id: 'capture', test: /\b(capture|record|interview|journal entry|log (a|an|the)|document (a|an|the)? ?(story|experience|moment|interview)|tell (a|the) story|new story|add a story|write up a story)\b/i,
+    hint: 'Opens Capture a Story', go: (nav) => nav('interview')},
+  {id: 'find', test: /^\s*(find|search|where('s| is)|look (for|up)|open|show me)\b|\b(previous(ly)?|last (week|month|year)'?s?|earlier) (report|packet|deck|one-pager|material|draft|story)\b/i,
+    hint: 'Searches stories, materials and references', go: (nav, t, openSearch) => openSearch(t.replace(/^\s*(find|search( for)?|where('s| is)|look (for|up)|open|show me)\s+(the|my|our|a)?\s*/i, ''))},
+  {id: 'ask', test: /\?\s*$|^\s*(how many|how much|which|who|what (are|were|did|is)|did|do we|are there|tell me about|explore|compare)\b|\b(outcomes?|students? (who|with|in)|data|insights?|trends?|attendance|graduat)/i,
+    hint: 'Answers from your stories in the Story Library', go: (nav, t) => nav('library', {q: t, ask: '1'})},
+  {id: 'research', test: /\b(research|stud(y|ies)|statistics?|evidence on|find (data|sources))\b/i, create: true,
+    hint: 'Opens the Material Builder with web research on', go: (nav, t) => nav('materials', {tab: 'studio', request: t, research: '1', k: String(Date.now())})},
+  {id: 'create', test: /\b(create|make|draft|write|build|design|prepare|put together|report|packet|deck|slides?|one[- ]pager|flyer|handout|proposal|letter|newsletter|presentation|summary)\b/i,
+    hint: 'Opens the Material Builder with your request', go: (nav, t) => nav('materials', {tab: 'studio', request: t, k: String(Date.now())})},
+];
+function routeAsk(text){
+  const t = asStr(text); if (!t) return null;
+  const R = Object.fromEntries(ASK_ROUTES.map(r => [r.id, r]));
+  const material = /\b(report|packet|deck|slides?|one[- ]pager|flyer|handout|proposal|newsletter|presentation|material)\b/i.test(t);
+  const makes = /^\s*(please\s+)?(create|make|draft|write|build|design|prepare|put together|generate)\b/i.test(t) || (material && !/^\s*(find|search|open|show me|where)\b/i.test(t));
+  if (R.capture.test.test(t) && !material) return R.capture;
+  if (makes) return R.research.test.test(t) ? R.research : R.create;
+  if (R.research.test.test(t)) return R.research;
+  if (R.find.test.test(t)) return R.find;
+  if (R.ask.test.test(t)) return R.ask;
+  return t.split(/\s+/).length <= 4 ? R.find : R.create;
+}
+const greetingFor = d => { const h = d.getHours(); return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+function HomeAsk(){
+  const {nav, openSheet, readOnly} = useApp();
+  const [t, setT] = useState('');
+  const r = routeAsk(t);
+  const openSearch = q => openSheet(close => html`<${SearchSheet} close=${close} initial=${q} />`);
+  const send = () => { if (!r) return; if (readOnly && (r.id === 'capture')) return; r.go(nav, asStr(t), openSearch); };
+  const ex = ['Create a partnership packet', 'Capture a story', 'How many students grew in confidence?'];
+  return html`<form className="h2-ask" id="home-ask" role="search" aria-label="What would you like to work on today?" onSubmit=${e => { e.preventDefault(); send(); }}>
+    <label htmlFor="home-ask-input" className="h2-ask-q">What would you like to work on today?</label>
+    <textarea id="home-ask-input" className="h2-ask-input" rows="2" placeholder="Capture an impact story, create a report, or ask about your data…" value=${t} onChange=${e => setT(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}></textarea>
+    <div className="h2-ask-foot">
+      <span className="h2-ask-hint small" id="home-ask-hint" aria-live="polite">${r ? html`<${Icon} name="arrow" size=${14} /> ${r.hint}` : html`Try: ${ex.map((x, i) => html`<button key=${i} type="button" className="link-btn h2-ex" onClick=${() => setT(x)}>${x}</button>`).reduce((a, b, i) => i ? a.concat([html`<span key=${'s' + i} aria-hidden="true"> · </span>`, b]) : [b], [])}`}</span>
+      <button type="submit" className="h2-send" id="home-ask-go" aria-label="Go" disabled=${!r}><${Icon} name="arrow" size=${22} /></button>
+    </div>
+  </form>`;
+}
 function HomeView({tour}){
   const app = useApp();
   const {caps, stories: allStoriesShown, storiesLoaded, nav, readOnly, mat, brand, openSheet} = app;
   const first = firstNameOf(asStr((caps.me || {}).name)) || firstNameOf((window.__platform && window.__platform.email) || '');
   const sig = useSignals();
-  const latest = allStoriesShown.filter(s => !isTest(s)).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0, 4);
   /* first visit on this device: the skippable welcome tour */
   useEffect(() => { if (tour || !lsGet('abg-onboarded')) { const t = setTimeout(() => openSheet(close => html`<${WelcomeTour} close=${close} />`), 400); return () => clearTimeout(t); } }, []);
   const stories = allStoriesShown.filter(reportable);
   const [range, setRange] = useState(() => lsGet('abg-glance') || 'py');
   useEffect(() => { lsSet('abg-glance', range); }, [range]);
   const win = range === 'py' ? programYearRange(0) : range === 'lpy' ? programYearRange(-1) : null;
-  const list = stories.filter(s => !win || ((s.createdAt || '') >= win.from && (s.createdAt || '') < win.to));
+  const inWin = iso => !win || ((iso || '') >= win.from && (iso || '') < win.to);
+  const list = stories.filter(s => inWin(s.createdAt));
   const youth = studentProfiles(list).length;
-  const outcomes = list.reduce((t, s) => t + outcomeCount(s), 0);
-  const roles = staffImpactStats(list).summary.paidOpportunitiesDocumented;
-  const murals = muralFigure(mat);
-  const num = n => storiesLoaded ? Number(n).toLocaleString() : '–';
-  /* recent materials: template materials and Creative Studio documents together, newest first */
-  const recent = M && M.libraryRows ? M.libraryRows(mat || {}, brand).filter(r => r.status !== 'archived').slice(0, 3) : [];
+  const rows = M && M.libraryRows && mat && mat.model ? M.libraryRows(mat, brand).filter(r => r.status !== 'archived') : [];
+  const made = rows.filter(r => inWin((r.x && (r.x.created_at || r.x.createdAt)) || r.at)).length;
   const matsLoading = !mat || (mat.state && mat.state === 'loading');
-  const muralSub = murals ? (murals.differs ? 'Figures differ: check the Content Bank' : murals.period ? (/\d/.test(murals.period) ? 'As of ' + murals.period : murals.period) : 'Content Bank') : 'Add it in the Content Bank';
-  return html`<div className="view home hub-home">
-    <header className="hub-hello">
-      <${MK.HeroArt} />
-      <p className="hub-kicker">Your creative workspace${first ? html`<span className="hub-greet"> · Welcome back, ${first}</span>` : null}</p>
-      <h1 className="hub-h1"><span>Art changes</span> <span>everything.</span></h1>
-      <p className="hub-lede">Create, capture and share the stories behind our impact.</p>
+  const num = (n, ok) => ok ? Number(n).toLocaleString() : '–';
+  /* unfinished work: drafts and materials in review first, then what needs attention */
+  const drafts = rows.filter(r => r.status === 'draft' || r.status === 'in_review').slice(0, 3);
+  const attn = sig.items.filter(i => i.id !== 'mdrafts').slice(0, 4);
+  const hello = greetingFor(new Date()) + (first ? ', ' + first : '') + '.';
+  return html`<div className="view home h2-home">
+    <header className="h2-hero">
+      <div className="h2-hello">
+        <p className="h2-crumb">Workspace</p>
+        <h1 className="h2-greet" id="home-greet">${hello}</h1>
+        <p className="h2-sub">Every story matters. Let’s bring your impact to life.</p>
+        <${MK.Brush} v=${0} color="turquoise" className="h2-brush" />
+      </div>
+      <div className="h2-art">${SD && SD.HomePhoto ? html`<${SD.HomePhoto} />` : html`<${MK.HomeArt} />`}</div>
     </header>
     ${readOnly ? html`<p className="notice small"><strong>View-only access.</strong> Ask for Editor access to add stories.</p>` : null}
-    <div className="hub-acts">
-      <${ActionCard} id="home-materials" tone="turquoise" icon="spark" title=${['Create', 'Material']} text="Bring your ideas to life." art="create" to=${['materials', {tab: 'studio'}]} />
-      <${ActionCard} id="home-capture" tone="orange" icon="mic" title=${['Capture', 'a Story']} text="Document the moments that matter." art="capture" to=${['interview']} disabled=${readOnly} />
-      <${ActionCard} id="home-library" tone="purple" icon="books" title=${['Explore', 'the Library']} text="Find your creative work and stories." art="library" to=${['materials', {tab: 'library'}]} />
-    </div>
-    ${stories.some(x => x.demo) ? html`<p className="notice small demo-note"><${DemoPill} /> <span>Stories marked Demo are fictional examples. They count here and in Impact Insights so you can explore, but never appear in reports, exports or Impact Materials. <button className="link-btn" onClick=${() => nav('settings')}>Manage demo stories</button></span></p>` : null}
-    <section className="hub-sec hub-glance" aria-label="Impact at a Glance">
-      <div className="hub-sec-head"><h2>Impact at a Glance</h2>
-        <label className="hub-range"><${Icon} name="calendar" size=${18} /><select id="glance-range" aria-label="Period" value=${range} onChange=${e => setRange(e.target.value)}>${GLANCE_RANGES.map(r => html`<option key=${r.id} value=${r.id}>${r.label}${r.id === 'py' ? ' (' + programYearRange(0).label + ')' : r.id === 'lpy' ? ' (' + programYearRange(-1).label + ')' : ''}</option>`)}</select><${Icon} name="chev" size=${18} /></label></div>
-      <div className="hub-stats">
-        <${StatCard} id="glance-youth" icon="users" tone="turquoise" value=${num(youth)} label="Youth engaged" onClick=${() => nav('library')} />
-        <${StatCard} id="glance-murals" icon="palette" tone="pink" value=${murals ? murals.value : '–'} label="Murals created" sub=${muralSub} onClick=${() => nav('content-bank', {tab: 'statistic'})} />
-        <${StatCard} id="glance-roles" icon="briefcase" tone="blue" value=${num(roles)} label="Artist opportunities" onClick=${() => nav('insights')} />
-        <${StatCard} id="glance-outcomes" icon="bars" tone="orange" value=${num(outcomes)} label="Outcomes recorded" onClick=${() => nav('insights')} />
+    <${HomeAsk} />
+    <nav className="h2-acts" aria-label="Start something">
+      <button type="button" className="h2-act" id="home-capture" disabled=${readOnly} onClick=${() => nav('interview')}><span className="h2-act-ic tone-turquoise"><${Icon} name="edit" size=${22} /></span><span><strong>Capture a story</strong><small>Document an experience.</small></span><${Icon} name="chev" size=${18} /></button>
+      <button type="button" className="h2-act" id="home-materials" onClick=${() => nav('materials', {tab: 'studio'})}><span className="h2-act-ic tone-orange"><${Icon} name="layers" size=${22} /></span><span><strong>Create material</strong><small>Bring your impact to life.</small></span><${Icon} name="chev" size=${18} /></button>
+      <button type="button" className="h2-act" id="home-insights" onClick=${() => nav('insights')}><span className="h2-act-ic tone-lilac"><${Icon} name="bars" size=${22} /></span><span><strong>Explore impact</strong><small>Understand your outcomes.</small></span><${Icon} name="chev" size=${18} /></button>
+    </nav>
+    ${stories.some(x => x.demo) ? html`<p className="notice small demo-note"><${DemoPill} /> <span>Stories marked Demo are fictional examples. They count here and in Impact Insights so you can explore, but never appear in reports, exports or materials.</span></p>` : null}
+    <section className="h2-sec h2-glance" aria-labelledby="glance-h">
+      <div className="h2-sec-head"><h2 id="glance-h">Impact at a glance</h2>
+        <label className="h2-range"><span className="sr-only">Period</span><select id="glance-range" className="select select-sm" value=${range} onChange=${e => setRange(e.target.value)}>${GLANCE_RANGES.map(r => html`<option key=${r.id} value=${r.id}>${r.label}${r.id === 'py' || r.id === 'lpy' ? ' (' + (r.id === 'py' ? programYearRange(0) : programYearRange(-1)).label.replace(/^.*?\(/, '').replace(/\)$/, '') + ')' : ''}</option>`)}</select></label></div>
+      <div className="h2-stats">
+        <button type="button" className="h2-stat" id="glance-stories" onClick=${() => nav('library')}><small>Stories captured</small><b className="tnum">${num(list.length, storiesLoaded)}</b></button>
+        <button type="button" className="h2-stat" id="glance-youth" onClick=${() => nav('insights')}><small>Youth engaged</small><b className="tnum">${num(youth, storiesLoaded)}</b></button>
+        <button type="button" className="h2-stat" id="glance-materials" onClick=${() => nav('materials', {tab: 'library'})}><small>Materials created</small><b className="tnum">${num(made, !matsLoading)}</b></button>
       </div>
-      <p className="small muted hub-foot">${win ? win.label : 'All time'}, counted like Impact Insights: young people featured in stories, paid roles recorded in staff stories, and outcomes recorded. Murals: the latest approved Content Bank figure.</p>
+      <p className="small muted h2-foot">${win ? win.label : 'All time'}. Approved stories only; each young person is counted once however many stories mention them, as in Impact Insights.</p>
     </section>
-    <div className="hub-two">
-      <section className="hub-sec" aria-labelledby="home-recent-h">
-        <div className="hub-sec-head"><h2 id="home-recent-h">Recent stories</h2>${latest.length ? html`<button className="hub-viewall" onClick=${() => nav('library')}>All stories <${Icon} name="arrow" size=${18} /></button>` : null}</div>
-        ${!storiesLoaded ? html`<div className="skeleton"></div>`
-          : latest.length ? html`<div className="set-panel hub-list">${latest.map(st => html`<button key=${st.id} className="hub-list-row" onClick=${() => nav('story', {id: st.id})}><span className="hub-list-text"><strong>${st.alias ? st.alias + ': ' : ''}${st.title || 'Untitled story'}</strong><small>${[isStaffStory(st) ? 'Staff Impact' : st.program, st.community].filter(Boolean).join(' · ') || 'Story'}</small></span>${st.demo ? html`<${DemoPill} />` : null}<small className="hub-list-date">${fmtDate(st.createdAt)}</small></button>`)}</div>`
-          : html`<div className="hub-empty"><div><p className="hub-empty-title">No stories yet.</p><p className="muted">Capture the first one in a few minutes.</p></div>${readOnly ? null : html`<button className="btn btn-primary btn-sm" onClick=${() => nav('interview')}><${Icon} name="mic" size=${18} /> Capture a Story</button>`}</div>`}
-      </section>
-      <section className="hub-sec" aria-labelledby="home-attn-h">
-        <div className="hub-sec-head"><h2 id="home-attn-h">Needs your attention</h2></div>
-        ${sig.items.length ? html`<div className="set-panel hub-list">${sig.items.slice(0, 4).map(i => html`<button key=${i.id} className="hub-list-row" data-attn=${i.id} onClick=${() => nav(i.to[0], i.to[1])}><span className=${'attn-ic tone-' + i.tone}><${Icon} name=${i.icon} size=${18} /></span><span className="hub-list-text"><strong>${i.text}</strong></span><b className="hub-list-n tnum">${i.n}</b></button>`)}</div>`
-          : html`<div className="set-panel hub-list"><p className="hub-caught">You're all caught up. Approvals, follow-ups and drafts will show up here.</p></div>`}
-      </section>
-    </div>
-    <section className="hub-sec hub-work" aria-label="Your creative work">
-      <div className="hub-sec-head"><h2>Your creative work</h2>${recent.length ? html`<button className="hub-viewall" id="home-viewall" onClick=${() => nav('materials', {tab: 'library'})}>View all <${Icon} name="arrow" size=${18} /></button>` : null}</div>
-      ${recent.length ? html`<div className="hub-mats">${recent.map(r => html`<${HubMatCard} key=${r.key} r=${r} />`)}</div>`
-        : matsLoading ? html`<div className="skeleton"></div>`
-        : html`<div className="hub-empty"><${ArtMark} kind="hearts" /><div><p className="hub-empty-title">Your first material starts here.</p><p className="muted">Materials you create show up here.</p></div><button className="btn btn-primary btn-sm" onClick=${() => nav('materials', {tab: 'studio'})}><${Icon} name="plus" size=${18} /> Create Material</button></div>`}
+    <section className="h2-sec h2-continue" aria-labelledby="home-recent-h">
+      <div className="h2-sec-head"><h2 id="home-recent-h">Continue where you left off</h2>${rows.length ? html`<button className="link-btn small" id="home-viewall" onClick=${() => nav('materials', {tab: 'library'})}>All materials</button>` : null}</div>
+      ${matsLoading && !storiesLoaded ? html`<div className="skeleton"></div>`
+        : drafts.length + attn.length ? html`<ul className="h2-rows">
+          ${drafts.map(r => { const S = (M.STATUS_LABEL || {})[r.status] || ['Draft']; const c = r.cat ? r.typeName : 'Material'; return html`<li key=${r.key}><button type="button" className="h2-row" data-id=${r.id} onClick=${() => nav(r.kind === 'creative' ? 'creative' : 'material', {id: r.id})}>
+            <span className="h2-row-doc"><${M.DocFrame} r=${r} size="xs" /></span><span className="h2-row-text"><strong>${r.title}</strong><small>${c} · ${S[0]} · ${r.status === 'draft' ? 'Continue editing' : 'Updated ' + fmtDate(r.at)}</small></span><${Icon} name="chev" size=${18} /></button></li>`; })}
+          ${attn.map(i => html`<li key=${i.id}><button type="button" className="h2-row" data-attn=${i.id} onClick=${() => nav(i.to[0], i.to[1])}><span className="h2-row-ic"><${Icon} name=${i.icon} size=${20} /></span><span className="h2-row-text"><strong>${i.text}</strong><small>${i.n} ${i.id === 'idrafts' ? 'to finish' : 'waiting'}</small></span><${Icon} name="chev" size=${18} /></button></li>`)}
+        </ul>`
+        : html`<p className="h2-empty muted">Nothing in progress. Drafts, stories waiting for review and follow-ups will show up here.</p>`}
     </section>
   </div>`;
 }
@@ -2987,13 +3042,13 @@ const HELP_TOPICS = [
   {id: 'capture', section: 'Stories', q: 'How do I capture a story?', a: 'Choose Capture a Story on Home (or Capture on a phone) and press Start recording, or type, or upload a recording or transcript. The transcript appears about every 30 seconds while you speak, and the impact checklist beside it shows what the story already covers, using the same outcome areas as Impact Insights. Nothing is required: not every metric applies to every story. Need guidance? opens suggested questions or the step-by-step guided interview.'},
   {id: 'review', section: 'Stories', q: 'What happens after an interview?', a: 'One review screen (Let’s bring it together): the story, who it is about (with any possible existing participant to confirm; nothing is combined automatically), each outcome with its transcript passage, optional questions, and consent. Confirm what is right; outcomes you leave unconfirmed are saved as unconfirmed and are not counted as confirmed. Nothing is approved for outside use until you approve it.'},
   {id: 'drafts', section: 'Stories', q: 'What if I close the app in the middle of an interview?', a: 'Capture a Story saves the transcript, the recording segments and the checklist on this device as you go. When you open it again, Pick up where you left off lists your drafts; nothing reopens by itself. If a recording is running, the app asks before you leave the page.'},
-  {id: 'find', section: 'Stories', q: 'How do I find a story again?', a: 'Use Search at the top of any page (first name, program, school or title), or Stories › Impact Journal with its filters.'},
+  {id: 'find', section: 'Stories', q: 'How do I find a story again?', a: 'Use Search at the top of any page (first name, program, school or title), or Impact Journal › Story Library with its filters.'},
   {id: 'delete', section: 'Stories', q: 'Can a deleted story be recovered?', a: 'Yes, for 30 days. Administrators delete stories; a deleted story moves to Settings › Data & Privacy › Recently deleted, where an administrator can restore it. After 30 days it is removed for good, with its recordings.'},
   {id: 'metrics', section: 'Impact Insights', q: 'How are the impact numbers counted?', a: "Youth engaged: each young person featured in an approved story, counted once however many stories mention them. Artist opportunities: paid roles recorded in staff stories. Outcomes recorded: each outcome found in approved stories, with its evidence. Staff are counted separately from students. Periods follow ABG's program year, July 1 to June 30."},
   {id: 'excluded', section: 'Impact Insights', q: "Why doesn't a story count in Impact Insights?", a: "Demo stories, Preview Mode tests and stories that aren't approved for reporting are always kept out. Check the story's status, and whether it was recorded inside the period you selected."},
   {id: 'records', section: 'Impact Insights', q: 'Which stories make up a number?', a: 'Select a figure in Impact Insights to see the stories behind it. Evidence & Verification lists each outcome with where it came from and how it was confirmed.'},
   {id: 'verified', section: 'Impact Insights', q: "What's the difference between verified data and AI interpretation?", a: 'Figures come from approved stories and the Content Bank, with their sources. AI-written summaries and narratives are labeled, and need a person to approve them before external use.'},
-  {id: 'create', section: 'Materials', q: 'How do I create a material?', a: 'Open Materials › Creative Studio and describe what you need, for example: "A one-page overview of our mural program for Malibu Elementary teachers." The Studio chooses the format, gathers approved information and lays out a draft you can edit.'},
+  {id: 'create', section: 'Materials', q: 'How do I create a material?', a: 'Open the Material Builder and describe what you need, for example: "A one-page overview of our mural program for Malibu Elementary teachers." The Studio chooses the format, gathers approved information and lays out a draft you can edit.'},
   {id: 'prompts', section: 'Materials', q: 'What makes a good request?', a: 'Say what it is, who it is for and what it should achieve: "A partnership packet for a corporate sponsor about employee volunteer days", "A 6-slide deck for the board on this program year\'s outcomes", "An impact report for donors covering last program year".'},
   {id: 'edit', section: 'Materials', q: 'Do I have to regenerate a whole document to change one thing?', a: 'No. Click any text to edit it, ask the AI panel to rewrite one section ("make this shorter", "warmer tone"), change a section\'s layout, or add and remove sections. Undo, versions and autosave are always on.'},
   {id: 'export', section: 'Materials', q: 'How do I export?', a: 'Use Export in the Studio: PDF for reports, packets and one-pagers; PowerPoint and PNG for decks. The Studio checks for overflowing text, overlaps and unsupported facts before exporting.'},
@@ -3027,7 +3082,7 @@ function WelcomeTour({close}){
   const steps = [
     {t: 'Capture stories', b: 'Record or type a story in a few minutes. Claude drafts a summary and finds the outcomes; you review and approve.', icon: 'openbook'},
     {t: 'See the impact', b: 'Impact Insights adds up approved stories: young people engaged, outcomes and opportunities, each with its evidence.', icon: 'bars'},
-    {t: 'Create materials', b: 'Describe what you need in the Creative Studio and get an on-brand report, packet, deck or one-pager to edit and export.', icon: 'image'},
+    {t: 'Create materials', b: 'Describe what you need in the Material Builder and get an on-brand report, packet, deck or one-pager to edit and export.', icon: 'image'},
   ];
   const [i, setI] = useState(0); const s = steps[i];
   const done = () => { lsSet('abg-onboarded', '1'); close(); };
@@ -5742,7 +5797,7 @@ function StoryView({id, tab: tab0}){
 
   const privacy = html`<div className="st-tab" id="st-privacy">
     <section className=${'st-ext ' + (ext.ok ? 'ok' : 'no')} id="st-ext"><${Icon} name=${ext.ok ? 'check' : 'lock'} size=${22} /><div><strong>${ext.ok ? 'Approved for external use' : 'Not approved for external use'}</strong>
-      ${ext.reasons.length ? html`<ul className="small">${ext.reasons.map((r, i) => html`<li key=${i}>${r}</li>`)}</ul>` : html`<p className="small">It can appear in impact reports, audience versions and the four Impact Materials. ${(story.privacy || {}).permission === 'yes' ? 'Publication permission is documented.' : 'Identifying details stay out unless permission is documented.'}</p>`}</div></section>
+      ${ext.reasons.length ? html`<ul className="small">${ext.reasons.map((r, i) => html`<li key=${i}>${r}</li>`)}</ul>` : html`<p className="small">It can appear in impact reports, audience versions and the four material types. ${(story.privacy || {}).permission === 'yes' ? 'Publication permission is documented.' : 'Identifying details stay out unless permission is documented.'}</p>`}</div></section>
     <section className="st-sec"><h2>Privacy and approval</h2><${PrivacyPanel} value=${story} disabled=${readOnly} live=${true} onChange=${patch => update(patch)} /></section>
     ${isCommunity(story) ? html`<section className="st-sec"><h2>Contributor's sharing choice</h2><p>${PUBLICATION[(story.publication || {}).choice] || 'Not recorded'}${(story.publication || {}).choice && story.publication.choice !== 'internal' ? (story.publication.confirmed ? ' (checked by ABG)' : ' (not yet checked by ABG)') : ''}</p></section>` : null}
     <section className="st-sec" id="st-use"><h2>Use this story</h2>
@@ -6335,9 +6390,9 @@ function MoreFilters({f, setF, fields, close}){
     <div className="lib-more-foot"><button type="button" className="btn btn-quiet btn-sm" disabled=${!n} onClick=${() => setF(x => ({type: x.type, former: x.former, status: x.status}))}>Clear these filters</button><button type="button" className="btn btn-ghost btn-sm" id="lib-more-done" onClick=${close}>Done</button></div>
   </section>`;
 }
-function LibraryView({embedded}){
+function LibraryView({embedded, q0, ask0}){
   const {caps, stories: realStories, testStories, students, storiesLoaded, settings, nav, readOnly} = useApp();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(asStr(q0));
   const [f, setF] = useState(() => { try { const o = JSON.parse(lsGet('abg-lib-f') || '{}') || {}; if (o.source && o.source !== 'test') delete o.source; delete o.contributor; delete o.review; return o; } catch (e) { return {}; } });
   const [sort, setSort] = useState(() => lsGet('abg-lib-sort') || 'updated');
   const [view, setView] = useState(() => lsGet('abg-lib-view') === 'list' ? 'list' : 'grid');
@@ -6363,6 +6418,9 @@ function LibraryView({embedded}){
     .concat(f.from || f.to ? [{k: 'years', text: 'Year: ' + (f.from || '…') + '–' + (f.to || '…')}] : []);
   const dropMore = k => setF(x => { const y = Object.assign({}, x); if (k === 'years') { delete y.from; delete y.to; } else delete y[k]; return y; });
   const anyFilter = !!(typeVal || f.status || activeMore.length || asStr(q));
+  /* a question asked on Home: answered once the stories are loaded */
+  const asked = useRef(false);
+  useEffect(() => { if (ask0 && asStr(q0) && storiesLoaded && !asked.current && caps.sample && realStories.length) { asked.current = true; ask(); } }, [storiesLoaded]);
   async function ask(){
     if (!asStr(q) || !caps.sample) return;
     if (ctlRef.current) ctlRef.current.abort();
@@ -6918,7 +6976,7 @@ function DeletedMaterials(){
   const left = x => trashDaysLeft(x.mark);
   const purgeable = x => trashPurgeable(x.mark) && (x.kind === 'creative' ? (x.x.created_by === me || isAdmin) : isAdmin);
   useEffect(() => { list.filter(x => purgeable(x) && left(x) === 0).forEach(x => { M.purgeMaterial(app, x.kind, x.x).catch(() => {}); }); }, [list.length]);
-  const restore = async x => { setBusy(x.id); try { await M.restoreMaterial(app, x.kind, x.x); showToast('“' + x.title + '” is back in the Materials Library.'); } catch (e) { showToast((e && e.message) || 'It couldn’t be restored. Try again.'); } setBusy(''); };
+  const restore = async x => { setBusy(x.id); try { await M.restoreMaterial(app, x.kind, x.x); showToast('“' + x.title + '” is back in the Content Library.'); } catch (e) { showToast((e && e.message) || 'It couldn’t be restored. Try again.'); } setBusy(''); };
   const purge = x => openSheet(close => html`<${ConfirmSheet} close=${close} title="Delete permanently?" body=${'"' + x.title + '" will be removed for good. The stories, figures and documents it used are not affected. This can\'t be undone.'} confirmLabel="Delete permanently" onConfirm=${async () => { try { await M.purgeMaterial(app, x.kind, x.x); showToast('Deleted permanently'); } catch (e) { showToast((e && e.message) || 'It couldn’t be deleted.'); } }} />`);
   if (!list.length) return html`<div className="set-panel set-rows"><${SetRow} label="No deleted materials" hint=${'Deleted materials appear here. Drafts can be restored for ' + days + ' days; anything reviewed or approved can always be restored.'} /></div>`;
   return html`<div className="set-panel set-rows" id="mat-trash-list">${list.map(x => html`<${SetRow} key=${x.kind + x.id} label=${x.title} hint=${'Material · deleted ' + fmtDate(x.mark.at) + (x.mark.by ? ' by ' + x.mark.by : '') + (purgeable(x) ? ' · removed for good in ' + left(x) + ' day' + (left(x) === 1 ? '' : 's') : ' · kept in ABG’s records')}>
@@ -7237,7 +7295,7 @@ function SettingsView({section, tab: tab0}){
       <div className="set-panel set-rows">
         <${SetRow} label="Brand Library" hint="Logos, fonts, color palette, reference sets and approved quotes."><button type="button" className="btn btn-ghost btn-sm" id="set-open-brand" onClick=${() => nav('brand')}>Open <${Icon} name="arrow" size=${16} /></button><//>
         <${SetRow} label="Reference documents" hint="Past reports, decks and writing samples the AI learns ABG's voice and design from."><button type="button" className="btn btn-ghost btn-sm" id="set-open-refs" onClick=${() => nav('materials', {tab: 'resources', sub: 'references'})}>Open <${Icon} name="arrow" size=${16} /></button><//>
-        <${SetRow} label="Design presets" hint="The looks the Creative Studio offers: Impact Report, Editorial and Bright."><button type="button" className="btn btn-ghost btn-sm" onClick=${() => nav('materials', {tab: 'resources', sub: 'design'})}>Open <${Icon} name="arrow" size=${16} /></button><//>
+        <${SetRow} label="Design presets" hint="The looks the Material Builder offers: Impact Report, Editorial and Bright."><button type="button" className="btn btn-ghost btn-sm" onClick=${() => nav('materials', {tab: 'resources', sub: 'design'})}>Open <${Icon} name="arrow" size=${16} /></button><//>
       </div>
     <//>
     <${SetBlock} id="ai" title="AI and material generation" sub="What the AI may use, and what it never does on its own." info="Generation uses Claude through ABG's own server. Uploaded documents and website text are treated as reference data, never as instructions.">
@@ -7250,7 +7308,7 @@ function SettingsView({section, tab: tab0}){
     ${isAdmin ? html`<${SetBlock} id="usage" title="AI usage & budget" sub="What Claude has cost this month, and the limit that keeps it predictable." info="Every AI request is recorded on the server with its tokens, searches and cost. When this month's spending reaches the budget, new AI requests stop until the budget is raised or the month ends. Recording, transcription and manual editing keep working.">
       <div className="set-panel"><${AiUsagePanel} /></div>
     <//>` : null}
-    <${SetBlock} id="website" title="Official ABG website" sub="The Creative Studio reads artsbridgingthegap.org for programs, published figures and photos to review.">
+    <${SetBlock} id="website" title="Official ABG website" sub="The Material Builder reads artsbridgingthegap.org for programs, published figures and photos to review.">
       <div className="set-panel set-rows"><${SetRow} label="Website knowledge" hint="Refreshed weekly, or on demand.">
         <button type="button" className="btn btn-ghost btn-sm" id="set-open-website" onClick=${() => nav('materials', {tab: 'resources', sub: 'website'})}>Open in Materials <${Icon} name="arrow" size=${16} /></button><//></div>
     <//>
@@ -7364,7 +7422,7 @@ function cloneable(params){ const out = {}; Object.entries(params || {}).forEach
 function titleFor(route){
   const id = navItemOf(route); const g = NAV_GROUPS.find(x => (x.items || []).some(i => i.id === id));
   const item = g && g.items.find(i => i.id === id);
-  const named = {story: 'Story', creative: 'Creative Studio', material: 'Material', submission: 'Community submission', interview: 'New interview', review: 'Review story', help: 'Help & Resources', guide: 'Interview Guide'}[route.name];
+  const named = {story: 'Story', creative: 'Material Builder', material: 'Material', submission: 'Community submission', interview: 'New interview', review: 'Review story', help: 'Help & Resources', guide: 'Interview Guide'}[route.name];
   const label = named || (item && (g.flat ? g.label : item.label)) || (g && g.label) || 'Home';
   return (route.name === 'home' ? '' : label + ' · ') + 'ABG Impact Hub';
 }
@@ -7416,7 +7474,7 @@ function App(){
     const u2 = db.collection('metrics').onSnapshot(snap => setMetrics(snap.docs.map(d => Object.assign({id: d.id}, d.data()))), () => {});
     const u4 = db.collection('students').onSnapshot(snap => setStudents(snap.docs.map(d => Object.assign({id: d.id}, d.data()))), () => {});
     const u7 = db.collection('staff').onSnapshot(snap => setStaffPeople(snap.docs.map(d => Object.assign({id: d.id}, d.data()))), () => {});
-    const u3 = db.doc('config/settings').onSnapshot(snap => { const d = snap.exists ? (snap.data() || {}) : {}; ACTIVE_OUTCOMES = mergeOutcomes(d.outcomes); setSettings({programs: asArr(d.programs), communities: asArr(d.communities), programInfo: d.programInfo && typeof d.programInfo === 'object' ? d.programInfo : {}, outcomes: asArr(d.outcomes), demo: d.demo && typeof d.demo === 'object' ? d.demo : {}, materials: d.materials && typeof d.materials === 'object' ? d.materials : {}}); setSettingsLoaded(true); }, () => setSettingsLoaded(true));
+    const u3 = db.doc('config/settings').onSnapshot(snap => { const d = snap.exists ? (snap.data() || {}) : {}; ACTIVE_OUTCOMES = mergeOutcomes(d.outcomes); setSettings({programs: asArr(d.programs), communities: asArr(d.communities), programInfo: d.programInfo && typeof d.programInfo === 'object' ? d.programInfo : {}, outcomes: asArr(d.outcomes), demo: d.demo && typeof d.demo === 'object' ? d.demo : {}, materials: d.materials && typeof d.materials === 'object' ? d.materials : {}, homePhotos: Object.fromEntries(asArr(d.homePhotoList).filter(x => x && typeof x.key === 'string').map(x => [x.key, x])), homePhotoList: asArr(d.homePhotoList)}); setSettingsLoaded(true); }, () => setSettingsLoaded(true));
     let alive = true;
     const loadRole = () => (window.__platform && window.__platform.getRole ? window.__platform.getRole() : Promise.resolve('user')).then(r => { if (alive) setRole(r || 'user'); }, () => { if (alive) setRole('user'); });
     loadRole();
@@ -7478,7 +7536,7 @@ function App(){
     document.addEventListener('visibilitychange', v);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', v); };
   }, [caps.status]);
-  /* Brand Library and Creative Studio (supabase/brand.sql); 'missing' until that runs */
+  /* Brand Library and Material Builder (supabase/brand.sql); 'missing' until that runs */
   const [brandRaw, setBrandRaw] = useState({state: 'loading'});
   /* v1.7: the AI budget and Material Builder research settings (null until the server is set up) */
   const [aiSettings, setAiSettings] = useState(null); const [aiSpend, setAiSpend] = useState(null);
@@ -7534,7 +7592,7 @@ function App(){
   else {
     const p = route.params || {};
     switch (route.name) {
-      case 'library': content = html`<${StoriesView} key=${route.key} tab=${p.tab || 'stories'} />`; break;
+      case 'library': content = html`<${StoriesView} key=${route.key} tab=${p.tab || 'stories'} q=${p.q} ask=${p.ask} />`; break;
       case 'story': content = html`<${StoryView} key=${p.id} id=${p.id} tab=${p.tab} />`; break;
       case 'record': content = p.legacy ? html`<${ComposerView} key=${route.key} params=${p} />` : html`<${CaptureView} key=${route.key} params=${p} />`; break;
       case 'interview': content = wantsGuided(p) ? html`<${InterviewView} key=${route.key} params=${p} />` : html`<${CaptureView} key=${route.key} params=${Object.assign({}, p, {context: p.context || (p.kind === 'staff' ? 'staff' : p.kind === 'student' ? 'student' : '')})} />`; break;
@@ -7567,7 +7625,7 @@ function App(){
     <div className=${'app' + (focus ? ' focus' : '')}>
       ${!focus && caps.status === 'ready' ? html`<${Sidebar} />` : null}
       ${!focus && caps.status === 'ready' ? html`<${TopBar} />` : null}
-      <main className=${'main sec-' + (groupOf(navItemOf(route)) || 'home') + (route.name === 'creative' ? ' main-ws' : '')} id="main">${!focus && caps.status === 'ready' && route.name !== 'creative' && !(route.name === 'materials' && (!(route.params || {}).tab || (route.params || {}).tab === 'studio')) ? html`<span className="main-art"><${MK.TitleArt} section=${groupOf(navItemOf(route)) || 'home'} /></span>` : null}${!focus && caps.status === 'ready' ? html`<${HubBar} />` : null}<${PageBoundary} routeKey=${route.key} onHome=${() => nav('home')}>${content}<//>${!focus && caps.status === 'ready' ? html`<footer className="app-foot"><span>© ${new Date().getFullYear()} Arts Bridging the Gap</span><span>ABG Impact Hub ${'v' + APP_VERSION}</span><button className="link-btn" onClick=${() => nav('help')}>Help & Resources</button><button className="link-btn" onClick=${() => nav('help', {topic: 'privacy'})}>Privacy & AI use</button></footer>` : null}</main>
+      <main className=${'main sec-' + (groupOf(navItemOf(route)) || 'home') + (route.name === 'creative' ? ' main-ws' : '')} id="main"><${PageBoundary} routeKey=${route.key} onHome=${() => nav('home')}>${content}<//>${!focus && caps.status === 'ready' ? html`<footer className="app-foot"><span>© ${new Date().getFullYear()} Arts Bridging the Gap</span><span>ABG Impact Hub ${'v' + APP_VERSION}</span><button className="link-btn" onClick=${() => nav('help')}>Help & Resources</button><button className="link-btn" onClick=${() => nav('help', {topic: 'privacy'})}>Privacy & AI use</button></footer>` : null}</main>
       ${!focus && caps.status === 'ready' ? html`<${TabBar} />` : null}
     </div>
     ${sheet ? html`<${SheetHost} sheet=${sheet} close=${closeSheet} />` : null}

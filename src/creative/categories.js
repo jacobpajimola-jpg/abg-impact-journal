@@ -1,5 +1,5 @@
 /* The four foundational material types. The type sets the format and design system; the audience and purpose set the
- * content. Every older, audience-specific material type and Creative Studio kind maps onto one of these four, keeping
+ * content. Every older, audience-specific material type and Material Builder kind maps onto one of these four, keeping
  * its audience and purpose as metadata. Anything that doesn't clearly fit is kept as it is and flagged for review. */
 
 export const CATEGORIES = [
@@ -50,7 +50,7 @@ export function audienceFromText(t){
   return '';
 }
 
-/* older Creative Studio kinds → category (social graphics are not one of the four: kept and flagged) */
+/* older Material Builder kinds → category (social graphics are not one of the four: kept and flagged) */
 export const KIND_CATEGORY = {donor_summary: 'impact_report', impact_report: 'impact_report', fundraising: 'one_pager', flyer: 'one_pager', overview: 'one_pager', spotlight: 'one_pager', proposal: 'partnership_packet', portfolio: 'slide_deck', presentation: 'slide_deck'};
 export function categoryOfCreative(x){
   const b = (x && x.brief) || {};

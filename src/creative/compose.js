@@ -1,4 +1,4 @@
-/* The Creative Studio's layout system: four creative directions built from shared components (logo, headline,
+/* The Material Builder's layout system: four creative directions built from shared components (logo, headline,
  * paragraph, statistic, quote with highlighted words, framed photo, information panel, project facts, contact block
  * with QR code). Each direction arranges them its own way, and a seed picks among layout variants so regenerating gives
  * a fresh composition with the same content. Nothing here invents content: it only places what it is given.

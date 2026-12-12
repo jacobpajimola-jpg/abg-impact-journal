@@ -1,4 +1,4 @@
-/* Quality checks run on every Creative Studio material before it can be approved.
+/* Quality checks run on every Material Builder material before it can be approved.
  * Each problem: {level: 'error' | 'warning', code, text, el?}. Errors block approval (also enforced in the database). */
 import { badNumbers } from './brief.js';
 

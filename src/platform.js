@@ -362,7 +362,7 @@ export function makeCommunityAdmin(sb){
 /* Impact Materials: templates, generated materials, Content Bank and the Canva connection. Row-level security and the
    triggers in supabase/materials.sql decide what each person may do; this is only the client side of it. */
 export function makeMaterials(sb, url, anonKey){
-  const err = e => { const m = (e && e.message) || ''; throw {message: /permission|row-level|policy/i.test(m) ? "You don't have permission to do that." : /relation .* does not exist|schema cache|Bucket not found/i.test(m) ? 'Impact Materials is not set up on the server yet.' : m && !/fetch|network/i.test(m) ? m : "That didn't work. Check your connection and try again.", code: e && e.code, missing: /relation .* does not exist/i.test(m) || /schema cache/i.test(m) && !/column/i.test(m), raw: m}; };
+  const err = e => { const m = (e && e.message) || ''; throw {message: /permission|row-level|policy/i.test(m) ? "You don't have permission to do that." : /relation .* does not exist|schema cache|Bucket not found/i.test(m) ? 'The Material Builder is not set up on the server yet.' : m && !/fetch|network/i.test(m) ? m : "That didn't work. Check your connection and try again.", code: e && e.code, missing: /relation .* does not exist/i.test(m) || /schema cache/i.test(m) && !/column/i.test(m), raw: m}; };
   const all = async (table, order, desc, limit) => { let q = sb.from(table).select('*'); if (order) q = q.order(order, {ascending: !desc}); if (limit) q = q.limit(limit); const {data, error} = await q; if (error) err(error); return data || []; };
   const put = async (table, row) => { const {error} = await sb.from(table).upsert(row); if (error) err(error); return row; };
   const patch = async (table, id, p) => { const {error} = await sb.from(table).update(p).eq('id', id); if (error) err(error); };
@@ -468,7 +468,7 @@ export function makeBackup(sb){
   };
 }
 
-/* Brand Library and Creative Studio (supabase/brand.sql). Row-level security decides who may change what. */
+/* Brand Library and Material Builder (supabase/brand.sql). Row-level security decides who may change what. */
 export function makeBrand(sb){
   const isMissing = m => /relation .* does not exist|schema cache|Bucket not found/i.test(m || '');
   const err = e => { const m = (e && e.message) || ''; throw {message: /permission|row-level|policy/i.test(m) ? "You don't have permission to do that." : isMissing(m) ? 'The Brand Library is not set up on the server yet.' : m && !/fetch|network/i.test(m) ? m : "That didn't work. Check your connection and try again.", missing: isMissing(m), raw: m}; };
@@ -494,7 +494,7 @@ export function makeBrand(sb){
     /* AI usage and the monthly budget (supabase/ai-usage.sql): administrators read usage and change the settings */
     async aiUsage(sinceISO){ const {data, error} = await sb.from('ai_usage').select('at,feature,model,status,cost_usd,searches,fetches').gte('at', sinceISO).order('at', {ascending: false}).limit(5000); if (error) err(error); return data || []; },
     async aiSettingsPut(patch){ const {error} = await sb.from('ai_settings').update(Object.assign({}, patch, {updated_at: new Date().toISOString()})).eq('id', 1); if (error) err(error); },
-    /* Creative Studio knowledge and editing (supabase/creative-studio.sql) */
+    /* Material Builder knowledge and editing (supabase/creative-studio.sql) */
     async sitePages(){ const {data, error} = await sb.from('site_pages').select('*'); if (error) err(error); return data || []; },
     async sitePut(row){ const {error} = await sb.from('site_pages').upsert(row); if (error) err(error); return row; },
     async siteSync(){ const {data, error} = await sb.from('site_sync').select('*').eq('id', 'main').maybeSingle(); if (error) err(error); return data || null; },
